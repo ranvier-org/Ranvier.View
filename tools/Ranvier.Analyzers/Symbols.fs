@@ -25,6 +25,7 @@ let display (m: FSharpMemberOrFunctionOrValue) : string =
     | "Ranvier.CE.MemoBuilder", "Run" -> "memo"
     | "Ranvier.CE.MemoTableBuilder", "Run" -> "memoTable"
     | "Ranvier.CE.EffectBuilder", "Run" -> "effect"
+    | "Ranvier.CE.BridgeBuilder`1", "Run" -> "bridge"
     | "Ranvier.CE.AsyncMemoBuilder", "Run" -> "asyncMemo"
     | "Ranvier.CE.StreamBuilder", "Run" -> "stream"
     | "Ranvier.CE.EditableBuilder", "Run" -> "editable"
@@ -376,6 +377,7 @@ module Core =
         | Memo
         | MemoTable
         | Effect
+        | Bridge
         | AsyncMemo
         | Stream
         | Editable
@@ -410,6 +412,7 @@ module Core =
                 "Ranvier.CE.MemoBuilder", CeKind.Memo
                 "Ranvier.CE.MemoTableBuilder", CeKind.MemoTable
                 "Ranvier.CE.EffectBuilder", CeKind.Effect
+                "Ranvier.CE.BridgeBuilder`1", CeKind.Bridge
                 "Ranvier.CE.AsyncMemoBuilder", CeKind.AsyncMemo
                 "Ranvier.CE.StreamBuilder", CeKind.Stream
                 "Ranvier.CE.EditableBuilder", CeKind.Editable
@@ -485,6 +488,7 @@ module Core =
                 "Ranvier.Internal.MemoHeader`3"
                 "Ranvier.Internal.EffectHeader`1"
                 "Ranvier.Internal.EffectHeader`2"
+                "Ranvier.Internal.BridgeHeader`3"
                 "Ranvier.Internal.AsyncHeader`2"
                 "Ranvier.Internal.AsyncHeader`3"
                 "Ranvier.Internal.StreamHeader`1"
@@ -605,6 +609,10 @@ module Core =
                 "createEffectNode"
                 "createEffectOn"
                 "createEffectOnWithComparer"
+                "bindSignal"
+                "bindMemo"
+                "bindSignalTo"
+                "bindMemoTo"
                 "createAsync"
                 "createAsyncWith"
                 "createAsyncWithPolicy"
@@ -725,6 +733,7 @@ module Core =
                     ]
                 "Ranvier.GroupingModule", set [ "aggregate" ]
                 "Ranvier.MemoTable", set [ "Create"; "CreateWeighted"; "CreateByStamp"; "CreateByStampWeighted" ]
+                "Ranvier.SignalPortModule", set [ "bindSignal"; "bindMemo" ]
             ]
 
     let private creatorTypes =
@@ -785,6 +794,7 @@ module Core =
         | LookupF
         | LookupAffected
         | MemoTable
+        | Bridge
         | Seed
         | Aggregate
 

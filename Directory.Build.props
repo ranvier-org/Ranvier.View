@@ -32,10 +32,10 @@
         <RanvierCssRoot Condition="'$(RanvierCssRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Ranvier.Css'))</RanvierCssRoot>
         <UseLocalRanvierAnime Condition="'$(UseLocalRanvierAnime)' == ''">false</UseLocalRanvierAnime>
         <RanvierAnimeRoot Condition="'$(RanvierAnimeRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Ranvier.Anime'))</RanvierAnimeRoot>
-        <RanvierVersion>0.2.5</RanvierVersion>
-        <RanvierElmishVersion>0.2.5</RanvierElmishVersion>
-        <RanvierWireVersion>0.2.5</RanvierWireVersion>
-        <RanvierQueryVersion>0.2.5</RanvierQueryVersion>
+        <RanvierVersion>0.2.6</RanvierVersion>
+        <RanvierElmishVersion>0.2.6</RanvierElmishVersion>
+        <RanvierWireVersion>0.2.6</RanvierWireVersion>
+        <RanvierQueryVersion>0.2.6</RanvierQueryVersion>
         <RanvierCssVersion>0.3.0</RanvierCssVersion>
         <RanvierCssBindingsVersion>0.2.0</RanvierCssBindingsVersion>
         <RanvierCssViewVersion>0.3.0</RanvierCssViewVersion>

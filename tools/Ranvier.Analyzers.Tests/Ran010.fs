@@ -617,5 +617,39 @@ let badInsideCeTable () =
                      |> List.map _.Code)
                     (List.replicate 6 "RAN010")
                     "MemoTable creation in pure memo and owned nodes inside MemoTable bodies report RAN010 while MemoTable reads stay clean"
+
+                let bridgeAndPortSrc =
+                    ce
+                        "let s = createSignal 1
+let dst = createSignal 0
+let mSrc = createMemo (fun _ -> s.Value)
+let p = dst.CreatePort ()
+let cleanPortHelpers () = memo { let _ = dst.CreatePort (), Signal.createPort dst, SignalPort.signal p in return 1 }
+let badBindSigTo () = memo { bindSignalTo s dst; return 1 }
+let badBindMemoTo () = memo { bindMemoTo mSrc dst; return 1 }
+let badPortBindSig () = memo { SignalPort.bindSignal s p; return 1 }
+let badPortBindMemo () = memo { SignalPort.bindMemo mSrc p; return 1 }
+let badBridgeInMemo () = memo { bridge dst { let! x = s in return x }; return 1 }
+let badInsideBridge1 () =
+    bridge dst {
+        let! x = s
+        cleanup { () }
+        return x
+    }
+let badInsideBridge2 () =
+    bridge p {
+        node
+        comparer HashIdentity.Structural
+        let! x = s
+        createEffect ignore
+        return x
+    }
+"
+
+                Expect.equal
+                    (run Analyzers.ran010Cli (context (ranvier.Force ()) bridgeAndPortSrc)
+                     |> List.map _.Code)
+                    (List.replicate 7 "RAN010")
+                    "cross-graph bindings and bridge CE creation in pure memo + owned nodes inside bridge CE report RAN010 while port creation stays clean"
             }
         ]
