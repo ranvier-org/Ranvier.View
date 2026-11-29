@@ -53,6 +53,15 @@ let ranvier: Lazy<FSharpProjectOptions> =
                 "Xantham.Fable.Core.TS.dll"
             ])
 
+/// Options that reference Ranvier, the view assemblies and Fable.Core, with `--optimize+` enabled (inlining `inline` CE members).
+let ranvierOptimized: Lazy<FSharpProjectOptions> =
+    lazy
+        (let opts = ranvier.Force () in
+
+         { opts with
+             OtherOptions = Array.append opts.OtherOptions [| "--optimize+" |]
+         })
+
 /// Options that reference no Ranvier or Fable assembly.
 let plain: Lazy<FSharpProjectOptions> = lazy (withReferences [])
 

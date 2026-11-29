@@ -139,6 +139,18 @@ let r () =
             return snd a + b
         }) (fun () -> [ (1, 10) ])
 "
+                        "memoTable",
+                        "let s1 = createSignal 1
+let s2 = createSignal 2
+let r () =
+    memoTable {
+        maxEntries 8
+        let! k = memoTable.key
+        let! a = s1
+        let! b = s2
+        return k + a + b
+    }
+"
                     ]
 
                 for label, body in samples do

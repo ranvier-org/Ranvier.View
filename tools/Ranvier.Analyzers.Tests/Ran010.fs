@@ -583,5 +583,39 @@ let m () =
                     applyFix timedMemoFixSrc (timedMsgs.Head.Fixes |> List.exactlyOne)
 
                 Expect.isEmpty (run Analyzers.ran010Cli (context (ranvier.Force ()) timedRepaired)) "timed memo owning fix is clean"
+
+                let memoTableSrc =
+                    ce
+                        "let s = createSignal 1
+let outside = MemoTable.Create (8, fun (k: int) -> k + s.Value)
+let cleanRead () = memo { let! x = MemoTable.at 1 outside in return x + outside.SlotCount }
+let badTableInMemo () = memo { let _ = MemoTable.Create (8, fun (k: int) -> k) in return 1 }
+let badApiTableInMemo () = memo { let _ = createMemoTable 8 (fun (k: int) -> k) in return 1 }
+let badCeTableInMemo () =
+    memo {
+        let _ =
+            memoTable {
+                maxEntries 8
+                let! k = memoTable.key
+                return k
+            }
+        return 1
+    }
+let badInsideTable () = MemoTable.CreateByStamp (8, id, fun (k: int) -> createEffect ignore; k)
+let badInsideApiTable () = createMemoTableWeighted 8L (fun _ -> createEffect ignore; 1L) (fun (k: int) -> k)
+let badInsideCeTable () =
+    memoTable {
+        maxEntries 8
+        let! k = memoTable.key
+        cleanup { () }
+        return k
+    }
+"
+
+                Expect.equal
+                    (run Analyzers.ran010Cli (context (ranvier.Force ()) memoTableSrc)
+                     |> List.map _.Code)
+                    (List.replicate 6 "RAN010")
+                    "MemoTable creation in pure memo and owned nodes inside MemoTable bodies report RAN010 while MemoTable reads stay clean"
             }
         ]

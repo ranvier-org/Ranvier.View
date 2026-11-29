@@ -23,6 +23,7 @@ let display (m: FSharpMemberOrFunctionOrValue) : string =
     match enclosing m, m.LogicalName with
     | "Ranvier.CE.SignalBuilder", "Run" -> "signal"
     | "Ranvier.CE.MemoBuilder", "Run" -> "memo"
+    | "Ranvier.CE.MemoTableBuilder", "Run" -> "memoTable"
     | "Ranvier.CE.EffectBuilder", "Run" -> "effect"
     | "Ranvier.CE.AsyncMemoBuilder", "Run" -> "asyncMemo"
     | "Ranvier.CE.StreamBuilder", "Run" -> "stream"
@@ -346,7 +347,8 @@ module Core =
     let private keyedTypes = set [ "Ranvier.Projection`2"; "Ranvier.Lookup`2" ]
 
     /// Whether `m` is a tracked read: `Value`, `TryValue` or `Status` of a node, `IsEdited` or `Upstream` of an
-    /// `Editable`, or `Get`, `TryGet` or `Keys` of a projection or lookup. `Peek` is untracked.
+    /// `Editable`, `Get`, `TryGet` or `Keys` of a projection or lookup, or `Get`, `TryGet` or `TryGetExisting`
+    /// (`MemoTable.get` / `MemoTable.tryGet`) of a memo table. `Peek` and `PeekResident` are untracked.
     let isReactiveRead (m: FSharpMemberOrFunctionOrValue) : bool =
         let entity = enclosing m
 
@@ -361,11 +363,18 @@ module Core =
             && (m.LogicalName = "Get"
                 || m.LogicalName = "TryGet"
                 || m.LogicalName = "get_Keys"))
+        || (entity = "Ranvier.MemoTable`2"
+            && (m.LogicalName = "Get"
+                || m.LogicalName = "TryGet"
+                || m.LogicalName = "TryGetExisting"))
+        || (entity = "Ranvier.MemoTable"
+            && (m.LogicalName = "get" || m.LogicalName = "tryGet"))
 
     /// The `Ranvier.CE` computation-expression builder kind that declares or extends `m`.
     [<RequireQualifiedAccess>]
     type CeKind =
         | Memo
+        | MemoTable
         | Effect
         | AsyncMemo
         | Stream
@@ -399,6 +408,7 @@ module Core =
         Map.ofList
             [
                 "Ranvier.CE.MemoBuilder", CeKind.Memo
+                "Ranvier.CE.MemoTableBuilder", CeKind.MemoTable
                 "Ranvier.CE.EffectBuilder", CeKind.Effect
                 "Ranvier.CE.AsyncMemoBuilder", CeKind.AsyncMemo
                 "Ranvier.CE.StreamBuilder", CeKind.Stream
@@ -482,6 +492,7 @@ module Core =
                 "Ranvier.Internal.BoundaryHeader`3"
                 "Ranvier.Internal.SignalHeader`1"
                 "Ranvier.Internal.DispatchHeader`1"
+                "Ranvier.Internal.MemoTableHeader`8"
             ]
 
     /// Whether `m` is the header-carrying `For` overload of a `Ranvier.CE` builder.
@@ -524,6 +535,11 @@ module Core =
         then
             match param0Type m |> Option.bind typeFullName with
             | Some name when taskAwaitTypes.Contains name -> Some CeBindKind.TaskAwait
+            | Some "Ranvier.Internal.MemoTableKeyToken" ->
+                if m.LogicalName = "Bind" then
+                    Some CeBindKind.ContextToken
+                else
+                    Some CeBindKind.Reactive
             | Some name when contextTokenTypes.Contains name -> Some CeBindKind.ContextToken
             | _ -> Some CeBindKind.Reactive
         else
@@ -618,6 +634,11 @@ module Core =
                 "createIndexProjectionWith"
                 "createLookup"
                 "createSelector"
+                "createMemoTable"
+                "createMemoTableWithComparer"
+                "createMemoTableWeighted"
+                "createMemoTableByStamp"
+                "createMemoTableByStampWeighted"
                 "createOptionMemo"
                 "createEditable"
                 "createDraft"
@@ -703,6 +724,7 @@ module Core =
                         "maxBy"
                     ]
                 "Ranvier.GroupingModule", set [ "aggregate" ]
+                "Ranvier.MemoTable", set [ "Create"; "CreateWeighted"; "CreateByStamp"; "CreateByStampWeighted" ]
             ]
 
     let private creatorTypes =
@@ -762,6 +784,7 @@ module Core =
         | Reader
         | LookupF
         | LookupAffected
+        | MemoTable
         | Seed
         | Aggregate
 
@@ -815,6 +838,23 @@ module Core =
                 (Api, "createIndexProjectionWith", 0), context Pure.Reader 2 None
                 (Api, "createLookup", 0), context Pure.LookupF 2 None
                 (Api, "createLookup", 1), context Pure.LookupAffected 2 None
+                (Api, "createMemoTable", 1), context Pure.MemoTable 1 None
+                (Api, "createMemoTableWithComparer", 2), context Pure.MemoTable 1 None
+                (Api, "createMemoTableWeighted", 1), context Pure.MemoTable 1 None
+                (Api, "createMemoTableWeighted", 2), context Pure.MemoTable 1 None
+                (Api, "createMemoTableByStamp", 1), context Pure.MemoTable 1 None
+                (Api, "createMemoTableByStamp", 2), context Pure.MemoTable 1 None
+                (Api, "createMemoTableByStampWeighted", 1), context Pure.MemoTable 1 None
+                (Api, "createMemoTableByStampWeighted", 2), context Pure.MemoTable 1 None
+                (Api, "createMemoTableByStampWeighted", 3), context Pure.MemoTable 1 None
+                ("Ranvier.MemoTable", "Create", 1), context Pure.MemoTable 1 None
+                ("Ranvier.MemoTable", "CreateWeighted", 1), context Pure.MemoTable 1 None
+                ("Ranvier.MemoTable", "CreateWeighted", 2), context Pure.MemoTable 1 None
+                ("Ranvier.MemoTable", "CreateByStamp", 1), context Pure.MemoTable 1 None
+                ("Ranvier.MemoTable", "CreateByStamp", 2), context Pure.MemoTable 1 None
+                ("Ranvier.MemoTable", "CreateByStampWeighted", 1), context Pure.MemoTable 1 None
+                ("Ranvier.MemoTable", "CreateByStampWeighted", 2), context Pure.MemoTable 1 None
+                ("Ranvier.MemoTable", "CreateByStampWeighted", 3), context Pure.MemoTable 1 None
                 (Api, "createEditable", 0), context Pure.Seed 1 None
                 (Api, "createDraft", 0), context Pure.Seed 1 None
                 ("Ranvier.TimedCombinators", "debounce", 1), context Pure.Timed 1 None
@@ -961,11 +1001,18 @@ module Core =
         || isMember "Ranvier.SignalModule" "update" m
         || isMember "Ranvier.Graph" "Pump" m
 
-    /// Whether `m` is `Graph.Dispatch`, `Graph.DispatchAsync`, or `DispatchBuilder.Run`, which marshal work onto the owning thread.
+    /// Whether `m` is `Graph.Dispatch`, `Graph.DispatchAsync`, `DispatchBuilder.Run` (or its inlined `CeRuntime` helpers),
+    /// or `Journal.produce`, which marshal work onto the owning thread.
     let isDispatch (m: FSharpMemberOrFunctionOrValue) : bool =
         isMember "Ranvier.Graph" "Dispatch" m
         || isMember "Ranvier.Graph" "DispatchAsync" m
         || isMember "Ranvier.CE.DispatchBuilder" "Run" m
+        || (enclosing m = "Ranvier.Internal.CeRuntime"
+            && (m.LogicalName = "DispatchUnit"
+                || m.LogicalName = "DispatchResult"
+                || m.LogicalName = "DispatchUnitWithCancel"
+                || m.LogicalName = "DispatchResultWithCancel"))
+        || isMember "Ranvier.Journal" "produce" m
 
     /// Whether a call of `m` runs its delegate argument on a thread-pool or new thread.
     let threadStarter (m: FSharpMemberOrFunctionOrValue) : bool =
@@ -1028,6 +1075,10 @@ module Core =
             |> Option.bind _.TryFullName)
             =
             Some "Ranvier.Graph"
+
+    /// Whether `m` is `Graph.Activate`, to which `g { ... }` inlines under `--optimize+`.
+    let isGraphActivate (m: FSharpMemberOrFunctionOrValue) : bool =
+        isMember "Ranvier.Graph" "Activate" m
 
     /// Whether `m` creates an async value with a flight policy: `createAsyncWithPolicy`, `createAsyncOnWithPolicy`, or
     /// their owning forms.

@@ -88,13 +88,32 @@ let reads (g: Graph) =
             let! x = s
             return x + st.Value + tmNode.Value
         }
-    m1, m2, m3, m4, m5
+    let mt = MemoTable.Create (8, fun (k: int) -> k)
+    let m6 =
+        memo {
+            let! x = s
+            return x + mt.Get 1 + MemoTable.get 2 mt + ValueOption.defaultValue 0 (mt.TryGetExisting 3)
+        }
+    let mtBad1 =
+        memoTable {
+            maxEntries 8
+            let! k = memoTable.key
+            return k + s.Value
+        }
+    let mtClean =
+        memoTable {
+            maxEntries 8
+            let! k = memoTable.key
+            let! x = s
+            return k + x + ValueOption.defaultValue 0 (mt.PeekResident 1)
+        }
+    m1, m2, m3, m4, m5, m6, mtBad1, mtClean
 "
 
                 Expect.equal
                     (codes body)
-                    [ "RAN016"; "RAN016"; "RAN016"; "RAN016"; "RAN016"; "RAN016"; "RAN016" ]
-                    "TryValue, Status, Get, TryGet, Keys, StreamMemo.Value, Timed.Value"
+                    (List.replicate 11 "RAN016")
+                    "TryValue, Status, Get, TryGet, Keys, StreamMemo.Value, Timed.Value, MemoTable reads and memoTable closed Phase-2"
             }
 
             test "closed Phase-2 reads across all reactive CEs" {
