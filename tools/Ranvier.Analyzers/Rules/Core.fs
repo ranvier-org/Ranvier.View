@@ -44,6 +44,7 @@ let private failure (kind: Pure) (context: string) (owning: string option) : str
     | Pure.LookupF, _ -> "a lookup's f, which fails the key's reads", "Create the node outside the lookup."
     | Pure.LookupAffected, _ -> "a lookup's affected, which fails every live key", "Create the node outside the lookup."
     | Pure.MemoTable, _ -> $"`{context}`'s body, which fails the key's reads", "Create the node outside the memo table."
+    | Pure.Bridge, _ -> $"`{context}`'s body, which fails the bridge", "Create the node outside the bridge."
     | Pure.Seed, _ -> $"`{context}`'s seed, which fails every read of the editable", "Create the node outside the editable."
     | Pure.Aggregate, _ -> "a projection aggregate's add, subtract or folder, which fails the aggregate", "Create the node outside the aggregate."
 
@@ -172,6 +173,7 @@ let private cePureContext (callee: FSharpMemberOrFunctionOrValue) (kind: CeKind)
         | AsyncRunMode.Pure -> ctx Pure.Async (Some "owning")
     | CeKind.Stream, _ -> ctx Pure.Stream None
     | CeKind.MemoTable, _ -> ctx Pure.MemoTable None
+    | CeKind.Bridge, _ -> ctx Pure.Bridge None
     | (CeKind.Editable | CeKind.Draft), _ -> ctx Pure.Seed None
     | CeKind.Boundary, _ -> None
     | CeKind.Row, _ -> ctx Pure.Reader None
@@ -926,6 +928,7 @@ let private isRan017Builder (kind: CeKind) : bool =
     | CeKind.Memo
     | CeKind.MemoTable
     | CeKind.Effect
+    | CeKind.Bridge
     | CeKind.AsyncMemo
     | CeKind.Stream
     | CeKind.Editable
@@ -1229,6 +1232,7 @@ let private isRan018Builder (kind: CeKind) : bool =
     match kind with
     | CeKind.Memo
     | CeKind.MemoTable
+    | CeKind.Bridge
     | CeKind.Editable
     | CeKind.Draft
     | CeKind.AsyncMemo

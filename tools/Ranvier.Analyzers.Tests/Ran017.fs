@@ -151,6 +151,17 @@ let r () =
         return k + a + b
     }
 "
+                        "bridge",
+                        "let s1 = createSignal 1
+let s2 = createSignal 2
+let dst = createSignal 0
+let r () =
+    bridge dst {
+        let! a = s1
+        let! b = s2
+        return a + b
+    }
+"
                     ]
 
                 for label, body in samples do

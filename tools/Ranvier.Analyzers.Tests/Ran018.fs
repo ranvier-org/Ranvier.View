@@ -87,10 +87,21 @@ let all () =
             maxEntries 8
             return s.Value
         }
-    m, mo, ed, dr, am, amPre, st, mCtx, stCtx, mt
+    let dst = createSignal 0
+    let br =
+        bridge dst {
+            return s.Value + 1
+        }
+    let brHdr =
+        bridge (dst.CreatePort ()) {
+            node
+            comparer HashIdentity.Structural
+            return s.Value + 2
+        }
+    m, mo, ed, dr, am, amPre, st, mCtx, stCtx, mt, br, brHdr
 "
 
-                Expect.equal (codes body |> List.length) 10 "all 0-reactive-bind CE variants trigger"
+                Expect.equal (codes body |> List.length) 12 "all 0-reactive-bind CE variants trigger (including bridge)"
             }
 
             test "row CE item () and external reactive reads across projection factories" {

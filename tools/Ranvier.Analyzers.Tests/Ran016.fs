@@ -200,10 +200,23 @@ let allCes () =
             let y = other.Value
             return! createMemo (fun _ -> x + y)
         }
-    e, ed, dr, bn, am, st, stCtx, mo, mOpt, mBranch, mPrev, mTail
+    let dst = createSignal 0
+    let br1 =
+        bridge dst {
+            let! x = s
+            return x + other.Value
+        }
+    let br2 =
+        bridge (dst.CreatePort ()) {
+            node
+            comparer HashIdentity.Structural
+            let! x = s
+            return x + other.Value
+        }
+    e, ed, dr, bn, am, st, stCtx, mo, mOpt, mBranch, mPrev, mTail, br1, br2
 "
 
-                Expect.equal (codes body |> List.length) 13 "row plus 12 CE cases in allCes"
+                Expect.equal (codes body |> List.length) 15 "row plus 14 CE cases in allCes (including bridge over Signal and SignalPort)"
             }
 
             test "non-CE closed Phase-2 callbacks: *On and combinator map/map2/bind*" {

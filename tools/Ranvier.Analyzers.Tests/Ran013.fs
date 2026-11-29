@@ -68,6 +68,23 @@ let tests =
                 Expect.isEmpty (codes "let f (source: AsyncSource<int>) = Task.Run (fun () -> source.Settle 1)\n") "settle waits in the inbox"
             }
 
+            test "Signal.Post, SignalPort.Post, bindSignalTo, and bridge CE on pool threads stay clean" {
+                let portSrc =
+                    "open Ranvier.CE\nlet f (target: Signal<int>) (port: SignalPort<int>) =\n    Task.Run (fun () ->\n        target.Post 1\n        port.Post 2\n        Signal.post 3 target\n        SignalPort.post 4 port\n        use worker = new Graph ()\n        let local = Signal (worker, 10)\n        bindSignalTo local target\n        SignalPort.bindSignal local port\n        bridge target {\n            let! x = local\n            return x + 1\n        }\n        bridge port {\n            let! x = local\n            return x + 2\n        }) |> ignore\n"
+
+                Expect.isEmpty (codes portSrc) "Post and worker-graph bridges coalesce into target inbox safely"
+
+                let optFindings =
+                    run
+                        Analyzers.ran013Cli
+                        (context
+                            (ranvierOptimized.Force ())
+                            ("module Fixture\nopen System.Threading\nopen System.Threading.Tasks\nopen Ranvier\n"
+                             + portSrc))
+
+                Expect.isEmpty optFindings "Post and inlined bridge CE under --optimize+ also report zero RAN013 findings"
+            }
+
             test "a write to each signal of a collection in Parallel.ForEach" {
                 Expect.equal
                     (codes
