@@ -44,9 +44,19 @@ let tests =
 
             test "a write inside graph.Dispatch inside Task.Run" {
                 let cleanSrc =
-                    "open Ranvier.CE\nlet f (graph: Graph) (s: Signal<int>) =\n    Task.Run (fun () ->\n        graph.Dispatch (fun () -> s.Value <- 1)\n        graph.DispatchAsync (fun () -> s.Value <- 2) |> ignore\n        dispatch graph { s.Value <- 3 }\n        dispatch graph { s.Value <- 4; return s.Value } |> ignore) |> ignore\nlet ownThread () =\n    Thread (fun () ->\n        use g = new Graph ()\n        let sOut = g { return! signal { return 0 } }\n        sOut.Value <- 1\n        g {\n            let s = signal { return 0 }\n            s.Value <- 1\n        })\n"
+                    "open Ranvier.CE\nlet f (graph: Graph) (s: Signal<int>) (ct: CancellationToken) (work: JournalWork) =\n    Task.Run (fun () ->\n        graph.Dispatch (fun () -> s.Value <- 1)\n        graph.DispatchAsync (fun () -> s.Value <- 2) |> ignore\n        dispatch graph { batched { s.Value <- 3; s.Value <- 4 } }\n        dispatch graph { s.Value <- 5; return s.Value } |> ignore\n        dispatch graph { cancellation ct; s.Value <- 6 } |> ignore\n        dispatch graph { cancellation ct; s.Value <- 7; return s.Value } |> ignore\n        Journal.produce work (fun () -> s.Value <- 42)) |> ignore\nlet ownThread () =\n    Thread (fun () ->\n        use g = new Graph ()\n        let sOut = g { return! signal { return 0 } }\n        sOut.Value <- 1\n        g {\n            let s = signal { return 0 }\n            s.Value <- 1\n        })\n"
 
-                Expect.isEmpty (codes cleanSrc) "dispatched via Dispatch, DispatchAsync, dispatch CE, and thread-owned g { ... }"
+                Expect.isEmpty (codes cleanSrc) "dispatched via Dispatch, DispatchAsync, dispatch CE, Journal.produce, and thread-owned g { ... }"
+
+                let optFindings =
+                    run
+                        Analyzers.ran013Cli
+                        (context
+                            (ranvierOptimized.Force ())
+                            ("module Fixture\nopen System.Threading\nopen System.Threading.Tasks\nopen Ranvier\n"
+                             + cleanSrc))
+
+                Expect.isEmpty optFindings "inlined DispatchBuilder under --optimize+ also reports zero RAN013 findings"
 
                 Expect.equal
                     (codes "open Ranvier.CE\nlet bad (s: Signal<int>) = Task.Run (fun () -> batched { s.Value <- 1 })\n")

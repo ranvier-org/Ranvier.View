@@ -82,10 +82,15 @@ let all () =
             ignore s.Value
             return Unchecked.defaultof<StreamSource<int>>
         }
-    m, mo, ed, dr, am, amPre, st, mCtx, stCtx
+    let mt =
+        memoTable {
+            maxEntries 8
+            return s.Value
+        }
+    m, mo, ed, dr, am, amPre, st, mCtx, stCtx, mt
 "
 
-                Expect.equal (codes body |> List.length) 9 "all 0-reactive-bind CE variants trigger"
+                Expect.equal (codes body |> List.length) 10 "all 0-reactive-bind CE variants trigger"
             }
 
             test "row CE item () and external reactive reads across projection factories" {

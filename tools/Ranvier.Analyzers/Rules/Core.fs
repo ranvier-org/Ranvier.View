@@ -43,6 +43,7 @@ let private failure (kind: Pure) (context: string) (owning: string option) : str
     | Pure.Reader, _ -> "a projection row's reader, which fails the row's reads", "Move the creation into the factory body, which runs once per key."
     | Pure.LookupF, _ -> "a lookup's f, which fails the key's reads", "Create the node outside the lookup."
     | Pure.LookupAffected, _ -> "a lookup's affected, which fails every live key", "Create the node outside the lookup."
+    | Pure.MemoTable, _ -> $"`{context}`'s body, which fails the key's reads", "Create the node outside the memo table."
     | Pure.Seed, _ -> $"`{context}`'s seed, which fails every read of the editable", "Create the node outside the editable."
     | Pure.Aggregate, _ -> "a projection aggregate's add, subtract or folder, which fails the aggregate", "Create the node outside the aggregate."
 
@@ -170,6 +171,7 @@ let private cePureContext (callee: FSharpMemberOrFunctionOrValue) (kind: CeKind)
         | AsyncRunMode.Owning -> None
         | AsyncRunMode.Pure -> ctx Pure.Async (Some "owning")
     | CeKind.Stream, _ -> ctx Pure.Stream None
+    | CeKind.MemoTable, _ -> ctx Pure.MemoTable None
     | (CeKind.Editable | CeKind.Draft), _ -> ctx Pure.Seed None
     | CeKind.Boundary, _ -> None
     | CeKind.Row, _ -> ctx Pure.Reader None
@@ -674,30 +676,44 @@ let private offThreadWrites (input: Input) : Message list =
                 | Coerce (_, inner) -> isThreadGraph inner
                 | _ -> false
 
+            let rec isActivateCall (expr: FSharpExpr) =
+                match expr with
+                | Call (Some gExpr, m, _, _, _)
+                | Call (None, m, _, _, gExpr :: _) when isGraphActivate m -> isThreadGraph gExpr
+                | Let (_, body) -> isActivateCall body
+                | _ -> false
+
             let rec overGraph (expr: FSharpExpr) =
                 match expr with
-                | Let (_, body)
+                | Let ((_, bound, _), body) -> isActivateCall bound || overGraph body
                 | Application (Lambda (_, body), _, [ _ ]) -> overGraph body
                 | NewObject (constructor, _, gExpr :: _) when isNodeConstructor constructor -> isThreadGraph gExpr
                 | Call (Some gExpr, m, _, _, _)
                 | Call (None, m, _, _, gExpr :: _) when isGraphRun m -> isThreadGraph gExpr
                 | _ -> false
 
+            let insideActivate =
+                lets
+                |> Array.exists (fun binding ->
+                    isActivateCall binding.Bound
+                    && within binding.Body.Range site.Range)
+
             let insideRun =
-                input.Index.Calls
-                |> Array.exists (fun call ->
-                    isGraphRun call.Callee
-                    && (within call.Range site.Range
-                        || (match Index.within call.Path site.Path with
-                            | Some inner when not inner.IsEmpty ->
-                                match List.last inner with
-                                | Step.Argument _ -> true
-                                | _ -> false
-                            | _ -> false))
-                    && (match call.Receiver, call.Arguments with
-                        | Some gExpr, _
-                        | None, gExpr :: _ -> isThreadGraph gExpr
-                        | _ -> false))
+                insideActivate
+                || input.Index.Calls
+                   |> Array.exists (fun call ->
+                       isGraphRun call.Callee
+                       && (within call.Range site.Range
+                           || (match Index.within call.Path site.Path with
+                               | Some inner when not inner.IsEmpty ->
+                                   match List.last inner with
+                                   | Step.Argument _ -> true
+                                   | _ -> false
+                               | _ -> false))
+                       && (match call.Receiver, call.Arguments with
+                           | Some gExpr, _
+                           | None, gExpr :: _ -> isThreadGraph gExpr
+                           | _ -> false))
 
             graphs |> Array.contains target
             || insideRun
@@ -871,16 +887,22 @@ let private inUntrackedComputePhase (input: Input) (path: Step list) : bool =
 
     go 0 false path && not (afterAwait input path)
 
+let private reactiveReadSource (site: CallSite) : FSharpExpr option =
+    if not (isReactiveRead site.Callee) then
+        None
+    else
+        match site.Receiver, site.Arguments with
+        | Some receiver, _ -> Some receiver
+        | None, [ _; table ] -> Some table
+        | _ -> None
+
 let private untrackedPhaseReads (input: Input) : Message list =
     [
         for site in input.Index.Calls do
-            match site.Receiver with
-            | Some receiver when
-                isReactiveRead site.Callee
-                && inUntrackedComputePhase input site.Path
-                ->
+            match reactiveReadSource site with
+            | Some sourceExpr when inUntrackedComputePhase input site.Path ->
                 let read = text input site.Range
-                let source = text input receiver.Range
+                let source = text input sourceExpr.Range
 
                 message
                     "RAN016"
@@ -902,6 +924,7 @@ let ran016: Rule =
 let private isRan017Builder (kind: CeKind) : bool =
     match kind with
     | CeKind.Memo
+    | CeKind.MemoTable
     | CeKind.Effect
     | CeKind.AsyncMemo
     | CeKind.Stream
@@ -1205,6 +1228,7 @@ let ran017: Rule =
 let private isRan018Builder (kind: CeKind) : bool =
     match kind with
     | CeKind.Memo
+    | CeKind.MemoTable
     | CeKind.Editable
     | CeKind.Draft
     | CeKind.AsyncMemo
@@ -1373,8 +1397,8 @@ let private directReadsWithoutBind (input: Input) : Message list =
 
         [
             for site in input.Index.Calls do
-                match site.Receiver with
-                | Some receiver when isReactiveRead site.Callee ->
+                match reactiveReadSource site with
+                | Some sourceExpr ->
                     match enclosingDirectCeRun site.Path with
                     | Some (runCallee, kind, runPath) when
                         isRan018Builder kind
@@ -1382,7 +1406,7 @@ let private directReadsWithoutBind (input: Input) : Message list =
                         && not (afterAwait input site.Path)
                         ->
                         let read = text input site.Range
-                        let source = text input receiver.Range
+                        let source = text input sourceExpr.Range
                         let builderName = Symbols.display runCallee
 
                         message
@@ -1392,7 +1416,7 @@ let private directReadsWithoutBind (input: Input) : Message list =
                             $"`{read}` is read directly inside `{builderName} {{ ... }}` with no `let!` bindings, which skips static source fusion, `.Graph` resolution, and closed-phase tracking. Bind `{source}` with `let!`."
                             []
                     | _ -> ()
-                | _ -> ()
+                | None -> ()
 
             for rowRun in candidateRuns do
                 if
