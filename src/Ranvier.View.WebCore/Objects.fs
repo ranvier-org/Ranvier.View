@@ -458,6 +458,53 @@ and [<Sealed; AbstractClass>] private KnownSessions =
         if write < count then
             list.RemoveRange (write, count - write)
 
+/// <summary>The objects claimed by one owner, in claim order, each held once.</summary>
+/// <remarks>Up to 16 objects are matched by reference with a scan; a larger list keeps a reference set beside it.</remarks>
+and [<Sealed; AllowNullLiteral>] internal ClaimList() =
+    let mutable items: NativeObject array = Array.zeroCreate 8
+    let mutable count = 0
+    let mutable index: HashSet<NativeObject> = null
+
+    member private _.Append(target: NativeObject) =
+        if count = items.Length then
+            let larger = Array.zeroCreate (count * 2)
+            Array.blit items 0 larger 0 count
+            items <- larger
+
+        items[count] <- target
+        count <- count + 1
+
+    /// <summary>Adds <c>target</c> unless the list holds it already.</summary>
+    member this.Add(target: NativeObject) =
+        if isNull index then
+            let mutable held = false
+            let mutable i = 0
+
+            while not held && i < count do
+                held <- obj.ReferenceEquals (items[i], target)
+                i <- i + 1
+
+            if not held then
+                this.Append target
+
+                if count > 16 then
+                    index <- HashSet<NativeObject>(count * 2, HashIdentity.Reference)
+
+                    for k in 0 .. count - 1 do
+                        index.Add items[k] |> ignore
+        elif index.Add target then
+            this.Append target
+
+    member _.Count = count
+
+    member _.Item
+        with get (i: int) = items[i]
+
+    member _.Clear() =
+        Array.Clear (items, 0, count)
+        count <- 0
+        index <- null
+
 /// <summary>
 /// The managed objects of one WebCore host: the node and event table, the owner claims that keep objects alive, and the
 /// queue of releases from collected objects.
@@ -471,7 +518,7 @@ and [<Sealed; AllowNullLiteral>] Session private (host: nativeint) =
     let others = List<WeakReference<NativeObject>>()
     let releases = ConcurrentQueue<struct (int * nativeint)>()
     let held = HashSet<NativeObject>(HashIdentity.Reference)
-    let claims = ConditionalWeakTable<Owner, HashSet<NativeObject>>()
+    let claims = ConditionalWeakTable<Owner, ClaimList>()
     let errors = List<exn>()
     // The text of each exception already written to standard error.
     let written = HashSet<string>()
@@ -771,25 +818,27 @@ and [<Sealed; AllowNullLiteral>] Session private (host: nativeint) =
             then
                 target.ClaimedBy <- owner
 
-                let set =
+                let claimed =
                     match claims.TryGetValue owner with
-                    | true, set -> set
+                    | true, claimed -> claimed
                     | _ ->
-                        let set = HashSet<NativeObject>(HashIdentity.Reference)
-                        claims.Add (owner, set)
+                        let claimed = ClaimList ()
+                        claims.Add (owner, claimed)
 
                         owner.OnCleanup (fun () ->
                             claims.Remove owner |> ignore
 
-                            for o in set do
+                            for i in 0 .. claimed.Count - 1 do
+                                let o = claimed[i]
+
                                 if obj.ReferenceEquals (o.ClaimedBy, owner) then
                                     o.ClaimedBy <- Unchecked.defaultof<_>
 
-                            set.Clear ())
+                            claimed.Clear ())
 
-                        set
+                        claimed
 
-                set.Add target |> ignore
+                claimed.Add target
 
                 true
             else

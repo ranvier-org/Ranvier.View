@@ -2026,13 +2026,14 @@ let internal compiledOf (definition: TemplateDefinition) : Compiled =
 let private compiledByDocument =
     System.Runtime.CompilerServices.ConditionalWeakTable<obj, System.Collections.Generic.Dictionary<TemplateDefinition, Compiled>>()
 
+let private newCompiledTable =
+    System.Runtime.CompilerServices.ConditionalWeakTable<obj, System.Collections.Generic.Dictionary<TemplateDefinition, Compiled>>.CreateValueCallback(fun _ ->
+        System.Collections.Generic.Dictionary<TemplateDefinition, Compiled>(HashIdentity.Reference))
+
 /// <summary>The definition's compiled form in the host document, compiling it on first use there.</summary>
 let internal compiledOf (definition: TemplateDefinition) : Compiled =
     let compiled =
-        compiledByDocument.GetValue (
-            box (Native.document ()),
-            fun _ -> System.Collections.Generic.Dictionary<TemplateDefinition, Compiled>(HashIdentity.Reference)
-        )
+        compiledByDocument.GetValue (box (Native.document ()), newCompiledTable)
 
     match compiled.TryGetValue definition with
     | true, existing -> existing
