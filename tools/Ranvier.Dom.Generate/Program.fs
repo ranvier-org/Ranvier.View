@@ -2255,6 +2255,190 @@ let generate compilerRoot policyRoot packageRoot output (templateOutput: string 
             (svgClasses
              |> Seq.map (fun (_, className, _) -> className)))
 
+    let svgDefinitions = RanvierSvgDefinitions.load (Path.Combine (compilerRoot, "svg"))
+
+    // Attributes written by inherited members of every SVG tag: TagScope's policy attributes and TagBase's handwritten style.
+    let svgInheritedAttributes =
+        Map.ofList
+            [
+                for policyGroup, _, _, helper, attribute, _ in elementFlatAttributes do
+                    attribute, templateName policyGroup helper
+                "style", "style"
+            ]
+
+    let svgInheritedMembers =
+        set
+            [
+                "props"
+                for policyGroup, _, _, helper, _, _ in elementFlatAttributes do
+                    templateName policyGroup helper
+                for event in sharedEvents do
+                    "on" + moduleName event.Key
+            ]
+
+    // The writable properties under every SVG tag's .props, by lower-case name.
+    let svgReflectedProperties =
+        Seq.append elementFlatProperties svgExtraFlatProperties
+        |> Seq.map (fun (memberName, _, _) -> memberName.ToLowerInvariant (), memberName)
+        |> Seq.distinctBy fst
+        |> Map.ofSeq
+
+    let svgOmission (attribute: RanvierSvgDefinitions.Attribute) =
+        match svgInheritedAttributes.TryFind attribute.Name with
+        | Some memberName -> Some $"written by the inherited {memberName} member"
+        | None when
+            attribute.Category
+            |> Option.exists (fun category -> category.EndsWith (" event", StringComparison.Ordinal))
+            ->
+            Some "event handler attribute; the on* members add listeners"
+        | None when attribute.Name.Contains ':' -> Some "namespaced attribute, deprecated by SVG 2"
+        | None when attribute.Category = Some "aria" -> Some "ARIA attribute; TagScope's ARIA members and the aria helper set ARIA"
+        | None ->
+            svgReflectedProperties.TryFind (attribute.Name.ToLowerInvariant ())
+            |> Option.map (fun property -> $"reflected by the writable property .props.{property}")
+
+    // A hyphenated attribute takes a camel-case member: text-anchor is textAnchor.
+    let svgMemberName (attribute: string) =
+        let parts = attribute.Split '-'
+
+        let name =
+            parts[0]
+            + String.concat
+                ""
+                [
+                    for part in parts[1..] ->
+                        string (Char.ToUpperInvariant part[0])
+                        + part.Substring 1
+                ]
+
+        require
+            (Char.IsAsciiLetter name[0]
+             && Seq.forall Char.IsAsciiLetterOrDigit name)
+            $"Unsupported SVG attribute name: {attribute}"
+
+        name
+
+    // A name rejected as a bare identifier by the pinned F# parser also takes an apostrophe alias: in', type', begin', end', to'.
+    let svgMemberNames (name: string) =
+        if
+            Fantomas.Core.CodeFormatter.IsValidFSharpCodeAsync (false, $"let _ = {name}\n")
+            |> Async.RunSynchronously
+        then
+            [ name ]
+        else
+            [ name; name + "'" ]
+
+    let svgAttributeMembers (partType: string) (inst: string) (memberName: string) (attribute: string) =
+        [
+            for name in svgMemberNames memberName do
+                for argument, body in
+                    [
+                        "value: string", $"TemplateParts.attribute \"{attribute}\" value"
+                        "value: string option", $"TemplateParts.optionalAttribute \"{attribute}\" value"
+                        $"read: {inst} -> string",
+                        $"TemplateParts.readAttribute \"{attribute}\" (fun instance -> TemplateParts.present (read instance))"
+                        $"read: {inst} -> string option", $"TemplateParts.readAttribute \"{attribute}\" read"
+                        $"source: Source<{inst}, string>",
+                        $"TemplateParts.sourceAttribute \"{attribute}\" (TemplateParts.mapSource TemplateParts.present source)"
+                        $"source: Source<{inst}, string option>", $"TemplateParts.sourceAttribute \"{attribute}\" source"
+                    ] do
+                    $"        static member ``{name}``({argument}) : Part<{partType}, {inst}> ="
+                    $"            {body}"
+
+                ""
+        ]
+
+    let svgPresentationMembers =
+        [
+            for attribute in svgDefinitions.Presentation do
+                require
+                    (svgOmission
+                        {
+                            RanvierSvgDefinitions.Attribute.Name = attribute
+                            RanvierSvgDefinitions.Attribute.Category = Some "presentation"
+                        })
+                        .IsNone
+                    $"SVG presentation attribute without a member: {attribute}"
+
+                svgMemberName attribute, attribute
+        ]
+        |> List.sortBy fst
+
+    unique
+        "SVG presentation members"
+        (svgPresentationMembers
+         |> Seq.collect (fst >> svgMemberNames))
+
+    for memberName, _ in svgPresentationMembers do
+        require (not (svgInheritedMembers.Contains memberName)) $"SVG presentation member hides an inherited member: {memberName}"
+
+    let svgPresentationAttributes = svgPresentationMembers |> List.map snd |> set
+
+    let svgOmissions =
+        System.Collections.Generic.SortedDictionary<string, Microsoft.FSharp.Collections.Set<string>>(StringComparer.Ordinal)
+
+    let svgUnresolved =
+        System.Collections.Generic.SortedDictionary<string * string, Microsoft.FSharp.Collections.Set<string>>(ComparisonIdentity.Structural)
+
+    let svgTags =
+        [|
+            for tag, className, nativeName in svgClasses do
+                let definition =
+                    match svgDefinitions.Elements.TryGetValue tag with
+                    | true, definition -> definition
+                    | false, _ -> fail $"SVG tag has no SVG 2 definition: {tag}"
+
+                for kind, name in definition.Unresolved do
+                    let key = kind, name
+
+                    svgUnresolved[key] <-
+                        match svgUnresolved.TryGetValue key with
+                        | true, tags -> tags.Add tag
+                        | false, _ -> Set.singleton tag
+
+                let members =
+                    [
+                        yield! definition.Attributes
+                        for geometry in definition.Geometry do
+                            {
+                                RanvierSvgDefinitions.Attribute.Name = geometry
+                                RanvierSvgDefinitions.Attribute.Category = None
+                            }
+                    ]
+                    |> List.distinctBy _.Name
+                    |> List.filter (fun attribute ->
+                        not (
+                            definition.Presentation
+                            && svgPresentationAttributes.Contains attribute.Name
+                        ))
+                    |> List.choose (fun attribute ->
+                        match svgOmission attribute with
+                        | Some reason ->
+                            svgOmissions[reason] <-
+                                match svgOmissions.TryGetValue reason with
+                                | true, attributes -> attributes.Add attribute.Name
+                                | false, _ -> Set.singleton attribute.Name
+
+                            None
+                        | None -> Some (svgMemberName attribute.Name, attribute.Name))
+                    |> List.sortBy fst
+
+                unique $"SVG members of {className}" (members |> Seq.collect (fst >> svgMemberNames))
+
+                for memberName, _ in members do
+                    require (not (svgInheritedMembers.Contains memberName)) $"SVG member hides an inherited member: {className}.{memberName}"
+
+                    require
+                        (not (
+                            definition.Presentation
+                            && svgPresentationMembers
+                               |> List.exists (fun (name, _) -> name = memberName)
+                        ))
+                        $"SVG member hides a presentation member: {className}.{memberName}"
+
+                tag, className, nativeName, definition.Presentation, members
+        |]
+
     let svgDslSource =
         String.concat
             "\n"
@@ -2277,6 +2461,13 @@ let generate compilerRoot policyRoot packageRoot output (templateOutput: string 
                 "/// every element under an SVG element other than a <c>foreignObject</c>, in the SVG namespace, and a row or arm template"
                 "/// rooted at SVG elements is parsed inside an svg element. Without an SVG tag, <c>t.element (HtmlTag \"svg\")</c> enables"
                 "/// nothing."
+                "/// <para>"
+                "/// Each tag class has a member for each attribute that SVG 2 defines for its element, and the tags in the presentation"
+                "/// attribute category inherit the presentation attributes from <c>SvgPresentationElement</c>. A member writes the attribute,"
+                "/// never the read-only <c>SVGAnimated*</c> DOM property, under its case-sensitive name (<c>viewBox</c>, <c>refX</c>). A"
+                "/// hyphenated attribute takes a camel-case member (<c>textAnchor</c> writes <c>text-anchor</c>), and an F# keyword also takes"
+                "/// an apostrophe alias (<c>in'</c>)."
+                "/// </para>"
                 "/// </remarks>"
                 "[<AutoOpen>]"
                 "module SvgElements ="
@@ -2284,12 +2475,28 @@ let generate compilerRoot policyRoot packageRoot output (templateOutput: string 
                 "    do Ranvier.View.Representation.acceptSvgNames ()"
                 ""
                 "#endif"
-                for tag, className, nativeName in svgClasses do
+                "    /// <summary>The base of the SVG tags in the SVG 2 presentation attribute category.</summary>"
+                "    [<AbstractClass>]"
+                "    type SvgPresentationElement<'native, 'inst when 'native :> Dom.SVGElement> internal (tag: Tag, parts: Part<'native, 'inst> array) ="
+                "        inherit SvgElement<'native, 'inst>(tag, parts)"
+                ""
+                for memberName, attribute in svgPresentationMembers do
+                    yield! svgAttributeMembers "'native" "'inst" memberName attribute
+                for tag, className, nativeName, presentation, members in svgTags do
+                    let baseClass =
+                        if presentation then
+                            "SvgPresentationElement"
+                        else
+                            "SvgElement"
+
                     $"    type {className}<'i> private (ps: Part<{nativeName}, 'i> array, primary: unit) ="
-                    $"        inherit SvgElement<{nativeName}, 'i>((HtmlTag \"{tag}\"), ps)"
+                    $"        inherit {baseClass}<{nativeName}, 'i>((HtmlTag \"{tag}\"), ps)"
                     "        do Ranvier.View.Departures.enableSvg ()"
                     $"        new([<ParamArray>] ps: Part<{nativeName}, 'i> array) = {className}<'i>(ps, ())"
                     ""
+
+                    for memberName, attribute in members do
+                        yield! svgAttributeMembers nativeName "'i" memberName attribute
             ]
         + "\n"
 
@@ -2348,6 +2555,36 @@ let generate compilerRoot policyRoot packageRoot output (templateOutput: string 
                 templateTagCount = templateTags.Count
                 templateTagClassCount = tagClasses.Count
                 svgTagCount = svgClasses.Length
+                svgDefinitionsCommit = svgDefinitions.Commit
+                svgDefinitions =
+                    svgDefinitions.Files
+                    |> List.map (fun (path, sha256) -> {| path = path; sha256 = sha256 |})
+                    |> List.toArray
+                svgPresentationAttributeCount = svgPresentationMembers.Length
+                svgPresentationTagCount =
+                    svgTags
+                    |> Array.filter (fun (_, _, _, presentation, _) -> presentation)
+                    |> Array.length
+                svgElementAttributeCount =
+                    svgTags
+                    |> Array.sumBy (fun (_, _, _, _, members) -> List.length members)
+                svgAttributeOmissions =
+                    svgOmissions
+                    |> Seq.map (fun pair ->
+                        {|
+                            reason = pair.Key
+                            attributes = Set.toArray pair.Value
+                        |})
+                    |> Seq.toArray
+                svgUnresolved =
+                    svgUnresolved
+                    |> Seq.map (fun pair ->
+                        {|
+                            kind = fst pair.Key
+                            name = snd pair.Key
+                            tags = Set.toArray pair.Value
+                        |})
+                    |> Seq.toArray
                 templateAttributeCount = templateAttributes.Count
                 templatePropertyCount = templatePropertyCount
                 templateEventCount = templateEventCount
@@ -2372,7 +2609,7 @@ let generate compilerRoot policyRoot packageRoot output (templateOutput: string 
                         |})
                     |> Seq.toArray
             |},
-            JsonSerializerOptions (WriteIndented = true)
+            JsonSerializerOptions (WriteIndented = true, NewLine = "\n")
         )
 
     File.WriteAllText (output, contents, UTF8Encoding (false))

@@ -1,4 +1,6 @@
 tools/Ranvier.Dom.Generate/*.json text eol=lf
+# Byte-identical copies of w3c/svgwg blobs, hash-pinned by svg/sources.json.
+tools/Ranvier.Dom.Generate/svg/* text eol=lf
 tools/Ranvier.Analyzers.Host/compiler.patch text eol=lf
 tools/sdl/*.patch text eol=lf
 tests/Ranvier.View.Twin.Tests/dumps/*.txt text eol=lf

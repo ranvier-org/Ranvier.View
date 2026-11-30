@@ -67538,7 +67538,328 @@
   "package": "Xantham.Fable.Core.TS@0.2.1",
   "sharedEventCount": 108,
   "sharedPropertyCount": 605,
+  "svgAttributeOmissions": [
+    {
+      "attributes": [
+        "aria-activedescendant",
+        "aria-atomic",
+        "aria-autocomplete",
+        "aria-checked",
+        "aria-colcount",
+        "aria-colindex",
+        "aria-colspan",
+        "aria-controls",
+        "aria-current",
+        "aria-details",
+        "aria-dropeffect",
+        "aria-errormessage",
+        "aria-flowto",
+        "aria-grabbed",
+        "aria-haspopup",
+        "aria-hidden",
+        "aria-invalid",
+        "aria-keyshortcuts",
+        "aria-level",
+        "aria-live",
+        "aria-modal",
+        "aria-multiline",
+        "aria-multiselectable",
+        "aria-orientation",
+        "aria-owns",
+        "aria-placeholder",
+        "aria-posinset",
+        "aria-pressed",
+        "aria-readonly",
+        "aria-relevant",
+        "aria-required",
+        "aria-roledescription",
+        "aria-rowcount",
+        "aria-rowindex",
+        "aria-rowspan",
+        "aria-selected",
+        "aria-setsize",
+        "aria-sort",
+        "aria-valuemax",
+        "aria-valuemin",
+        "aria-valuenow",
+        "aria-valuetext"
+      ],
+      "reason": "ARIA attribute; TagScope\u0027s ARIA members and the aria helper set ARIA"
+    },
+    {
+      "attributes": [
+        "onabort",
+        "onbegin",
+        "oncancel",
+        "oncanplay",
+        "oncanplaythrough",
+        "onchange",
+        "onclick",
+        "onclose",
+        "oncopy",
+        "oncuechange",
+        "oncut",
+        "ondblclick",
+        "ondrag",
+        "ondragend",
+        "ondragenter",
+        "ondragexit",
+        "ondragleave",
+        "ondragover",
+        "ondragstart",
+        "ondrop",
+        "ondurationchange",
+        "onemptied",
+        "onend",
+        "onended",
+        "onerror",
+        "onfocus",
+        "oninput",
+        "oninvalid",
+        "onkeydown",
+        "onkeypress",
+        "onkeyup",
+        "onload",
+        "onloadeddata",
+        "onloadedmetadata",
+        "onloadstart",
+        "onmousedown",
+        "onmouseenter",
+        "onmouseleave",
+        "onmousemove",
+        "onmouseout",
+        "onmouseover",
+        "onmouseup",
+        "onpaste",
+        "onpause",
+        "onplay",
+        "onplaying",
+        "onprogress",
+        "onratechange",
+        "onrepeat",
+        "onreset",
+        "onresize",
+        "onscroll",
+        "onseeked",
+        "onseeking",
+        "onselect",
+        "onshow",
+        "onstalled",
+        "onsubmit",
+        "onsuspend",
+        "ontimeupdate",
+        "ontoggle",
+        "onunload",
+        "onvolumechange",
+        "onwaiting",
+        "onwheel"
+      ],
+      "reason": "event handler attribute; the on* members add listeners"
+    },
+    {
+      "attributes": [
+        "xlink:href",
+        "xlink:title",
+        "xml:space"
+      ],
+      "reason": "namespaced attribute, deprecated by SVG 2"
+    },
+    {
+      "attributes": [
+        "autofocus"
+      ],
+      "reason": "reflected by the writable property .props.autofocus"
+    },
+    {
+      "attributes": [
+        "tabindex"
+      ],
+      "reason": "reflected by the writable property .props.tabIndex"
+    },
+    {
+      "attributes": [
+        "aria-busy"
+      ],
+      "reason": "written by the inherited ariaBusy member"
+    },
+    {
+      "attributes": [
+        "aria-describedby"
+      ],
+      "reason": "written by the inherited ariaDescribedBy member"
+    },
+    {
+      "attributes": [
+        "aria-disabled"
+      ],
+      "reason": "written by the inherited ariaDisabled member"
+    },
+    {
+      "attributes": [
+        "aria-expanded"
+      ],
+      "reason": "written by the inherited ariaExpanded member"
+    },
+    {
+      "attributes": [
+        "aria-label"
+      ],
+      "reason": "written by the inherited ariaLabel member"
+    },
+    {
+      "attributes": [
+        "aria-labelledby"
+      ],
+      "reason": "written by the inherited ariaLabelledBy member"
+    },
+    {
+      "attributes": [
+        "class"
+      ],
+      "reason": "written by the inherited className member"
+    },
+    {
+      "attributes": [
+        "id"
+      ],
+      "reason": "written by the inherited id member"
+    },
+    {
+      "attributes": [
+        "lang"
+      ],
+      "reason": "written by the inherited lang member"
+    },
+    {
+      "attributes": [
+        "role"
+      ],
+      "reason": "written by the inherited role member"
+    },
+    {
+      "attributes": [
+        "style"
+      ],
+      "reason": "written by the inherited style member"
+    },
+    {
+      "attributes": [
+        "title"
+      ],
+      "reason": "written by the inherited title member"
+    }
+  ],
+  "svgDefinitions": [
+    {
+      "path": "master/definitions.xml",
+      "sha256": "969043c380cd989ba3758ebc8dd1a8a6a808294e1c5b98d8dfd0ba69d178cdae"
+    },
+    {
+      "path": "master/definitions-filters.xml",
+      "sha256": "f96968584136839df0770a6f09049f780b066f1a4b0821dd6664dc50992c696c"
+    },
+    {
+      "path": "master/definitions-masking.xml",
+      "sha256": "50a0769cbc0855fa91b3323876a3a8005cd59ffcb6521d7c13cdf936a4de3ac8"
+    },
+    {
+      "path": "master/definitions-compositing.xml",
+      "sha256": "c055f400e90888d9f107da62e470c750ba2dcd1d205bfa52f2a29d15f9ed844e"
+    },
+    {
+      "path": "specs/animations/master/definitions.xml",
+      "sha256": "bcdd0fc20a13924d423243d6d2fecc28c265d23851c3f7d0ef762ebc917c3385"
+    }
+  ],
+  "svgDefinitionsCommit": "d9b243e5e9fe1a0c5a629cf3e4bbcb80196966b7",
+  "svgElementAttributeCount": 457,
+  "svgPresentationAttributeCount": 60,
+  "svgPresentationTagCount": 45,
   "svgTagCount": 63,
+  "svgUnresolved": [
+    {
+      "kind": "attribute",
+      "name": "externalResourcesRequired",
+      "tags": [
+        "clipPath",
+        "feImage",
+        "filter"
+      ]
+    },
+    {
+      "kind": "attribute",
+      "name": "transform",
+      "tags": [
+        "clipPath"
+      ]
+    },
+    {
+      "kind": "category",
+      "name": "document element event",
+      "tags": [
+        "a",
+        "animate",
+        "animateMotion",
+        "animateTransform",
+        "circle",
+        "defs",
+        "desc",
+        "ellipse",
+        "foreignObject",
+        "g",
+        "image",
+        "line",
+        "linearGradient",
+        "marker",
+        "metadata",
+        "mpath",
+        "path",
+        "polygon",
+        "polyline",
+        "radialGradient",
+        "rect",
+        "script",
+        "set",
+        "stop",
+        "style",
+        "svg",
+        "switch",
+        "symbol",
+        "text",
+        "textPath",
+        "title",
+        "tspan",
+        "use",
+        "view"
+      ]
+    },
+    {
+      "kind": "category",
+      "name": "style",
+      "tags": [
+        "clipPath",
+        "feBlend",
+        "feColorMatrix",
+        "feComponentTransfer",
+        "feComposite",
+        "feConvolveMatrix",
+        "feDiffuseLighting",
+        "feDisplacementMap",
+        "feDropShadow",
+        "feFlood",
+        "feGaussianBlur",
+        "feImage",
+        "feMerge",
+        "feMorphology",
+        "feOffset",
+        "feSpecularLighting",
+        "feTile",
+        "feTurbulence",
+        "filter",
+        "mask"
+      ]
+    }
+  ],
   "tags": [
     {
       "events": 2,

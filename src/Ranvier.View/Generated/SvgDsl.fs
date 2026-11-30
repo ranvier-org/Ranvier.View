@@ -16,6 +16,13 @@ open Ranvier.View.Template
 /// every element under an SVG element other than a <c>foreignObject</c>, in the SVG namespace, and a row or arm template
 /// rooted at SVG elements is parsed inside an svg element. Without an SVG tag, <c>t.element (HtmlTag "svg")</c> enables
 /// nothing.
+/// <para>
+/// Each tag class has a member for each attribute that SVG 2 defines for its element, and the tags in the presentation
+/// attribute category inherit the presentation attributes from <c>SvgPresentationElement</c>. A member writes the attribute,
+/// never the read-only <c>SVGAnimated*</c> DOM property, under its case-sensitive name (<c>viewBox</c>, <c>refX</c>). A
+/// hyphenated attribute takes a camel-case member (<c>textAnchor</c> writes <c>text-anchor</c>), and an F# keyword also takes
+/// an apostrophe alias (<c>in'</c>).
+/// </para>
 /// </remarks>
 [<AutoOpen>]
 module SvgElements =
@@ -23,38 +30,2905 @@ module SvgElements =
     do Ranvier.View.Representation.acceptSvgNames ()
 
 #endif
+    /// <summary>The base of the SVG tags in the SVG 2 presentation attribute category.</summary>
+    [<AbstractClass>]
+    type SvgPresentationElement<'native, 'inst when 'native :> Dom.SVGElement> internal (tag: Tag, parts: Part<'native, 'inst> array) =
+        inherit SvgElement<'native, 'inst>(tag, parts)
+
+        static member ``alignmentBaseline``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "alignment-baseline" value
+
+        static member ``alignmentBaseline``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "alignment-baseline" value
+
+        static member ``alignmentBaseline``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "alignment-baseline" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``alignmentBaseline``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "alignment-baseline" read
+
+        static member ``alignmentBaseline``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "alignment-baseline" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``alignmentBaseline``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "alignment-baseline" source
+
+        static member ``baselineShift``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "baseline-shift" value
+
+        static member ``baselineShift``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "baseline-shift" value
+
+        static member ``baselineShift``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "baseline-shift" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``baselineShift``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "baseline-shift" read
+
+        static member ``baselineShift``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "baseline-shift" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``baselineShift``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "baseline-shift" source
+
+        static member ``clip``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "clip" value
+
+        static member ``clip``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "clip" value
+
+        static member ``clip``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "clip" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``clip``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "clip" read
+
+        static member ``clip``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "clip" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``clip``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "clip" source
+
+        static member ``clipPath``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "clip-path" value
+
+        static member ``clipPath``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "clip-path" value
+
+        static member ``clipPath``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "clip-path" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``clipPath``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "clip-path" read
+
+        static member ``clipPath``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "clip-path" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``clipPath``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "clip-path" source
+
+        static member ``clipRule``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "clip-rule" value
+
+        static member ``clipRule``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "clip-rule" value
+
+        static member ``clipRule``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "clip-rule" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``clipRule``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "clip-rule" read
+
+        static member ``clipRule``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "clip-rule" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``clipRule``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "clip-rule" source
+
+        static member ``color``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "color" value
+
+        static member ``color``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "color" value
+
+        static member ``color``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "color" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``color``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "color" read
+
+        static member ``color``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "color" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``color``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "color" source
+
+        static member ``colorInterpolation``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "color-interpolation" value
+
+        static member ``colorInterpolation``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "color-interpolation" value
+
+        static member ``colorInterpolation``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "color-interpolation" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``colorInterpolation``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "color-interpolation" read
+
+        static member ``colorInterpolation``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "color-interpolation" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``colorInterpolation``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "color-interpolation" source
+
+        static member ``colorInterpolationFilters``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "color-interpolation-filters" value
+
+        static member ``colorInterpolationFilters``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "color-interpolation-filters" value
+
+        static member ``colorInterpolationFilters``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "color-interpolation-filters" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``colorInterpolationFilters``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "color-interpolation-filters" read
+
+        static member ``colorInterpolationFilters``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "color-interpolation-filters" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``colorInterpolationFilters``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "color-interpolation-filters" source
+
+        static member ``cursor``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "cursor" value
+
+        static member ``cursor``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "cursor" value
+
+        static member ``cursor``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "cursor" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``cursor``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "cursor" read
+
+        static member ``cursor``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "cursor" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``cursor``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "cursor" source
+
+        static member ``direction``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "direction" value
+
+        static member ``direction``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "direction" value
+
+        static member ``direction``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "direction" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``direction``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "direction" read
+
+        static member ``direction``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "direction" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``direction``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "direction" source
+
+        static member ``display``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "display" value
+
+        static member ``display``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "display" value
+
+        static member ``display``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "display" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``display``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "display" read
+
+        static member ``display``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "display" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``display``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "display" source
+
+        static member ``dominantBaseline``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "dominant-baseline" value
+
+        static member ``dominantBaseline``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "dominant-baseline" value
+
+        static member ``dominantBaseline``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "dominant-baseline" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dominantBaseline``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "dominant-baseline" read
+
+        static member ``dominantBaseline``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "dominant-baseline" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dominantBaseline``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "dominant-baseline" source
+
+        static member ``fill``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "fill" value
+
+        static member ``fill``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "fill" value
+
+        static member ``fill``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "fill" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fill``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "fill" read
+
+        static member ``fill``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "fill" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fill``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "fill" source
+
+        static member ``fillOpacity``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "fill-opacity" value
+
+        static member ``fillOpacity``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "fill-opacity" value
+
+        static member ``fillOpacity``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "fill-opacity" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fillOpacity``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "fill-opacity" read
+
+        static member ``fillOpacity``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "fill-opacity" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fillOpacity``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "fill-opacity" source
+
+        static member ``fillRule``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "fill-rule" value
+
+        static member ``fillRule``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "fill-rule" value
+
+        static member ``fillRule``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "fill-rule" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fillRule``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "fill-rule" read
+
+        static member ``fillRule``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "fill-rule" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fillRule``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "fill-rule" source
+
+        static member ``filter``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "filter" value
+
+        static member ``filter``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "filter" value
+
+        static member ``filter``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "filter" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``filter``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "filter" read
+
+        static member ``filter``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "filter" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``filter``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "filter" source
+
+        static member ``floodColor``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "flood-color" value
+
+        static member ``floodColor``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "flood-color" value
+
+        static member ``floodColor``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "flood-color" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``floodColor``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "flood-color" read
+
+        static member ``floodColor``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "flood-color" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``floodColor``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "flood-color" source
+
+        static member ``floodOpacity``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "flood-opacity" value
+
+        static member ``floodOpacity``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "flood-opacity" value
+
+        static member ``floodOpacity``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "flood-opacity" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``floodOpacity``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "flood-opacity" read
+
+        static member ``floodOpacity``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "flood-opacity" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``floodOpacity``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "flood-opacity" source
+
+        static member ``fontFamily``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "font-family" value
+
+        static member ``fontFamily``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "font-family" value
+
+        static member ``fontFamily``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-family" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fontFamily``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-family" read
+
+        static member ``fontFamily``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-family" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fontFamily``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-family" source
+
+        static member ``fontSize``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "font-size" value
+
+        static member ``fontSize``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "font-size" value
+
+        static member ``fontSize``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-size" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fontSize``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-size" read
+
+        static member ``fontSize``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-size" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fontSize``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-size" source
+
+        static member ``fontSizeAdjust``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "font-size-adjust" value
+
+        static member ``fontSizeAdjust``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "font-size-adjust" value
+
+        static member ``fontSizeAdjust``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-size-adjust" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fontSizeAdjust``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-size-adjust" read
+
+        static member ``fontSizeAdjust``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-size-adjust" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fontSizeAdjust``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-size-adjust" source
+
+        static member ``fontStretch``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "font-stretch" value
+
+        static member ``fontStretch``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "font-stretch" value
+
+        static member ``fontStretch``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-stretch" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fontStretch``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-stretch" read
+
+        static member ``fontStretch``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-stretch" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fontStretch``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-stretch" source
+
+        static member ``fontStyle``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "font-style" value
+
+        static member ``fontStyle``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "font-style" value
+
+        static member ``fontStyle``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-style" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fontStyle``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-style" read
+
+        static member ``fontStyle``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-style" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fontStyle``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-style" source
+
+        static member ``fontVariant``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "font-variant" value
+
+        static member ``fontVariant``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "font-variant" value
+
+        static member ``fontVariant``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-variant" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fontVariant``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-variant" read
+
+        static member ``fontVariant``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-variant" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fontVariant``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-variant" source
+
+        static member ``fontWeight``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "font-weight" value
+
+        static member ``fontWeight``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "font-weight" value
+
+        static member ``fontWeight``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-weight" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fontWeight``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "font-weight" read
+
+        static member ``fontWeight``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-weight" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fontWeight``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "font-weight" source
+
+        static member ``glyphOrientationHorizontal``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "glyph-orientation-horizontal" value
+
+        static member ``glyphOrientationHorizontal``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "glyph-orientation-horizontal" value
+
+        static member ``glyphOrientationHorizontal``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "glyph-orientation-horizontal" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``glyphOrientationHorizontal``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "glyph-orientation-horizontal" read
+
+        static member ``glyphOrientationHorizontal``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "glyph-orientation-horizontal" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``glyphOrientationHorizontal``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "glyph-orientation-horizontal" source
+
+        static member ``glyphOrientationVertical``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "glyph-orientation-vertical" value
+
+        static member ``glyphOrientationVertical``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "glyph-orientation-vertical" value
+
+        static member ``glyphOrientationVertical``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "glyph-orientation-vertical" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``glyphOrientationVertical``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "glyph-orientation-vertical" read
+
+        static member ``glyphOrientationVertical``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "glyph-orientation-vertical" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``glyphOrientationVertical``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "glyph-orientation-vertical" source
+
+        static member ``imageRendering``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "image-rendering" value
+
+        static member ``imageRendering``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "image-rendering" value
+
+        static member ``imageRendering``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "image-rendering" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``imageRendering``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "image-rendering" read
+
+        static member ``imageRendering``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "image-rendering" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``imageRendering``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "image-rendering" source
+
+        static member ``letterSpacing``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "letter-spacing" value
+
+        static member ``letterSpacing``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "letter-spacing" value
+
+        static member ``letterSpacing``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "letter-spacing" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``letterSpacing``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "letter-spacing" read
+
+        static member ``letterSpacing``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "letter-spacing" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``letterSpacing``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "letter-spacing" source
+
+        static member ``lightingColor``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "lighting-color" value
+
+        static member ``lightingColor``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "lighting-color" value
+
+        static member ``lightingColor``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "lighting-color" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``lightingColor``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "lighting-color" read
+
+        static member ``lightingColor``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "lighting-color" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``lightingColor``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "lighting-color" source
+
+        static member ``markerEnd``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "marker-end" value
+
+        static member ``markerEnd``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "marker-end" value
+
+        static member ``markerEnd``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "marker-end" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``markerEnd``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "marker-end" read
+
+        static member ``markerEnd``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "marker-end" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``markerEnd``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "marker-end" source
+
+        static member ``markerMid``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "marker-mid" value
+
+        static member ``markerMid``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "marker-mid" value
+
+        static member ``markerMid``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "marker-mid" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``markerMid``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "marker-mid" read
+
+        static member ``markerMid``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "marker-mid" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``markerMid``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "marker-mid" source
+
+        static member ``markerStart``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "marker-start" value
+
+        static member ``markerStart``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "marker-start" value
+
+        static member ``markerStart``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "marker-start" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``markerStart``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "marker-start" read
+
+        static member ``markerStart``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "marker-start" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``markerStart``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "marker-start" source
+
+        static member ``mask``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "mask" value
+
+        static member ``mask``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "mask" value
+
+        static member ``mask``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "mask" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``mask``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "mask" read
+
+        static member ``mask``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "mask" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``mask``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "mask" source
+
+        static member ``maskType``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "mask-type" value
+
+        static member ``maskType``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "mask-type" value
+
+        static member ``maskType``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "mask-type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``maskType``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "mask-type" read
+
+        static member ``maskType``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "mask-type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``maskType``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "mask-type" source
+
+        static member ``opacity``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "opacity" value
+
+        static member ``opacity``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "opacity" value
+
+        static member ``opacity``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "opacity" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``opacity``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "opacity" read
+
+        static member ``opacity``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "opacity" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``opacity``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "opacity" source
+
+        static member ``overflow``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "overflow" value
+
+        static member ``overflow``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "overflow" value
+
+        static member ``overflow``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "overflow" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``overflow``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "overflow" read
+
+        static member ``overflow``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "overflow" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``overflow``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "overflow" source
+
+        static member ``paintOrder``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "paint-order" value
+
+        static member ``paintOrder``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "paint-order" value
+
+        static member ``paintOrder``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "paint-order" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``paintOrder``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "paint-order" read
+
+        static member ``paintOrder``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "paint-order" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``paintOrder``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "paint-order" source
+
+        static member ``pointerEvents``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "pointer-events" value
+
+        static member ``pointerEvents``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "pointer-events" value
+
+        static member ``pointerEvents``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "pointer-events" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pointerEvents``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "pointer-events" read
+
+        static member ``pointerEvents``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "pointer-events" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pointerEvents``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "pointer-events" source
+
+        static member ``shapeRendering``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "shape-rendering" value
+
+        static member ``shapeRendering``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "shape-rendering" value
+
+        static member ``shapeRendering``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "shape-rendering" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``shapeRendering``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "shape-rendering" read
+
+        static member ``shapeRendering``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "shape-rendering" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``shapeRendering``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "shape-rendering" source
+
+        static member ``stopColor``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stop-color" value
+
+        static member ``stopColor``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stop-color" value
+
+        static member ``stopColor``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stop-color" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``stopColor``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stop-color" read
+
+        static member ``stopColor``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stop-color" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``stopColor``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stop-color" source
+
+        static member ``stopOpacity``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stop-opacity" value
+
+        static member ``stopOpacity``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stop-opacity" value
+
+        static member ``stopOpacity``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stop-opacity" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``stopOpacity``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stop-opacity" read
+
+        static member ``stopOpacity``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stop-opacity" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``stopOpacity``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stop-opacity" source
+
+        static member ``stroke``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stroke" value
+
+        static member ``stroke``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stroke" value
+
+        static member ``stroke``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``stroke``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke" read
+
+        static member ``stroke``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``stroke``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke" source
+
+        static member ``strokeDasharray``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stroke-dasharray" value
+
+        static member ``strokeDasharray``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stroke-dasharray" value
+
+        static member ``strokeDasharray``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-dasharray" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``strokeDasharray``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-dasharray" read
+
+        static member ``strokeDasharray``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-dasharray" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``strokeDasharray``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-dasharray" source
+
+        static member ``strokeDashoffset``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stroke-dashoffset" value
+
+        static member ``strokeDashoffset``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stroke-dashoffset" value
+
+        static member ``strokeDashoffset``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-dashoffset" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``strokeDashoffset``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-dashoffset" read
+
+        static member ``strokeDashoffset``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-dashoffset" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``strokeDashoffset``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-dashoffset" source
+
+        static member ``strokeLinecap``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stroke-linecap" value
+
+        static member ``strokeLinecap``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stroke-linecap" value
+
+        static member ``strokeLinecap``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-linecap" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``strokeLinecap``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-linecap" read
+
+        static member ``strokeLinecap``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-linecap" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``strokeLinecap``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-linecap" source
+
+        static member ``strokeLinejoin``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stroke-linejoin" value
+
+        static member ``strokeLinejoin``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stroke-linejoin" value
+
+        static member ``strokeLinejoin``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-linejoin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``strokeLinejoin``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-linejoin" read
+
+        static member ``strokeLinejoin``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-linejoin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``strokeLinejoin``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-linejoin" source
+
+        static member ``strokeMiterlimit``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stroke-miterlimit" value
+
+        static member ``strokeMiterlimit``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stroke-miterlimit" value
+
+        static member ``strokeMiterlimit``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-miterlimit" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``strokeMiterlimit``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-miterlimit" read
+
+        static member ``strokeMiterlimit``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-miterlimit" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``strokeMiterlimit``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-miterlimit" source
+
+        static member ``strokeOpacity``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stroke-opacity" value
+
+        static member ``strokeOpacity``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stroke-opacity" value
+
+        static member ``strokeOpacity``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-opacity" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``strokeOpacity``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-opacity" read
+
+        static member ``strokeOpacity``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-opacity" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``strokeOpacity``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-opacity" source
+
+        static member ``strokeWidth``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "stroke-width" value
+
+        static member ``strokeWidth``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "stroke-width" value
+
+        static member ``strokeWidth``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``strokeWidth``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "stroke-width" read
+
+        static member ``strokeWidth``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``strokeWidth``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "stroke-width" source
+
+        static member ``textAnchor``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "text-anchor" value
+
+        static member ``textAnchor``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "text-anchor" value
+
+        static member ``textAnchor``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "text-anchor" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``textAnchor``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "text-anchor" read
+
+        static member ``textAnchor``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "text-anchor" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``textAnchor``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "text-anchor" source
+
+        static member ``textDecoration``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "text-decoration" value
+
+        static member ``textDecoration``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "text-decoration" value
+
+        static member ``textDecoration``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "text-decoration" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``textDecoration``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "text-decoration" read
+
+        static member ``textDecoration``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "text-decoration" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``textDecoration``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "text-decoration" source
+
+        static member ``textRendering``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "text-rendering" value
+
+        static member ``textRendering``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "text-rendering" value
+
+        static member ``textRendering``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "text-rendering" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``textRendering``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "text-rendering" read
+
+        static member ``textRendering``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "text-rendering" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``textRendering``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "text-rendering" source
+
+        static member ``transform``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "transform" value
+
+        static member ``transform``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "transform" value
+
+        static member ``transform``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "transform" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``transform``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "transform" read
+
+        static member ``transform``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "transform" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``transform``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "transform" source
+
+        static member ``transformOrigin``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "transform-origin" value
+
+        static member ``transformOrigin``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "transform-origin" value
+
+        static member ``transformOrigin``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "transform-origin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``transformOrigin``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "transform-origin" read
+
+        static member ``transformOrigin``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "transform-origin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``transformOrigin``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "transform-origin" source
+
+        static member ``unicodeBidi``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "unicode-bidi" value
+
+        static member ``unicodeBidi``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "unicode-bidi" value
+
+        static member ``unicodeBidi``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "unicode-bidi" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``unicodeBidi``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "unicode-bidi" read
+
+        static member ``unicodeBidi``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "unicode-bidi" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``unicodeBidi``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "unicode-bidi" source
+
+        static member ``vectorEffect``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "vector-effect" value
+
+        static member ``vectorEffect``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "vector-effect" value
+
+        static member ``vectorEffect``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "vector-effect" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``vectorEffect``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "vector-effect" read
+
+        static member ``vectorEffect``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "vector-effect" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``vectorEffect``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "vector-effect" source
+
+        static member ``visibility``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "visibility" value
+
+        static member ``visibility``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "visibility" value
+
+        static member ``visibility``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "visibility" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``visibility``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "visibility" read
+
+        static member ``visibility``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "visibility" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``visibility``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "visibility" source
+
+        static member ``wordSpacing``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "word-spacing" value
+
+        static member ``wordSpacing``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "word-spacing" value
+
+        static member ``wordSpacing``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "word-spacing" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``wordSpacing``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "word-spacing" read
+
+        static member ``wordSpacing``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "word-spacing" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``wordSpacing``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "word-spacing" source
+
+        static member ``writingMode``(value: string) : Part<'native, 'inst> =
+            TemplateParts.attribute "writing-mode" value
+
+        static member ``writingMode``(value: string option) : Part<'native, 'inst> =
+            TemplateParts.optionalAttribute "writing-mode" value
+
+        static member ``writingMode``(read: 'inst -> string) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "writing-mode" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``writingMode``(read: 'inst -> string option) : Part<'native, 'inst> =
+            TemplateParts.readAttribute "writing-mode" read
+
+        static member ``writingMode``(source: Source<'inst, string>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "writing-mode" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``writingMode``(source: Source<'inst, string option>) : Part<'native, 'inst> =
+            TemplateParts.sourceAttribute "writing-mode" source
+
     type a'<'i> private (ps: Part<Dom.SVGAElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGAElement, 'i>((HtmlTag "a"), ps)
+        inherit SvgPresentationElement<Dom.SVGAElement, 'i>((HtmlTag "a"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGAElement, 'i> array) = a'<'i> (ps, ())
 
+        static member ``download``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "download" value
+
+        static member ``download``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "download" value
+
+        static member ``download``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "download" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``download``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "download" read
+
+        static member ``download``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "download" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``download``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "download" source
+
+        static member ``href``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``hreflang``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "hreflang" value
+
+        static member ``hreflang``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "hreflang" value
+
+        static member ``hreflang``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "hreflang" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``hreflang``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "hreflang" read
+
+        static member ``hreflang``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "hreflang" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``hreflang``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "hreflang" source
+
+        static member ``ping``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "ping" value
+
+        static member ``ping``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "ping" value
+
+        static member ``ping``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "ping" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``ping``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "ping" read
+
+        static member ``ping``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "ping" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``ping``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "ping" source
+
+        static member ``referrerpolicy``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "referrerpolicy" value
+
+        static member ``referrerpolicy``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "referrerpolicy" value
+
+        static member ``referrerpolicy``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "referrerpolicy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``referrerpolicy``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "referrerpolicy" read
+
+        static member ``referrerpolicy``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "referrerpolicy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``referrerpolicy``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "referrerpolicy" source
+
+        static member ``rel``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "rel" value
+
+        static member ``rel``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "rel" value
+
+        static member ``rel``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "rel" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``rel``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "rel" read
+
+        static member ``rel``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "rel" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``rel``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "rel" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``target``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "target" value
+
+        static member ``target``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "target" value
+
+        static member ``target``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "target" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``target``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "target" read
+
+        static member ``target``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "target" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``target``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "target" source
+
+        static member ``type``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGAElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
     type animate<'i> private (ps: Part<Dom.SVGAnimateElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGAnimateElement, 'i>((HtmlTag "animate"), ps)
+        inherit SvgPresentationElement<Dom.SVGAnimateElement, 'i>((HtmlTag "animate"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGAnimateElement, 'i> array) = animate<'i> (ps, ())
+
+        static member ``accumulate``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "accumulate" value
+
+        static member ``accumulate``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "accumulate" value
+
+        static member ``accumulate``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "accumulate" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``accumulate``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "accumulate" read
+
+        static member ``accumulate``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "accumulate" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``accumulate``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "accumulate" source
+
+        static member ``additive``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "additive" value
+
+        static member ``additive``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "additive" value
+
+        static member ``additive``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "additive" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``additive``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "additive" read
+
+        static member ``additive``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "additive" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``additive``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "additive" source
+
+        static member ``attributeName``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "attributeName" value
+
+        static member ``attributeName``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "attributeName" value
+
+        static member ``attributeName``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "attributeName" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``attributeName``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "attributeName" read
+
+        static member ``attributeName``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "attributeName" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``attributeName``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "attributeName" source
+
+        static member ``begin``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "begin" value
+
+        static member ``begin``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "begin" value
+
+        static member ``begin``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "begin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``begin``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "begin" read
+
+        static member ``begin``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "begin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``begin``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "begin" source
+
+        static member ``begin'``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "begin" value
+
+        static member ``begin'``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "begin" value
+
+        static member ``begin'``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "begin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``begin'``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "begin" read
+
+        static member ``begin'``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "begin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``begin'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "begin" source
+
+        static member ``by``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "by" value
+
+        static member ``by``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "by" value
+
+        static member ``by``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "by" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``by``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "by" read
+
+        static member ``by``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "by" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``by``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "by" source
+
+        static member ``calcMode``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "calcMode" value
+
+        static member ``calcMode``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "calcMode" value
+
+        static member ``calcMode``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "calcMode" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``calcMode``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "calcMode" read
+
+        static member ``calcMode``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "calcMode" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``calcMode``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "calcMode" source
+
+        static member ``dur``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "dur" value
+
+        static member ``dur``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "dur" value
+
+        static member ``dur``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "dur" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dur``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "dur" read
+
+        static member ``dur``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "dur" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dur``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "dur" source
+
+        static member ``end``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "end" value
+
+        static member ``end``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "end" value
+
+        static member ``end``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "end" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``end``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "end" read
+
+        static member ``end``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "end" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``end``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "end" source
+
+        static member ``end'``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "end" value
+
+        static member ``end'``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "end" value
+
+        static member ``end'``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "end" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``end'``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "end" read
+
+        static member ``end'``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "end" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``end'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "end" source
+
+        static member ``from``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "from" value
+
+        static member ``from``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "from" value
+
+        static member ``from``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "from" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``from``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "from" read
+
+        static member ``from``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "from" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``from``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "from" source
+
+        static member ``href``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``keySplines``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "keySplines" value
+
+        static member ``keySplines``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "keySplines" value
+
+        static member ``keySplines``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "keySplines" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``keySplines``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "keySplines" read
+
+        static member ``keySplines``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "keySplines" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``keySplines``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "keySplines" source
+
+        static member ``keyTimes``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "keyTimes" value
+
+        static member ``keyTimes``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "keyTimes" value
+
+        static member ``keyTimes``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "keyTimes" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``keyTimes``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "keyTimes" read
+
+        static member ``keyTimes``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "keyTimes" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``keyTimes``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "keyTimes" source
+
+        static member ``max``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "max" value
+
+        static member ``max``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "max" value
+
+        static member ``max``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "max" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``max``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "max" read
+
+        static member ``max``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "max" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``max``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "max" source
+
+        static member ``min``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "min" value
+
+        static member ``min``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "min" value
+
+        static member ``min``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "min" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``min``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "min" read
+
+        static member ``min``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "min" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``min``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "min" source
+
+        static member ``repeatCount``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "repeatCount" value
+
+        static member ``repeatCount``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "repeatCount" value
+
+        static member ``repeatCount``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "repeatCount" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``repeatCount``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "repeatCount" read
+
+        static member ``repeatCount``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "repeatCount" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``repeatCount``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "repeatCount" source
+
+        static member ``repeatDur``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "repeatDur" value
+
+        static member ``repeatDur``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "repeatDur" value
+
+        static member ``repeatDur``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "repeatDur" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``repeatDur``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "repeatDur" read
+
+        static member ``repeatDur``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "repeatDur" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``repeatDur``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "repeatDur" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``restart``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "restart" value
+
+        static member ``restart``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "restart" value
+
+        static member ``restart``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "restart" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``restart``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "restart" read
+
+        static member ``restart``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "restart" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``restart``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "restart" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``to``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "to" value
+
+        static member ``to``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "to" value
+
+        static member ``to``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "to" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``to``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "to" read
+
+        static member ``to``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "to" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``to``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "to" source
+
+        static member ``to'``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "to" value
+
+        static member ``to'``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "to" value
+
+        static member ``to'``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "to" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``to'``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "to" read
+
+        static member ``to'``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "to" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``to'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "to" source
+
+        static member ``values``(value: string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.attribute "values" value
+
+        static member ``values``(value: string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.optionalAttribute "values" value
+
+        static member ``values``(read: 'i -> string) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "values" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``values``(read: 'i -> string option) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.readAttribute "values" read
+
+        static member ``values``(source: Source<'i, string>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "values" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``values``(source: Source<'i, string option>) : Part<Dom.SVGAnimateElement, 'i> =
+            TemplateParts.sourceAttribute "values" source
 
     type animateMotion<'i> private (ps: Part<Dom.SVGAnimateMotionElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGAnimateMotionElement, 'i>((HtmlTag "animateMotion"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGAnimateMotionElement, 'i> array) = animateMotion<'i> (ps, ())
 
+        static member ``accumulate``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "accumulate" value
+
+        static member ``accumulate``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "accumulate" value
+
+        static member ``accumulate``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "accumulate" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``accumulate``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "accumulate" read
+
+        static member ``accumulate``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "accumulate" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``accumulate``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "accumulate" source
+
+        static member ``additive``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "additive" value
+
+        static member ``additive``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "additive" value
+
+        static member ``additive``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "additive" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``additive``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "additive" read
+
+        static member ``additive``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "additive" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``additive``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "additive" source
+
+        static member ``begin``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "begin" value
+
+        static member ``begin``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "begin" value
+
+        static member ``begin``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "begin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``begin``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "begin" read
+
+        static member ``begin``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "begin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``begin``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "begin" source
+
+        static member ``begin'``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "begin" value
+
+        static member ``begin'``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "begin" value
+
+        static member ``begin'``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "begin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``begin'``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "begin" read
+
+        static member ``begin'``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "begin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``begin'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "begin" source
+
+        static member ``by``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "by" value
+
+        static member ``by``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "by" value
+
+        static member ``by``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "by" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``by``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "by" read
+
+        static member ``by``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "by" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``by``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "by" source
+
+        static member ``calcMode``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "calcMode" value
+
+        static member ``calcMode``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "calcMode" value
+
+        static member ``calcMode``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "calcMode" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``calcMode``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "calcMode" read
+
+        static member ``calcMode``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "calcMode" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``calcMode``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "calcMode" source
+
+        static member ``dur``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "dur" value
+
+        static member ``dur``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "dur" value
+
+        static member ``dur``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "dur" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dur``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "dur" read
+
+        static member ``dur``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "dur" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dur``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "dur" source
+
+        static member ``end``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "end" value
+
+        static member ``end``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "end" value
+
+        static member ``end``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "end" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``end``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "end" read
+
+        static member ``end``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "end" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``end``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "end" source
+
+        static member ``end'``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "end" value
+
+        static member ``end'``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "end" value
+
+        static member ``end'``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "end" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``end'``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "end" read
+
+        static member ``end'``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "end" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``end'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "end" source
+
+        static member ``fill``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "fill" value
+
+        static member ``fill``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "fill" value
+
+        static member ``fill``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "fill" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fill``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "fill" read
+
+        static member ``fill``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "fill" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fill``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "fill" source
+
+        static member ``from``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "from" value
+
+        static member ``from``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "from" value
+
+        static member ``from``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "from" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``from``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "from" read
+
+        static member ``from``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "from" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``from``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "from" source
+
+        static member ``href``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``keyPoints``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "keyPoints" value
+
+        static member ``keyPoints``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "keyPoints" value
+
+        static member ``keyPoints``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "keyPoints" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``keyPoints``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "keyPoints" read
+
+        static member ``keyPoints``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "keyPoints" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``keyPoints``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "keyPoints" source
+
+        static member ``keySplines``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "keySplines" value
+
+        static member ``keySplines``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "keySplines" value
+
+        static member ``keySplines``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "keySplines" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``keySplines``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "keySplines" read
+
+        static member ``keySplines``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "keySplines" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``keySplines``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "keySplines" source
+
+        static member ``keyTimes``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "keyTimes" value
+
+        static member ``keyTimes``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "keyTimes" value
+
+        static member ``keyTimes``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "keyTimes" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``keyTimes``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "keyTimes" read
+
+        static member ``keyTimes``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "keyTimes" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``keyTimes``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "keyTimes" source
+
+        static member ``max``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "max" value
+
+        static member ``max``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "max" value
+
+        static member ``max``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "max" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``max``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "max" read
+
+        static member ``max``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "max" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``max``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "max" source
+
+        static member ``min``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "min" value
+
+        static member ``min``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "min" value
+
+        static member ``min``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "min" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``min``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "min" read
+
+        static member ``min``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "min" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``min``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "min" source
+
+        static member ``origin``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "origin" value
+
+        static member ``origin``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "origin" value
+
+        static member ``origin``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "origin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``origin``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "origin" read
+
+        static member ``origin``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "origin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``origin``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "origin" source
+
+        static member ``path``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "path" value
+
+        static member ``path``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "path" value
+
+        static member ``path``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "path" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``path``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "path" read
+
+        static member ``path``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "path" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``path``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "path" source
+
+        static member ``repeatCount``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "repeatCount" value
+
+        static member ``repeatCount``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "repeatCount" value
+
+        static member ``repeatCount``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "repeatCount" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``repeatCount``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "repeatCount" read
+
+        static member ``repeatCount``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "repeatCount" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``repeatCount``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "repeatCount" source
+
+        static member ``repeatDur``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "repeatDur" value
+
+        static member ``repeatDur``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "repeatDur" value
+
+        static member ``repeatDur``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "repeatDur" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``repeatDur``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "repeatDur" read
+
+        static member ``repeatDur``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "repeatDur" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``repeatDur``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "repeatDur" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``restart``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "restart" value
+
+        static member ``restart``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "restart" value
+
+        static member ``restart``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "restart" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``restart``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "restart" read
+
+        static member ``restart``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "restart" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``restart``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "restart" source
+
+        static member ``rotate``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "rotate" value
+
+        static member ``rotate``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "rotate" value
+
+        static member ``rotate``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "rotate" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``rotate``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "rotate" read
+
+        static member ``rotate``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "rotate" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``rotate``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "rotate" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``to``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "to" value
+
+        static member ``to``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "to" value
+
+        static member ``to``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "to" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``to``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "to" read
+
+        static member ``to``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "to" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``to``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "to" source
+
+        static member ``to'``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "to" value
+
+        static member ``to'``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "to" value
+
+        static member ``to'``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "to" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``to'``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "to" read
+
+        static member ``to'``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "to" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``to'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "to" source
+
+        static member ``values``(value: string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.attribute "values" value
+
+        static member ``values``(value: string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.optionalAttribute "values" value
+
+        static member ``values``(read: 'i -> string) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "values" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``values``(read: 'i -> string option) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.readAttribute "values" read
+
+        static member ``values``(source: Source<'i, string>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "values" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``values``(source: Source<'i, string option>) : Part<Dom.SVGAnimateMotionElement, 'i> =
+            TemplateParts.sourceAttribute "values" source
+
     type animateTransform<'i> private (ps: Part<Dom.SVGAnimateTransformElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGAnimateTransformElement, 'i>((HtmlTag "animateTransform"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGAnimateTransformElement, 'i> array) = animateTransform<'i> (ps, ())
 
+        static member ``accumulate``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "accumulate" value
+
+        static member ``accumulate``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "accumulate" value
+
+        static member ``accumulate``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "accumulate" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``accumulate``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "accumulate" read
+
+        static member ``accumulate``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "accumulate" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``accumulate``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "accumulate" source
+
+        static member ``additive``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "additive" value
+
+        static member ``additive``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "additive" value
+
+        static member ``additive``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "additive" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``additive``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "additive" read
+
+        static member ``additive``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "additive" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``additive``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "additive" source
+
+        static member ``attributeName``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "attributeName" value
+
+        static member ``attributeName``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "attributeName" value
+
+        static member ``attributeName``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "attributeName" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``attributeName``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "attributeName" read
+
+        static member ``attributeName``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "attributeName" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``attributeName``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "attributeName" source
+
+        static member ``begin``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "begin" value
+
+        static member ``begin``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "begin" value
+
+        static member ``begin``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "begin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``begin``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "begin" read
+
+        static member ``begin``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "begin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``begin``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "begin" source
+
+        static member ``begin'``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "begin" value
+
+        static member ``begin'``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "begin" value
+
+        static member ``begin'``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "begin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``begin'``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "begin" read
+
+        static member ``begin'``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "begin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``begin'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "begin" source
+
+        static member ``by``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "by" value
+
+        static member ``by``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "by" value
+
+        static member ``by``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "by" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``by``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "by" read
+
+        static member ``by``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "by" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``by``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "by" source
+
+        static member ``calcMode``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "calcMode" value
+
+        static member ``calcMode``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "calcMode" value
+
+        static member ``calcMode``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "calcMode" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``calcMode``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "calcMode" read
+
+        static member ``calcMode``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "calcMode" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``calcMode``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "calcMode" source
+
+        static member ``dur``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "dur" value
+
+        static member ``dur``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "dur" value
+
+        static member ``dur``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "dur" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dur``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "dur" read
+
+        static member ``dur``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "dur" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dur``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "dur" source
+
+        static member ``end``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "end" value
+
+        static member ``end``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "end" value
+
+        static member ``end``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "end" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``end``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "end" read
+
+        static member ``end``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "end" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``end``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "end" source
+
+        static member ``end'``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "end" value
+
+        static member ``end'``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "end" value
+
+        static member ``end'``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "end" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``end'``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "end" read
+
+        static member ``end'``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "end" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``end'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "end" source
+
+        static member ``fill``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "fill" value
+
+        static member ``fill``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "fill" value
+
+        static member ``fill``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "fill" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fill``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "fill" read
+
+        static member ``fill``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "fill" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fill``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "fill" source
+
+        static member ``from``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "from" value
+
+        static member ``from``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "from" value
+
+        static member ``from``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "from" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``from``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "from" read
+
+        static member ``from``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "from" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``from``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "from" source
+
+        static member ``href``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``keySplines``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "keySplines" value
+
+        static member ``keySplines``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "keySplines" value
+
+        static member ``keySplines``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "keySplines" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``keySplines``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "keySplines" read
+
+        static member ``keySplines``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "keySplines" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``keySplines``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "keySplines" source
+
+        static member ``keyTimes``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "keyTimes" value
+
+        static member ``keyTimes``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "keyTimes" value
+
+        static member ``keyTimes``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "keyTimes" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``keyTimes``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "keyTimes" read
+
+        static member ``keyTimes``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "keyTimes" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``keyTimes``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "keyTimes" source
+
+        static member ``max``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "max" value
+
+        static member ``max``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "max" value
+
+        static member ``max``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "max" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``max``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "max" read
+
+        static member ``max``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "max" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``max``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "max" source
+
+        static member ``min``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "min" value
+
+        static member ``min``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "min" value
+
+        static member ``min``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "min" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``min``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "min" read
+
+        static member ``min``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "min" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``min``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "min" source
+
+        static member ``repeatCount``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "repeatCount" value
+
+        static member ``repeatCount``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "repeatCount" value
+
+        static member ``repeatCount``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "repeatCount" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``repeatCount``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "repeatCount" read
+
+        static member ``repeatCount``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "repeatCount" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``repeatCount``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "repeatCount" source
+
+        static member ``repeatDur``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "repeatDur" value
+
+        static member ``repeatDur``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "repeatDur" value
+
+        static member ``repeatDur``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "repeatDur" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``repeatDur``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "repeatDur" read
+
+        static member ``repeatDur``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "repeatDur" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``repeatDur``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "repeatDur" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``restart``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "restart" value
+
+        static member ``restart``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "restart" value
+
+        static member ``restart``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "restart" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``restart``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "restart" read
+
+        static member ``restart``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "restart" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``restart``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "restart" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``to``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "to" value
+
+        static member ``to``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "to" value
+
+        static member ``to``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "to" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``to``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "to" read
+
+        static member ``to``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "to" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``to``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "to" source
+
+        static member ``to'``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "to" value
+
+        static member ``to'``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "to" value
+
+        static member ``to'``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "to" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``to'``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "to" read
+
+        static member ``to'``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "to" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``to'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "to" source
+
+        static member ``type``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``values``(value: string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.attribute "values" value
+
+        static member ``values``(value: string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.optionalAttribute "values" value
+
+        static member ``values``(read: 'i -> string) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "values" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``values``(read: 'i -> string option) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.readAttribute "values" read
+
+        static member ``values``(source: Source<'i, string>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "values" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``values``(source: Source<'i, string option>) : Part<Dom.SVGAnimateTransformElement, 'i> =
+            TemplateParts.sourceAttribute "values" source
+
     type circle<'i> private (ps: Part<Dom.SVGCircleElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGCircleElement, 'i>((HtmlTag "circle"), ps)
+        inherit SvgPresentationElement<Dom.SVGCircleElement, 'i>((HtmlTag "circle"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGCircleElement, 'i> array) = circle<'i> (ps, ())
 
+        static member ``cx``(value: string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.attribute "cx" value
+
+        static member ``cx``(value: string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.optionalAttribute "cx" value
+
+        static member ``cx``(read: 'i -> string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "cx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``cx``(read: 'i -> string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "cx" read
+
+        static member ``cx``(source: Source<'i, string>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "cx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``cx``(source: Source<'i, string option>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "cx" source
+
+        static member ``cy``(value: string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.attribute "cy" value
+
+        static member ``cy``(value: string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.optionalAttribute "cy" value
+
+        static member ``cy``(read: 'i -> string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "cy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``cy``(read: 'i -> string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "cy" read
+
+        static member ``cy``(source: Source<'i, string>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "cy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``cy``(source: Source<'i, string option>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "cy" source
+
+        static member ``pathLength``(value: string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.attribute "pathLength" value
+
+        static member ``pathLength``(value: string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.optionalAttribute "pathLength" value
+
+        static member ``pathLength``(read: 'i -> string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "pathLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pathLength``(read: 'i -> string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "pathLength" read
+
+        static member ``pathLength``(source: Source<'i, string>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pathLength``(source: Source<'i, string option>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" source
+
+        static member ``r``(value: string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.attribute "r" value
+
+        static member ``r``(value: string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.optionalAttribute "r" value
+
+        static member ``r``(read: 'i -> string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "r" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``r``(read: 'i -> string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "r" read
+
+        static member ``r``(source: Source<'i, string>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "r" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``r``(source: Source<'i, string option>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "r" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGCircleElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
     type clipPath<'i> private (ps: Part<Dom.SVGClipPathElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGClipPathElement, 'i>((HtmlTag "clipPath"), ps)
+        inherit SvgPresentationElement<Dom.SVGClipPathElement, 'i>((HtmlTag "clipPath"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGClipPathElement, 'i> array) = clipPath<'i> (ps, ())
 
+        static member ``clipPathUnits``(value: string) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.attribute "clipPathUnits" value
+
+        static member ``clipPathUnits``(value: string option) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.optionalAttribute "clipPathUnits" value
+
+        static member ``clipPathUnits``(read: 'i -> string) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.readAttribute "clipPathUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``clipPathUnits``(read: 'i -> string option) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.readAttribute "clipPathUnits" read
+
+        static member ``clipPathUnits``(source: Source<'i, string>) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.sourceAttribute "clipPathUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``clipPathUnits``(source: Source<'i, string option>) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.sourceAttribute "clipPathUnits" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGClipPathElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
     type defs<'i> private (ps: Part<Dom.SVGDefsElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGDefsElement, 'i>((HtmlTag "defs"), ps)
+        inherit SvgPresentationElement<Dom.SVGDefsElement, 'i>((HtmlTag "defs"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGDefsElement, 'i> array) = defs<'i> (ps, ())
 
@@ -64,174 +2938,5016 @@ module SvgElements =
         new([<ParamArray>] ps: Part<Dom.SVGDescElement, 'i> array) = desc<'i> (ps, ())
 
     type ellipse<'i> private (ps: Part<Dom.SVGEllipseElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGEllipseElement, 'i>((HtmlTag "ellipse"), ps)
+        inherit SvgPresentationElement<Dom.SVGEllipseElement, 'i>((HtmlTag "ellipse"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGEllipseElement, 'i> array) = ellipse<'i> (ps, ())
 
+        static member ``cx``(value: string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.attribute "cx" value
+
+        static member ``cx``(value: string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.optionalAttribute "cx" value
+
+        static member ``cx``(read: 'i -> string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "cx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``cx``(read: 'i -> string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "cx" read
+
+        static member ``cx``(source: Source<'i, string>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "cx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``cx``(source: Source<'i, string option>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "cx" source
+
+        static member ``cy``(value: string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.attribute "cy" value
+
+        static member ``cy``(value: string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.optionalAttribute "cy" value
+
+        static member ``cy``(read: 'i -> string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "cy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``cy``(read: 'i -> string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "cy" read
+
+        static member ``cy``(source: Source<'i, string>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "cy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``cy``(source: Source<'i, string option>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "cy" source
+
+        static member ``pathLength``(value: string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.attribute "pathLength" value
+
+        static member ``pathLength``(value: string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.optionalAttribute "pathLength" value
+
+        static member ``pathLength``(read: 'i -> string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "pathLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pathLength``(read: 'i -> string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "pathLength" read
+
+        static member ``pathLength``(source: Source<'i, string>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pathLength``(source: Source<'i, string option>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``rx``(value: string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.attribute "rx" value
+
+        static member ``rx``(value: string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.optionalAttribute "rx" value
+
+        static member ``rx``(read: 'i -> string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "rx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``rx``(read: 'i -> string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "rx" read
+
+        static member ``rx``(source: Source<'i, string>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "rx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``rx``(source: Source<'i, string option>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "rx" source
+
+        static member ``ry``(value: string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.attribute "ry" value
+
+        static member ``ry``(value: string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.optionalAttribute "ry" value
+
+        static member ``ry``(read: 'i -> string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "ry" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``ry``(read: 'i -> string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "ry" read
+
+        static member ``ry``(source: Source<'i, string>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "ry" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``ry``(source: Source<'i, string option>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "ry" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGEllipseElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
     type feBlend<'i> private (ps: Part<Dom.SVGFEBlendElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEBlendElement, 'i>((HtmlTag "feBlend"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEBlendElement, 'i>((HtmlTag "feBlend"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEBlendElement, 'i> array) = feBlend<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in2``(value: string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.attribute "in2" value
+
+        static member ``in2``(value: string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.optionalAttribute "in2" value
+
+        static member ``in2``(read: 'i -> string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "in2" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in2``(read: 'i -> string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "in2" read
+
+        static member ``in2``(source: Source<'i, string>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "in2" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in2``(source: Source<'i, string option>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "in2" source
+
+        static member ``mode``(value: string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.attribute "mode" value
+
+        static member ``mode``(value: string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.optionalAttribute "mode" value
+
+        static member ``mode``(read: 'i -> string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "mode" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``mode``(read: 'i -> string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "mode" read
+
+        static member ``mode``(source: Source<'i, string>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "mode" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``mode``(source: Source<'i, string option>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "mode" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEBlendElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feColorMatrix<'i> private (ps: Part<Dom.SVGFEColorMatrixElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEColorMatrixElement, 'i>((HtmlTag "feColorMatrix"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEColorMatrixElement, 'i>((HtmlTag "feColorMatrix"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEColorMatrixElement, 'i> array) = feColorMatrix<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``type``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``values``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "values" value
+
+        static member ``values``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "values" value
+
+        static member ``values``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "values" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``values``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "values" read
+
+        static member ``values``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "values" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``values``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "values" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEColorMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feComponentTransfer<'i> private (ps: Part<Dom.SVGFEComponentTransferElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEComponentTransferElement, 'i>((HtmlTag "feComponentTransfer"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEComponentTransferElement, 'i>((HtmlTag "feComponentTransfer"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEComponentTransferElement, 'i> array) = feComponentTransfer<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEComponentTransferElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feComposite<'i> private (ps: Part<Dom.SVGFECompositeElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFECompositeElement, 'i>((HtmlTag "feComposite"), ps)
+        inherit SvgPresentationElement<Dom.SVGFECompositeElement, 'i>((HtmlTag "feComposite"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFECompositeElement, 'i> array) = feComposite<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in2``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "in2" value
+
+        static member ``in2``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "in2" value
+
+        static member ``in2``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "in2" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in2``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "in2" read
+
+        static member ``in2``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "in2" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in2``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "in2" source
+
+        static member ``k1``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "k1" value
+
+        static member ``k1``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "k1" value
+
+        static member ``k1``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "k1" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``k1``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "k1" read
+
+        static member ``k1``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "k1" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``k1``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "k1" source
+
+        static member ``k2``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "k2" value
+
+        static member ``k2``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "k2" value
+
+        static member ``k2``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "k2" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``k2``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "k2" read
+
+        static member ``k2``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "k2" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``k2``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "k2" source
+
+        static member ``k3``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "k3" value
+
+        static member ``k3``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "k3" value
+
+        static member ``k3``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "k3" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``k3``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "k3" read
+
+        static member ``k3``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "k3" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``k3``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "k3" source
+
+        static member ``k4``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "k4" value
+
+        static member ``k4``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "k4" value
+
+        static member ``k4``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "k4" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``k4``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "k4" read
+
+        static member ``k4``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "k4" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``k4``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "k4" source
+
+        static member ``operator``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "operator" value
+
+        static member ``operator``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "operator" value
+
+        static member ``operator``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "operator" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``operator``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "operator" read
+
+        static member ``operator``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "operator" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``operator``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "operator" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFECompositeElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feConvolveMatrix<'i> private (ps: Part<Dom.SVGFEConvolveMatrixElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEConvolveMatrixElement, 'i>((HtmlTag "feConvolveMatrix"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEConvolveMatrixElement, 'i>((HtmlTag "feConvolveMatrix"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEConvolveMatrixElement, 'i> array) = feConvolveMatrix<'i> (ps, ())
 
+        static member ``bias``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "bias" value
+
+        static member ``bias``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "bias" value
+
+        static member ``bias``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "bias" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``bias``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "bias" read
+
+        static member ``bias``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "bias" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``bias``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "bias" source
+
+        static member ``divisor``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "divisor" value
+
+        static member ``divisor``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "divisor" value
+
+        static member ``divisor``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "divisor" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``divisor``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "divisor" read
+
+        static member ``divisor``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "divisor" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``divisor``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "divisor" source
+
+        static member ``edgeMode``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "edgeMode" value
+
+        static member ``edgeMode``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "edgeMode" value
+
+        static member ``edgeMode``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "edgeMode" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``edgeMode``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "edgeMode" read
+
+        static member ``edgeMode``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "edgeMode" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``edgeMode``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "edgeMode" source
+
+        static member ``height``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``kernelMatrix``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "kernelMatrix" value
+
+        static member ``kernelMatrix``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "kernelMatrix" value
+
+        static member ``kernelMatrix``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "kernelMatrix" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``kernelMatrix``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "kernelMatrix" read
+
+        static member ``kernelMatrix``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "kernelMatrix" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``kernelMatrix``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "kernelMatrix" source
+
+        static member ``kernelUnitLength``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "kernelUnitLength" value
+
+        static member ``kernelUnitLength``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "kernelUnitLength" value
+
+        static member ``kernelUnitLength``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "kernelUnitLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``kernelUnitLength``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "kernelUnitLength" read
+
+        static member ``kernelUnitLength``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "kernelUnitLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``kernelUnitLength``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "kernelUnitLength" source
+
+        static member ``order``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "order" value
+
+        static member ``order``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "order" value
+
+        static member ``order``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "order" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``order``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "order" read
+
+        static member ``order``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "order" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``order``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "order" source
+
+        static member ``preserveAlpha``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "preserveAlpha" value
+
+        static member ``preserveAlpha``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "preserveAlpha" value
+
+        static member ``preserveAlpha``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "preserveAlpha" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``preserveAlpha``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "preserveAlpha" read
+
+        static member ``preserveAlpha``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAlpha" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``preserveAlpha``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAlpha" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``targetX``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "targetX" value
+
+        static member ``targetX``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "targetX" value
+
+        static member ``targetX``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "targetX" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``targetX``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "targetX" read
+
+        static member ``targetX``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "targetX" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``targetX``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "targetX" source
+
+        static member ``targetY``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "targetY" value
+
+        static member ``targetY``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "targetY" value
+
+        static member ``targetY``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "targetY" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``targetY``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "targetY" read
+
+        static member ``targetY``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "targetY" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``targetY``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "targetY" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEConvolveMatrixElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feDiffuseLighting<'i> private (ps: Part<Dom.SVGFEDiffuseLightingElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEDiffuseLightingElement, 'i>((HtmlTag "feDiffuseLighting"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEDiffuseLightingElement, 'i>((HtmlTag "feDiffuseLighting"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEDiffuseLightingElement, 'i> array) = feDiffuseLighting<'i> (ps, ())
 
+        static member ``diffuseConstant``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "diffuseConstant" value
+
+        static member ``diffuseConstant``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "diffuseConstant" value
+
+        static member ``diffuseConstant``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "diffuseConstant" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``diffuseConstant``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "diffuseConstant" read
+
+        static member ``diffuseConstant``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "diffuseConstant" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``diffuseConstant``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "diffuseConstant" source
+
+        static member ``height``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``kernelUnitLength``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "kernelUnitLength" value
+
+        static member ``kernelUnitLength``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "kernelUnitLength" value
+
+        static member ``kernelUnitLength``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "kernelUnitLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``kernelUnitLength``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "kernelUnitLength" read
+
+        static member ``kernelUnitLength``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "kernelUnitLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``kernelUnitLength``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "kernelUnitLength" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``surfaceScale``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "surfaceScale" value
+
+        static member ``surfaceScale``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "surfaceScale" value
+
+        static member ``surfaceScale``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "surfaceScale" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``surfaceScale``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "surfaceScale" read
+
+        static member ``surfaceScale``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "surfaceScale" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``surfaceScale``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "surfaceScale" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEDiffuseLightingElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feDisplacementMap<'i> private (ps: Part<Dom.SVGFEDisplacementMapElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEDisplacementMapElement, 'i>((HtmlTag "feDisplacementMap"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEDisplacementMapElement, 'i>((HtmlTag "feDisplacementMap"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEDisplacementMapElement, 'i> array) = feDisplacementMap<'i> (ps, ())
+
+        static member ``height``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in2``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "in2" value
+
+        static member ``in2``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "in2" value
+
+        static member ``in2``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "in2" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in2``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "in2" read
+
+        static member ``in2``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "in2" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in2``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "in2" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``scale``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "scale" value
+
+        static member ``scale``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "scale" value
+
+        static member ``scale``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "scale" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``scale``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "scale" read
+
+        static member ``scale``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "scale" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``scale``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "scale" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``xChannelSelector``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "xChannelSelector" value
+
+        static member ``xChannelSelector``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "xChannelSelector" value
+
+        static member ``xChannelSelector``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "xChannelSelector" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``xChannelSelector``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "xChannelSelector" read
+
+        static member ``xChannelSelector``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "xChannelSelector" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``xChannelSelector``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "xChannelSelector" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
+        static member ``yChannelSelector``(value: string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.attribute "yChannelSelector" value
+
+        static member ``yChannelSelector``(value: string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.optionalAttribute "yChannelSelector" value
+
+        static member ``yChannelSelector``(read: 'i -> string) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "yChannelSelector" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``yChannelSelector``(read: 'i -> string option) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.readAttribute "yChannelSelector" read
+
+        static member ``yChannelSelector``(source: Source<'i, string>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "yChannelSelector" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``yChannelSelector``(source: Source<'i, string option>) : Part<Dom.SVGFEDisplacementMapElement, 'i> =
+            TemplateParts.sourceAttribute "yChannelSelector" source
 
     type feDistantLight<'i> private (ps: Part<Dom.SVGFEDistantLightElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGFEDistantLightElement, 'i>((HtmlTag "feDistantLight"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEDistantLightElement, 'i> array) = feDistantLight<'i> (ps, ())
 
+        static member ``azimuth``(value: string) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.attribute "azimuth" value
+
+        static member ``azimuth``(value: string option) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.optionalAttribute "azimuth" value
+
+        static member ``azimuth``(read: 'i -> string) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.readAttribute "azimuth" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``azimuth``(read: 'i -> string option) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.readAttribute "azimuth" read
+
+        static member ``azimuth``(source: Source<'i, string>) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.sourceAttribute "azimuth" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``azimuth``(source: Source<'i, string option>) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.sourceAttribute "azimuth" source
+
+        static member ``elevation``(value: string) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.attribute "elevation" value
+
+        static member ``elevation``(value: string option) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.optionalAttribute "elevation" value
+
+        static member ``elevation``(read: 'i -> string) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.readAttribute "elevation" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``elevation``(read: 'i -> string option) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.readAttribute "elevation" read
+
+        static member ``elevation``(source: Source<'i, string>) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.sourceAttribute "elevation" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``elevation``(source: Source<'i, string option>) : Part<Dom.SVGFEDistantLightElement, 'i> =
+            TemplateParts.sourceAttribute "elevation" source
+
     type feDropShadow<'i> private (ps: Part<Dom.SVGFEDropShadowElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEDropShadowElement, 'i>((HtmlTag "feDropShadow"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEDropShadowElement, 'i>((HtmlTag "feDropShadow"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEDropShadowElement, 'i> array) = feDropShadow<'i> (ps, ())
 
+        static member ``dx``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "dx" value
+
+        static member ``dx``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "dx" value
+
+        static member ``dx``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "dx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dx``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "dx" read
+
+        static member ``dx``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "dx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dx``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "dx" source
+
+        static member ``dy``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "dy" value
+
+        static member ``dy``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "dy" value
+
+        static member ``dy``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "dy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dy``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "dy" read
+
+        static member ``dy``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "dy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dy``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "dy" source
+
+        static member ``height``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``stdDeviation``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "stdDeviation" value
+
+        static member ``stdDeviation``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "stdDeviation" value
+
+        static member ``stdDeviation``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "stdDeviation" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``stdDeviation``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "stdDeviation" read
+
+        static member ``stdDeviation``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "stdDeviation" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``stdDeviation``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "stdDeviation" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEDropShadowElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feFlood<'i> private (ps: Part<Dom.SVGFEFloodElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEFloodElement, 'i>((HtmlTag "feFlood"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEFloodElement, 'i>((HtmlTag "feFlood"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEFloodElement, 'i> array) = feFlood<'i> (ps, ())
+
+        static member ``height``(value: string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEFloodElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
 
     type feFuncA<'i> private (ps: Part<Dom.SVGFEFuncAElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGFEFuncAElement, 'i>((HtmlTag "feFuncA"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEFuncAElement, 'i> array) = feFuncA<'i> (ps, ())
 
+        static member ``amplitude``(value: string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.attribute "amplitude" value
+
+        static member ``amplitude``(value: string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.optionalAttribute "amplitude" value
+
+        static member ``amplitude``(read: 'i -> string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "amplitude" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``amplitude``(read: 'i -> string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "amplitude" read
+
+        static member ``amplitude``(source: Source<'i, string>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "amplitude" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``amplitude``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "amplitude" source
+
+        static member ``exponent``(value: string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.attribute "exponent" value
+
+        static member ``exponent``(value: string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.optionalAttribute "exponent" value
+
+        static member ``exponent``(read: 'i -> string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "exponent" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``exponent``(read: 'i -> string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "exponent" read
+
+        static member ``exponent``(source: Source<'i, string>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "exponent" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``exponent``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "exponent" source
+
+        static member ``intercept``(value: string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.attribute "intercept" value
+
+        static member ``intercept``(value: string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.optionalAttribute "intercept" value
+
+        static member ``intercept``(read: 'i -> string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "intercept" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``intercept``(read: 'i -> string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "intercept" read
+
+        static member ``intercept``(source: Source<'i, string>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "intercept" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``intercept``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "intercept" source
+
+        static member ``offset``(value: string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.attribute "offset" value
+
+        static member ``offset``(value: string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.optionalAttribute "offset" value
+
+        static member ``offset``(read: 'i -> string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "offset" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``offset``(read: 'i -> string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "offset" read
+
+        static member ``offset``(source: Source<'i, string>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "offset" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``offset``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "offset" source
+
+        static member ``slope``(value: string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.attribute "slope" value
+
+        static member ``slope``(value: string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.optionalAttribute "slope" value
+
+        static member ``slope``(read: 'i -> string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "slope" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``slope``(read: 'i -> string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "slope" read
+
+        static member ``slope``(source: Source<'i, string>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "slope" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``slope``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "slope" source
+
+        static member ``tableValues``(value: string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.attribute "tableValues" value
+
+        static member ``tableValues``(value: string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.optionalAttribute "tableValues" value
+
+        static member ``tableValues``(read: 'i -> string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "tableValues" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``tableValues``(read: 'i -> string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "tableValues" read
+
+        static member ``tableValues``(source: Source<'i, string>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "tableValues" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``tableValues``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "tableValues" source
+
+        static member ``type``(value: string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncAElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
     type feFuncB<'i> private (ps: Part<Dom.SVGFEFuncBElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGFEFuncBElement, 'i>((HtmlTag "feFuncB"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEFuncBElement, 'i> array) = feFuncB<'i> (ps, ())
+
+        static member ``amplitude``(value: string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.attribute "amplitude" value
+
+        static member ``amplitude``(value: string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.optionalAttribute "amplitude" value
+
+        static member ``amplitude``(read: 'i -> string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "amplitude" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``amplitude``(read: 'i -> string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "amplitude" read
+
+        static member ``amplitude``(source: Source<'i, string>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "amplitude" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``amplitude``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "amplitude" source
+
+        static member ``exponent``(value: string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.attribute "exponent" value
+
+        static member ``exponent``(value: string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.optionalAttribute "exponent" value
+
+        static member ``exponent``(read: 'i -> string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "exponent" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``exponent``(read: 'i -> string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "exponent" read
+
+        static member ``exponent``(source: Source<'i, string>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "exponent" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``exponent``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "exponent" source
+
+        static member ``intercept``(value: string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.attribute "intercept" value
+
+        static member ``intercept``(value: string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.optionalAttribute "intercept" value
+
+        static member ``intercept``(read: 'i -> string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "intercept" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``intercept``(read: 'i -> string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "intercept" read
+
+        static member ``intercept``(source: Source<'i, string>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "intercept" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``intercept``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "intercept" source
+
+        static member ``offset``(value: string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.attribute "offset" value
+
+        static member ``offset``(value: string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.optionalAttribute "offset" value
+
+        static member ``offset``(read: 'i -> string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "offset" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``offset``(read: 'i -> string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "offset" read
+
+        static member ``offset``(source: Source<'i, string>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "offset" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``offset``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "offset" source
+
+        static member ``slope``(value: string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.attribute "slope" value
+
+        static member ``slope``(value: string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.optionalAttribute "slope" value
+
+        static member ``slope``(read: 'i -> string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "slope" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``slope``(read: 'i -> string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "slope" read
+
+        static member ``slope``(source: Source<'i, string>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "slope" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``slope``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "slope" source
+
+        static member ``tableValues``(value: string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.attribute "tableValues" value
+
+        static member ``tableValues``(value: string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.optionalAttribute "tableValues" value
+
+        static member ``tableValues``(read: 'i -> string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "tableValues" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``tableValues``(read: 'i -> string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "tableValues" read
+
+        static member ``tableValues``(source: Source<'i, string>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "tableValues" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``tableValues``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "tableValues" source
+
+        static member ``type``(value: string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncBElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
 
     type feFuncG<'i> private (ps: Part<Dom.SVGFEFuncGElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGFEFuncGElement, 'i>((HtmlTag "feFuncG"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEFuncGElement, 'i> array) = feFuncG<'i> (ps, ())
 
+        static member ``amplitude``(value: string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.attribute "amplitude" value
+
+        static member ``amplitude``(value: string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.optionalAttribute "amplitude" value
+
+        static member ``amplitude``(read: 'i -> string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "amplitude" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``amplitude``(read: 'i -> string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "amplitude" read
+
+        static member ``amplitude``(source: Source<'i, string>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "amplitude" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``amplitude``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "amplitude" source
+
+        static member ``exponent``(value: string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.attribute "exponent" value
+
+        static member ``exponent``(value: string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.optionalAttribute "exponent" value
+
+        static member ``exponent``(read: 'i -> string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "exponent" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``exponent``(read: 'i -> string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "exponent" read
+
+        static member ``exponent``(source: Source<'i, string>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "exponent" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``exponent``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "exponent" source
+
+        static member ``intercept``(value: string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.attribute "intercept" value
+
+        static member ``intercept``(value: string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.optionalAttribute "intercept" value
+
+        static member ``intercept``(read: 'i -> string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "intercept" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``intercept``(read: 'i -> string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "intercept" read
+
+        static member ``intercept``(source: Source<'i, string>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "intercept" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``intercept``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "intercept" source
+
+        static member ``offset``(value: string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.attribute "offset" value
+
+        static member ``offset``(value: string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.optionalAttribute "offset" value
+
+        static member ``offset``(read: 'i -> string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "offset" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``offset``(read: 'i -> string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "offset" read
+
+        static member ``offset``(source: Source<'i, string>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "offset" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``offset``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "offset" source
+
+        static member ``slope``(value: string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.attribute "slope" value
+
+        static member ``slope``(value: string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.optionalAttribute "slope" value
+
+        static member ``slope``(read: 'i -> string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "slope" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``slope``(read: 'i -> string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "slope" read
+
+        static member ``slope``(source: Source<'i, string>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "slope" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``slope``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "slope" source
+
+        static member ``tableValues``(value: string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.attribute "tableValues" value
+
+        static member ``tableValues``(value: string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.optionalAttribute "tableValues" value
+
+        static member ``tableValues``(read: 'i -> string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "tableValues" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``tableValues``(read: 'i -> string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "tableValues" read
+
+        static member ``tableValues``(source: Source<'i, string>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "tableValues" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``tableValues``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "tableValues" source
+
+        static member ``type``(value: string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncGElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
     type feFuncR<'i> private (ps: Part<Dom.SVGFEFuncRElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGFEFuncRElement, 'i>((HtmlTag "feFuncR"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEFuncRElement, 'i> array) = feFuncR<'i> (ps, ())
 
+        static member ``amplitude``(value: string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.attribute "amplitude" value
+
+        static member ``amplitude``(value: string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.optionalAttribute "amplitude" value
+
+        static member ``amplitude``(read: 'i -> string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "amplitude" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``amplitude``(read: 'i -> string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "amplitude" read
+
+        static member ``amplitude``(source: Source<'i, string>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "amplitude" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``amplitude``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "amplitude" source
+
+        static member ``exponent``(value: string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.attribute "exponent" value
+
+        static member ``exponent``(value: string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.optionalAttribute "exponent" value
+
+        static member ``exponent``(read: 'i -> string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "exponent" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``exponent``(read: 'i -> string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "exponent" read
+
+        static member ``exponent``(source: Source<'i, string>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "exponent" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``exponent``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "exponent" source
+
+        static member ``intercept``(value: string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.attribute "intercept" value
+
+        static member ``intercept``(value: string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.optionalAttribute "intercept" value
+
+        static member ``intercept``(read: 'i -> string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "intercept" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``intercept``(read: 'i -> string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "intercept" read
+
+        static member ``intercept``(source: Source<'i, string>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "intercept" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``intercept``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "intercept" source
+
+        static member ``offset``(value: string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.attribute "offset" value
+
+        static member ``offset``(value: string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.optionalAttribute "offset" value
+
+        static member ``offset``(read: 'i -> string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "offset" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``offset``(read: 'i -> string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "offset" read
+
+        static member ``offset``(source: Source<'i, string>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "offset" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``offset``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "offset" source
+
+        static member ``slope``(value: string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.attribute "slope" value
+
+        static member ``slope``(value: string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.optionalAttribute "slope" value
+
+        static member ``slope``(read: 'i -> string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "slope" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``slope``(read: 'i -> string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "slope" read
+
+        static member ``slope``(source: Source<'i, string>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "slope" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``slope``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "slope" source
+
+        static member ``tableValues``(value: string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.attribute "tableValues" value
+
+        static member ``tableValues``(value: string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.optionalAttribute "tableValues" value
+
+        static member ``tableValues``(read: 'i -> string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "tableValues" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``tableValues``(read: 'i -> string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "tableValues" read
+
+        static member ``tableValues``(source: Source<'i, string>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "tableValues" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``tableValues``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "tableValues" source
+
+        static member ``type``(value: string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGFEFuncRElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
     type feGaussianBlur<'i> private (ps: Part<Dom.SVGFEGaussianBlurElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEGaussianBlurElement, 'i>((HtmlTag "feGaussianBlur"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEGaussianBlurElement, 'i>((HtmlTag "feGaussianBlur"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEGaussianBlurElement, 'i> array) = feGaussianBlur<'i> (ps, ())
 
+        static member ``edgeMode``(value: string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.attribute "edgeMode" value
+
+        static member ``edgeMode``(value: string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.optionalAttribute "edgeMode" value
+
+        static member ``edgeMode``(read: 'i -> string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "edgeMode" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``edgeMode``(read: 'i -> string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "edgeMode" read
+
+        static member ``edgeMode``(source: Source<'i, string>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "edgeMode" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``edgeMode``(source: Source<'i, string option>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "edgeMode" source
+
+        static member ``height``(value: string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``stdDeviation``(value: string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.attribute "stdDeviation" value
+
+        static member ``stdDeviation``(value: string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.optionalAttribute "stdDeviation" value
+
+        static member ``stdDeviation``(read: 'i -> string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "stdDeviation" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``stdDeviation``(read: 'i -> string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "stdDeviation" read
+
+        static member ``stdDeviation``(source: Source<'i, string>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "stdDeviation" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``stdDeviation``(source: Source<'i, string option>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "stdDeviation" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEGaussianBlurElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feImage<'i> private (ps: Part<Dom.SVGFEImageElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEImageElement, 'i>((HtmlTag "feImage"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEImageElement, 'i>((HtmlTag "feImage"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEImageElement, 'i> array) = feImage<'i> (ps, ())
 
+        static member ``crossorigin``(value: string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.attribute "crossorigin" value
+
+        static member ``crossorigin``(value: string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.optionalAttribute "crossorigin" value
+
+        static member ``crossorigin``(read: 'i -> string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "crossorigin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``crossorigin``(read: 'i -> string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "crossorigin" read
+
+        static member ``crossorigin``(source: Source<'i, string>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "crossorigin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``crossorigin``(source: Source<'i, string option>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "crossorigin" source
+
+        static member ``height``(value: string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``href``(value: string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``preserveAspectRatio``(value: string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.attribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(value: string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.optionalAttribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(read: 'i -> string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``preserveAspectRatio``(read: 'i -> string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" read
+
+        static member ``preserveAspectRatio``(source: Source<'i, string>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``preserveAspectRatio``(source: Source<'i, string option>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEImageElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feMerge<'i> private (ps: Part<Dom.SVGFEMergeElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEMergeElement, 'i>((HtmlTag "feMerge"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEMergeElement, 'i>((HtmlTag "feMerge"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEMergeElement, 'i> array) = feMerge<'i> (ps, ())
+
+        static member ``height``(value: string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEMergeElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
 
     type feMergeNode<'i> private (ps: Part<Dom.SVGFEMergeNodeElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGFEMergeNodeElement, 'i>((HtmlTag "feMergeNode"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEMergeNodeElement, 'i> array) = feMergeNode<'i> (ps, ())
 
+        static member ``in``(value: string) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEMergeNodeElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
     type feMorphology<'i> private (ps: Part<Dom.SVGFEMorphologyElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEMorphologyElement, 'i>((HtmlTag "feMorphology"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEMorphologyElement, 'i>((HtmlTag "feMorphology"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEMorphologyElement, 'i> array) = feMorphology<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``operator``(value: string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.attribute "operator" value
+
+        static member ``operator``(value: string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.optionalAttribute "operator" value
+
+        static member ``operator``(read: 'i -> string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "operator" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``operator``(read: 'i -> string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "operator" read
+
+        static member ``operator``(source: Source<'i, string>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "operator" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``operator``(source: Source<'i, string option>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "operator" source
+
+        static member ``radius``(value: string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.attribute "radius" value
+
+        static member ``radius``(value: string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.optionalAttribute "radius" value
+
+        static member ``radius``(read: 'i -> string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "radius" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``radius``(read: 'i -> string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "radius" read
+
+        static member ``radius``(source: Source<'i, string>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "radius" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``radius``(source: Source<'i, string option>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "radius" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEMorphologyElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feOffset<'i> private (ps: Part<Dom.SVGFEOffsetElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFEOffsetElement, 'i>((HtmlTag "feOffset"), ps)
+        inherit SvgPresentationElement<Dom.SVGFEOffsetElement, 'i>((HtmlTag "feOffset"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEOffsetElement, 'i> array) = feOffset<'i> (ps, ())
+
+        static member ``dx``(value: string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.attribute "dx" value
+
+        static member ``dx``(value: string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.optionalAttribute "dx" value
+
+        static member ``dx``(read: 'i -> string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "dx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dx``(read: 'i -> string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "dx" read
+
+        static member ``dx``(source: Source<'i, string>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "dx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dx``(source: Source<'i, string option>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "dx" source
+
+        static member ``dy``(value: string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.attribute "dy" value
+
+        static member ``dy``(value: string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.optionalAttribute "dy" value
+
+        static member ``dy``(read: 'i -> string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "dy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dy``(read: 'i -> string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "dy" read
+
+        static member ``dy``(source: Source<'i, string>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "dy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dy``(source: Source<'i, string option>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "dy" source
+
+        static member ``height``(value: string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEOffsetElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
 
     type fePointLight<'i> private (ps: Part<Dom.SVGFEPointLightElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGFEPointLightElement, 'i>((HtmlTag "fePointLight"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFEPointLightElement, 'i> array) = fePointLight<'i> (ps, ())
 
+        static member ``x``(value: string) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
+        static member ``z``(value: string) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.attribute "z" value
+
+        static member ``z``(value: string option) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.optionalAttribute "z" value
+
+        static member ``z``(read: 'i -> string) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.readAttribute "z" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``z``(read: 'i -> string option) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.readAttribute "z" read
+
+        static member ``z``(source: Source<'i, string>) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.sourceAttribute "z" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``z``(source: Source<'i, string option>) : Part<Dom.SVGFEPointLightElement, 'i> =
+            TemplateParts.sourceAttribute "z" source
+
     type feSpecularLighting<'i> private (ps: Part<Dom.SVGFESpecularLightingElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFESpecularLightingElement, 'i>((HtmlTag "feSpecularLighting"), ps)
+        inherit SvgPresentationElement<Dom.SVGFESpecularLightingElement, 'i>((HtmlTag "feSpecularLighting"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFESpecularLightingElement, 'i> array) = feSpecularLighting<'i> (ps, ())
+
+        static member ``height``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``kernelUnitLength``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "kernelUnitLength" value
+
+        static member ``kernelUnitLength``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "kernelUnitLength" value
+
+        static member ``kernelUnitLength``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "kernelUnitLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``kernelUnitLength``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "kernelUnitLength" read
+
+        static member ``kernelUnitLength``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "kernelUnitLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``kernelUnitLength``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "kernelUnitLength" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``specularConstant``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "specularConstant" value
+
+        static member ``specularConstant``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "specularConstant" value
+
+        static member ``specularConstant``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "specularConstant" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``specularConstant``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "specularConstant" read
+
+        static member ``specularConstant``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "specularConstant" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``specularConstant``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "specularConstant" source
+
+        static member ``specularExponent``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "specularExponent" value
+
+        static member ``specularExponent``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "specularExponent" value
+
+        static member ``specularExponent``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "specularExponent" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``specularExponent``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "specularExponent" read
+
+        static member ``specularExponent``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "specularExponent" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``specularExponent``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "specularExponent" source
+
+        static member ``surfaceScale``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "surfaceScale" value
+
+        static member ``surfaceScale``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "surfaceScale" value
+
+        static member ``surfaceScale``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "surfaceScale" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``surfaceScale``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "surfaceScale" read
+
+        static member ``surfaceScale``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "surfaceScale" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``surfaceScale``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "surfaceScale" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFESpecularLightingElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
 
     type feSpotLight<'i> private (ps: Part<Dom.SVGFESpotLightElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGFESpotLightElement, 'i>((HtmlTag "feSpotLight"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFESpotLightElement, 'i> array) = feSpotLight<'i> (ps, ())
 
+        static member ``limitingConeAngle``(value: string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.attribute "limitingConeAngle" value
+
+        static member ``limitingConeAngle``(value: string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.optionalAttribute "limitingConeAngle" value
+
+        static member ``limitingConeAngle``(read: 'i -> string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "limitingConeAngle" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``limitingConeAngle``(read: 'i -> string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "limitingConeAngle" read
+
+        static member ``limitingConeAngle``(source: Source<'i, string>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "limitingConeAngle" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``limitingConeAngle``(source: Source<'i, string option>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "limitingConeAngle" source
+
+        static member ``pointsAtX``(value: string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.attribute "pointsAtX" value
+
+        static member ``pointsAtX``(value: string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.optionalAttribute "pointsAtX" value
+
+        static member ``pointsAtX``(read: 'i -> string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "pointsAtX" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pointsAtX``(read: 'i -> string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "pointsAtX" read
+
+        static member ``pointsAtX``(source: Source<'i, string>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "pointsAtX" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pointsAtX``(source: Source<'i, string option>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "pointsAtX" source
+
+        static member ``pointsAtY``(value: string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.attribute "pointsAtY" value
+
+        static member ``pointsAtY``(value: string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.optionalAttribute "pointsAtY" value
+
+        static member ``pointsAtY``(read: 'i -> string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "pointsAtY" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pointsAtY``(read: 'i -> string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "pointsAtY" read
+
+        static member ``pointsAtY``(source: Source<'i, string>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "pointsAtY" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pointsAtY``(source: Source<'i, string option>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "pointsAtY" source
+
+        static member ``pointsAtZ``(value: string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.attribute "pointsAtZ" value
+
+        static member ``pointsAtZ``(value: string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.optionalAttribute "pointsAtZ" value
+
+        static member ``pointsAtZ``(read: 'i -> string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "pointsAtZ" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pointsAtZ``(read: 'i -> string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "pointsAtZ" read
+
+        static member ``pointsAtZ``(source: Source<'i, string>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "pointsAtZ" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pointsAtZ``(source: Source<'i, string option>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "pointsAtZ" source
+
+        static member ``specularExponent``(value: string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.attribute "specularExponent" value
+
+        static member ``specularExponent``(value: string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.optionalAttribute "specularExponent" value
+
+        static member ``specularExponent``(read: 'i -> string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "specularExponent" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``specularExponent``(read: 'i -> string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "specularExponent" read
+
+        static member ``specularExponent``(source: Source<'i, string>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "specularExponent" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``specularExponent``(source: Source<'i, string option>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "specularExponent" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
+        static member ``z``(value: string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.attribute "z" value
+
+        static member ``z``(value: string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.optionalAttribute "z" value
+
+        static member ``z``(read: 'i -> string) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "z" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``z``(read: 'i -> string option) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.readAttribute "z" read
+
+        static member ``z``(source: Source<'i, string>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "z" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``z``(source: Source<'i, string option>) : Part<Dom.SVGFESpotLightElement, 'i> =
+            TemplateParts.sourceAttribute "z" source
+
     type feTile<'i> private (ps: Part<Dom.SVGFETileElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFETileElement, 'i>((HtmlTag "feTile"), ps)
+        inherit SvgPresentationElement<Dom.SVGFETileElement, 'i>((HtmlTag "feTile"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFETileElement, 'i> array) = feTile<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``in``(value: string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in``(value: string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in``(read: 'i -> string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in``(read: 'i -> string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in``(source: Source<'i, string>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in``(source: Source<'i, string option>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``in'``(value: string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.attribute "in" value
+
+        static member ``in'``(value: string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.optionalAttribute "in" value
+
+        static member ``in'``(read: 'i -> string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "in" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``in'``(read: 'i -> string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "in" read
+
+        static member ``in'``(source: Source<'i, string>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "in" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``in'``(source: Source<'i, string option>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "in" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFETileElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type feTurbulence<'i> private (ps: Part<Dom.SVGFETurbulenceElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFETurbulenceElement, 'i>((HtmlTag "feTurbulence"), ps)
+        inherit SvgPresentationElement<Dom.SVGFETurbulenceElement, 'i>((HtmlTag "feTurbulence"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFETurbulenceElement, 'i> array) = feTurbulence<'i> (ps, ())
 
+        static member ``baseFrequency``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "baseFrequency" value
+
+        static member ``baseFrequency``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "baseFrequency" value
+
+        static member ``baseFrequency``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "baseFrequency" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``baseFrequency``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "baseFrequency" read
+
+        static member ``baseFrequency``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "baseFrequency" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``baseFrequency``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "baseFrequency" source
+
+        static member ``height``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``numOctaves``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "numOctaves" value
+
+        static member ``numOctaves``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "numOctaves" value
+
+        static member ``numOctaves``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "numOctaves" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``numOctaves``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "numOctaves" read
+
+        static member ``numOctaves``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "numOctaves" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``numOctaves``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "numOctaves" source
+
+        static member ``result``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "result" value
+
+        static member ``result``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "result" value
+
+        static member ``result``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "result" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``result``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "result" read
+
+        static member ``result``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "result" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``result``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "result" source
+
+        static member ``seed``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "seed" value
+
+        static member ``seed``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "seed" value
+
+        static member ``seed``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "seed" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``seed``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "seed" read
+
+        static member ``seed``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "seed" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``seed``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "seed" source
+
+        static member ``stitchTiles``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "stitchTiles" value
+
+        static member ``stitchTiles``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "stitchTiles" value
+
+        static member ``stitchTiles``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "stitchTiles" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``stitchTiles``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "stitchTiles" read
+
+        static member ``stitchTiles``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "stitchTiles" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``stitchTiles``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "stitchTiles" source
+
+        static member ``type``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFETurbulenceElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type filter<'i> private (ps: Part<Dom.SVGFilterElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGFilterElement, 'i>((HtmlTag "filter"), ps)
+        inherit SvgPresentationElement<Dom.SVGFilterElement, 'i>((HtmlTag "filter"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGFilterElement, 'i> array) = filter<'i> (ps, ())
 
+        static member ``filterUnits``(value: string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.attribute "filterUnits" value
+
+        static member ``filterUnits``(value: string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.optionalAttribute "filterUnits" value
+
+        static member ``filterUnits``(read: 'i -> string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "filterUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``filterUnits``(read: 'i -> string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "filterUnits" read
+
+        static member ``filterUnits``(source: Source<'i, string>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "filterUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``filterUnits``(source: Source<'i, string option>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "filterUnits" source
+
+        static member ``height``(value: string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``primitiveUnits``(value: string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.attribute "primitiveUnits" value
+
+        static member ``primitiveUnits``(value: string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.optionalAttribute "primitiveUnits" value
+
+        static member ``primitiveUnits``(read: 'i -> string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "primitiveUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``primitiveUnits``(read: 'i -> string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "primitiveUnits" read
+
+        static member ``primitiveUnits``(source: Source<'i, string>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "primitiveUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``primitiveUnits``(source: Source<'i, string option>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "primitiveUnits" source
+
+        static member ``width``(value: string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGFilterElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type foreignObject<'i> private (ps: Part<Dom.SVGForeignObjectElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGForeignObjectElement, 'i>((HtmlTag "foreignObject"), ps)
+        inherit SvgPresentationElement<Dom.SVGForeignObjectElement, 'i>((HtmlTag "foreignObject"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGForeignObjectElement, 'i> array) = foreignObject<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``width``(value: string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGForeignObjectElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type g<'i> private (ps: Part<Dom.SVGGElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGGElement, 'i>((HtmlTag "g"), ps)
+        inherit SvgPresentationElement<Dom.SVGGElement, 'i>((HtmlTag "g"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGGElement, 'i> array) = g<'i> (ps, ())
 
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGGElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
     type image<'i> private (ps: Part<Dom.SVGImageElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGImageElement, 'i>((HtmlTag "image"), ps)
+        inherit SvgPresentationElement<Dom.SVGImageElement, 'i>((HtmlTag "image"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGImageElement, 'i> array) = image<'i> (ps, ())
 
+        static member ``crossorigin``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "crossorigin" value
+
+        static member ``crossorigin``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "crossorigin" value
+
+        static member ``crossorigin``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "crossorigin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``crossorigin``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "crossorigin" read
+
+        static member ``crossorigin``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "crossorigin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``crossorigin``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "crossorigin" source
+
+        static member ``height``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``href``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``preserveAspectRatio``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``preserveAspectRatio``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" read
+
+        static member ``preserveAspectRatio``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``preserveAspectRatio``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" source
+
+        static member ``referrerpolicy``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "referrerpolicy" value
+
+        static member ``referrerpolicy``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "referrerpolicy" value
+
+        static member ``referrerpolicy``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "referrerpolicy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``referrerpolicy``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "referrerpolicy" read
+
+        static member ``referrerpolicy``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "referrerpolicy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``referrerpolicy``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "referrerpolicy" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``width``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGImageElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type line<'i> private (ps: Part<Dom.SVGLineElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGLineElement, 'i>((HtmlTag "line"), ps)
+        inherit SvgPresentationElement<Dom.SVGLineElement, 'i>((HtmlTag "line"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGLineElement, 'i> array) = line<'i> (ps, ())
 
+        static member ``pathLength``(value: string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.attribute "pathLength" value
+
+        static member ``pathLength``(value: string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.optionalAttribute "pathLength" value
+
+        static member ``pathLength``(read: 'i -> string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "pathLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pathLength``(read: 'i -> string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "pathLength" read
+
+        static member ``pathLength``(source: Source<'i, string>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pathLength``(source: Source<'i, string option>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``x1``(value: string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.attribute "x1" value
+
+        static member ``x1``(value: string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.optionalAttribute "x1" value
+
+        static member ``x1``(read: 'i -> string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "x1" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x1``(read: 'i -> string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "x1" read
+
+        static member ``x1``(source: Source<'i, string>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "x1" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x1``(source: Source<'i, string option>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "x1" source
+
+        static member ``x2``(value: string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.attribute "x2" value
+
+        static member ``x2``(value: string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.optionalAttribute "x2" value
+
+        static member ``x2``(read: 'i -> string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "x2" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x2``(read: 'i -> string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "x2" read
+
+        static member ``x2``(source: Source<'i, string>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "x2" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x2``(source: Source<'i, string option>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "x2" source
+
+        static member ``y1``(value: string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.attribute "y1" value
+
+        static member ``y1``(value: string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.optionalAttribute "y1" value
+
+        static member ``y1``(read: 'i -> string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "y1" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y1``(read: 'i -> string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "y1" read
+
+        static member ``y1``(source: Source<'i, string>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "y1" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y1``(source: Source<'i, string option>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "y1" source
+
+        static member ``y2``(value: string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.attribute "y2" value
+
+        static member ``y2``(value: string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.optionalAttribute "y2" value
+
+        static member ``y2``(read: 'i -> string) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "y2" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y2``(read: 'i -> string option) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.readAttribute "y2" read
+
+        static member ``y2``(source: Source<'i, string>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "y2" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y2``(source: Source<'i, string option>) : Part<Dom.SVGLineElement, 'i> =
+            TemplateParts.sourceAttribute "y2" source
+
     type linearGradient<'i> private (ps: Part<Dom.SVGLinearGradientElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGLinearGradientElement, 'i>((HtmlTag "linearGradient"), ps)
+        inherit SvgPresentationElement<Dom.SVGLinearGradientElement, 'i>((HtmlTag "linearGradient"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGLinearGradientElement, 'i> array) = linearGradient<'i> (ps, ())
 
+        static member ``gradientTransform``(value: string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.attribute "gradientTransform" value
+
+        static member ``gradientTransform``(value: string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.optionalAttribute "gradientTransform" value
+
+        static member ``gradientTransform``(read: 'i -> string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "gradientTransform" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``gradientTransform``(read: 'i -> string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "gradientTransform" read
+
+        static member ``gradientTransform``(source: Source<'i, string>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "gradientTransform" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``gradientTransform``(source: Source<'i, string option>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "gradientTransform" source
+
+        static member ``gradientUnits``(value: string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.attribute "gradientUnits" value
+
+        static member ``gradientUnits``(value: string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.optionalAttribute "gradientUnits" value
+
+        static member ``gradientUnits``(read: 'i -> string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "gradientUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``gradientUnits``(read: 'i -> string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "gradientUnits" read
+
+        static member ``gradientUnits``(source: Source<'i, string>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "gradientUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``gradientUnits``(source: Source<'i, string option>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "gradientUnits" source
+
+        static member ``href``(value: string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``spreadMethod``(value: string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.attribute "spreadMethod" value
+
+        static member ``spreadMethod``(value: string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.optionalAttribute "spreadMethod" value
+
+        static member ``spreadMethod``(read: 'i -> string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "spreadMethod" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``spreadMethod``(read: 'i -> string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "spreadMethod" read
+
+        static member ``spreadMethod``(source: Source<'i, string>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "spreadMethod" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``spreadMethod``(source: Source<'i, string option>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "spreadMethod" source
+
+        static member ``x1``(value: string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.attribute "x1" value
+
+        static member ``x1``(value: string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.optionalAttribute "x1" value
+
+        static member ``x1``(read: 'i -> string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "x1" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x1``(read: 'i -> string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "x1" read
+
+        static member ``x1``(source: Source<'i, string>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "x1" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x1``(source: Source<'i, string option>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "x1" source
+
+        static member ``x2``(value: string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.attribute "x2" value
+
+        static member ``x2``(value: string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.optionalAttribute "x2" value
+
+        static member ``x2``(read: 'i -> string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "x2" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x2``(read: 'i -> string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "x2" read
+
+        static member ``x2``(source: Source<'i, string>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "x2" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x2``(source: Source<'i, string option>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "x2" source
+
+        static member ``y1``(value: string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.attribute "y1" value
+
+        static member ``y1``(value: string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.optionalAttribute "y1" value
+
+        static member ``y1``(read: 'i -> string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "y1" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y1``(read: 'i -> string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "y1" read
+
+        static member ``y1``(source: Source<'i, string>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "y1" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y1``(source: Source<'i, string option>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "y1" source
+
+        static member ``y2``(value: string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.attribute "y2" value
+
+        static member ``y2``(value: string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.optionalAttribute "y2" value
+
+        static member ``y2``(read: 'i -> string) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "y2" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y2``(read: 'i -> string option) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.readAttribute "y2" read
+
+        static member ``y2``(source: Source<'i, string>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "y2" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y2``(source: Source<'i, string option>) : Part<Dom.SVGLinearGradientElement, 'i> =
+            TemplateParts.sourceAttribute "y2" source
+
     type marker<'i> private (ps: Part<Dom.SVGMarkerElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGMarkerElement, 'i>((HtmlTag "marker"), ps)
+        inherit SvgPresentationElement<Dom.SVGMarkerElement, 'i>((HtmlTag "marker"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGMarkerElement, 'i> array) = marker<'i> (ps, ())
 
+        static member ``markerHeight``(value: string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.attribute "markerHeight" value
+
+        static member ``markerHeight``(value: string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.optionalAttribute "markerHeight" value
+
+        static member ``markerHeight``(read: 'i -> string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "markerHeight" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``markerHeight``(read: 'i -> string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "markerHeight" read
+
+        static member ``markerHeight``(source: Source<'i, string>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "markerHeight" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``markerHeight``(source: Source<'i, string option>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "markerHeight" source
+
+        static member ``markerUnits``(value: string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.attribute "markerUnits" value
+
+        static member ``markerUnits``(value: string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.optionalAttribute "markerUnits" value
+
+        static member ``markerUnits``(read: 'i -> string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "markerUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``markerUnits``(read: 'i -> string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "markerUnits" read
+
+        static member ``markerUnits``(source: Source<'i, string>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "markerUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``markerUnits``(source: Source<'i, string option>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "markerUnits" source
+
+        static member ``markerWidth``(value: string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.attribute "markerWidth" value
+
+        static member ``markerWidth``(value: string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.optionalAttribute "markerWidth" value
+
+        static member ``markerWidth``(read: 'i -> string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "markerWidth" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``markerWidth``(read: 'i -> string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "markerWidth" read
+
+        static member ``markerWidth``(source: Source<'i, string>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "markerWidth" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``markerWidth``(source: Source<'i, string option>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "markerWidth" source
+
+        static member ``orient``(value: string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.attribute "orient" value
+
+        static member ``orient``(value: string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.optionalAttribute "orient" value
+
+        static member ``orient``(read: 'i -> string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "orient" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``orient``(read: 'i -> string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "orient" read
+
+        static member ``orient``(source: Source<'i, string>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "orient" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``orient``(source: Source<'i, string option>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "orient" source
+
+        static member ``preserveAspectRatio``(value: string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.attribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(value: string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.optionalAttribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(read: 'i -> string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``preserveAspectRatio``(read: 'i -> string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" read
+
+        static member ``preserveAspectRatio``(source: Source<'i, string>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``preserveAspectRatio``(source: Source<'i, string option>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" source
+
+        static member ``refX``(value: string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.attribute "refX" value
+
+        static member ``refX``(value: string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.optionalAttribute "refX" value
+
+        static member ``refX``(read: 'i -> string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "refX" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``refX``(read: 'i -> string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "refX" read
+
+        static member ``refX``(source: Source<'i, string>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "refX" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``refX``(source: Source<'i, string option>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "refX" source
+
+        static member ``refY``(value: string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.attribute "refY" value
+
+        static member ``refY``(value: string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.optionalAttribute "refY" value
+
+        static member ``refY``(read: 'i -> string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "refY" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``refY``(read: 'i -> string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "refY" read
+
+        static member ``refY``(source: Source<'i, string>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "refY" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``refY``(source: Source<'i, string option>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "refY" source
+
+        static member ``viewBox``(value: string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.attribute "viewBox" value
+
+        static member ``viewBox``(value: string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.optionalAttribute "viewBox" value
+
+        static member ``viewBox``(read: 'i -> string) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "viewBox" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``viewBox``(read: 'i -> string option) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.readAttribute "viewBox" read
+
+        static member ``viewBox``(source: Source<'i, string>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``viewBox``(source: Source<'i, string option>) : Part<Dom.SVGMarkerElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" source
+
     type mask<'i> private (ps: Part<Dom.SVGMaskElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGMaskElement, 'i>((HtmlTag "mask"), ps)
+        inherit SvgPresentationElement<Dom.SVGMaskElement, 'i>((HtmlTag "mask"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGMaskElement, 'i> array) = mask<'i> (ps, ())
+
+        static member ``height``(value: string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``maskContentUnits``(value: string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.attribute "maskContentUnits" value
+
+        static member ``maskContentUnits``(value: string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.optionalAttribute "maskContentUnits" value
+
+        static member ``maskContentUnits``(read: 'i -> string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "maskContentUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``maskContentUnits``(read: 'i -> string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "maskContentUnits" read
+
+        static member ``maskContentUnits``(source: Source<'i, string>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "maskContentUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``maskContentUnits``(source: Source<'i, string option>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "maskContentUnits" source
+
+        static member ``maskUnits``(value: string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.attribute "maskUnits" value
+
+        static member ``maskUnits``(value: string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.optionalAttribute "maskUnits" value
+
+        static member ``maskUnits``(read: 'i -> string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "maskUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``maskUnits``(read: 'i -> string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "maskUnits" read
+
+        static member ``maskUnits``(source: Source<'i, string>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "maskUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``maskUnits``(source: Source<'i, string option>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "maskUnits" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``width``(value: string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGMaskElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
 
     type metadata<'i> private (ps: Part<Dom.SVGMetadataElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGMetadataElement, 'i>((HtmlTag "metadata"), ps)
@@ -243,80 +7959,2006 @@ module SvgElements =
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGMPathElement, 'i> array) = mpath<'i> (ps, ())
 
+        static member ``href``(value: string) : Part<Dom.SVGMPathElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGMPathElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGMPathElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGMPathElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGMPathElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGMPathElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
     type path<'i> private (ps: Part<Dom.SVGPathElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGPathElement, 'i>((HtmlTag "path"), ps)
+        inherit SvgPresentationElement<Dom.SVGPathElement, 'i>((HtmlTag "path"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGPathElement, 'i> array) = path<'i> (ps, ())
 
+        static member ``d``(value: string) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.attribute "d" value
+
+        static member ``d``(value: string option) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.optionalAttribute "d" value
+
+        static member ``d``(read: 'i -> string) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.readAttribute "d" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``d``(read: 'i -> string option) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.readAttribute "d" read
+
+        static member ``d``(source: Source<'i, string>) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.sourceAttribute "d" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``d``(source: Source<'i, string option>) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.sourceAttribute "d" source
+
+        static member ``pathLength``(value: string) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.attribute "pathLength" value
+
+        static member ``pathLength``(value: string option) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.optionalAttribute "pathLength" value
+
+        static member ``pathLength``(read: 'i -> string) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.readAttribute "pathLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pathLength``(read: 'i -> string option) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.readAttribute "pathLength" read
+
+        static member ``pathLength``(source: Source<'i, string>) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pathLength``(source: Source<'i, string option>) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGPathElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
     type pattern<'i> private (ps: Part<Dom.SVGPatternElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGPatternElement, 'i>((HtmlTag "pattern"), ps)
+        inherit SvgPresentationElement<Dom.SVGPatternElement, 'i>((HtmlTag "pattern"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGPatternElement, 'i> array) = pattern<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``href``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``patternContentUnits``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "patternContentUnits" value
+
+        static member ``patternContentUnits``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "patternContentUnits" value
+
+        static member ``patternContentUnits``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "patternContentUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``patternContentUnits``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "patternContentUnits" read
+
+        static member ``patternContentUnits``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "patternContentUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``patternContentUnits``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "patternContentUnits" source
+
+        static member ``patternTransform``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "patternTransform" value
+
+        static member ``patternTransform``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "patternTransform" value
+
+        static member ``patternTransform``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "patternTransform" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``patternTransform``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "patternTransform" read
+
+        static member ``patternTransform``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "patternTransform" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``patternTransform``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "patternTransform" source
+
+        static member ``patternUnits``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "patternUnits" value
+
+        static member ``patternUnits``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "patternUnits" value
+
+        static member ``patternUnits``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "patternUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``patternUnits``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "patternUnits" read
+
+        static member ``patternUnits``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "patternUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``patternUnits``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "patternUnits" source
+
+        static member ``preserveAspectRatio``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``preserveAspectRatio``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" read
+
+        static member ``preserveAspectRatio``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``preserveAspectRatio``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" source
+
+        static member ``viewBox``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "viewBox" value
+
+        static member ``viewBox``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "viewBox" value
+
+        static member ``viewBox``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "viewBox" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``viewBox``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "viewBox" read
+
+        static member ``viewBox``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``viewBox``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" source
+
+        static member ``width``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGPatternElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type polygon<'i> private (ps: Part<Dom.SVGPolygonElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGPolygonElement, 'i>((HtmlTag "polygon"), ps)
+        inherit SvgPresentationElement<Dom.SVGPolygonElement, 'i>((HtmlTag "polygon"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGPolygonElement, 'i> array) = polygon<'i> (ps, ())
 
+        static member ``pathLength``(value: string) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.attribute "pathLength" value
+
+        static member ``pathLength``(value: string option) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.optionalAttribute "pathLength" value
+
+        static member ``pathLength``(read: 'i -> string) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.readAttribute "pathLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pathLength``(read: 'i -> string option) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.readAttribute "pathLength" read
+
+        static member ``pathLength``(source: Source<'i, string>) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pathLength``(source: Source<'i, string option>) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" source
+
+        static member ``points``(value: string) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.attribute "points" value
+
+        static member ``points``(value: string option) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.optionalAttribute "points" value
+
+        static member ``points``(read: 'i -> string) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.readAttribute "points" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``points``(read: 'i -> string option) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.readAttribute "points" read
+
+        static member ``points``(source: Source<'i, string>) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.sourceAttribute "points" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``points``(source: Source<'i, string option>) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.sourceAttribute "points" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGPolygonElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
     type polyline<'i> private (ps: Part<Dom.SVGPolylineElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGPolylineElement, 'i>((HtmlTag "polyline"), ps)
+        inherit SvgPresentationElement<Dom.SVGPolylineElement, 'i>((HtmlTag "polyline"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGPolylineElement, 'i> array) = polyline<'i> (ps, ())
 
+        static member ``pathLength``(value: string) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.attribute "pathLength" value
+
+        static member ``pathLength``(value: string option) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.optionalAttribute "pathLength" value
+
+        static member ``pathLength``(read: 'i -> string) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.readAttribute "pathLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pathLength``(read: 'i -> string option) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.readAttribute "pathLength" read
+
+        static member ``pathLength``(source: Source<'i, string>) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pathLength``(source: Source<'i, string option>) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" source
+
+        static member ``points``(value: string) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.attribute "points" value
+
+        static member ``points``(value: string option) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.optionalAttribute "points" value
+
+        static member ``points``(read: 'i -> string) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.readAttribute "points" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``points``(read: 'i -> string option) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.readAttribute "points" read
+
+        static member ``points``(source: Source<'i, string>) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.sourceAttribute "points" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``points``(source: Source<'i, string option>) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.sourceAttribute "points" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGPolylineElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
     type radialGradient<'i> private (ps: Part<Dom.SVGRadialGradientElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGRadialGradientElement, 'i>((HtmlTag "radialGradient"), ps)
+        inherit SvgPresentationElement<Dom.SVGRadialGradientElement, 'i>((HtmlTag "radialGradient"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGRadialGradientElement, 'i> array) = radialGradient<'i> (ps, ())
 
+        static member ``cx``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "cx" value
+
+        static member ``cx``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "cx" value
+
+        static member ``cx``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "cx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``cx``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "cx" read
+
+        static member ``cx``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "cx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``cx``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "cx" source
+
+        static member ``cy``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "cy" value
+
+        static member ``cy``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "cy" value
+
+        static member ``cy``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "cy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``cy``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "cy" read
+
+        static member ``cy``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "cy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``cy``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "cy" source
+
+        static member ``fr``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "fr" value
+
+        static member ``fr``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "fr" value
+
+        static member ``fr``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "fr" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fr``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "fr" read
+
+        static member ``fr``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "fr" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fr``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "fr" source
+
+        static member ``fx``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "fx" value
+
+        static member ``fx``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "fx" value
+
+        static member ``fx``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "fx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fx``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "fx" read
+
+        static member ``fx``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "fx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fx``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "fx" source
+
+        static member ``fy``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "fy" value
+
+        static member ``fy``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "fy" value
+
+        static member ``fy``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "fy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fy``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "fy" read
+
+        static member ``fy``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "fy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fy``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "fy" source
+
+        static member ``gradientTransform``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "gradientTransform" value
+
+        static member ``gradientTransform``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "gradientTransform" value
+
+        static member ``gradientTransform``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "gradientTransform" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``gradientTransform``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "gradientTransform" read
+
+        static member ``gradientTransform``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "gradientTransform" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``gradientTransform``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "gradientTransform" source
+
+        static member ``gradientUnits``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "gradientUnits" value
+
+        static member ``gradientUnits``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "gradientUnits" value
+
+        static member ``gradientUnits``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "gradientUnits" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``gradientUnits``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "gradientUnits" read
+
+        static member ``gradientUnits``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "gradientUnits" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``gradientUnits``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "gradientUnits" source
+
+        static member ``href``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``r``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "r" value
+
+        static member ``r``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "r" value
+
+        static member ``r``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "r" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``r``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "r" read
+
+        static member ``r``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "r" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``r``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "r" source
+
+        static member ``spreadMethod``(value: string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.attribute "spreadMethod" value
+
+        static member ``spreadMethod``(value: string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.optionalAttribute "spreadMethod" value
+
+        static member ``spreadMethod``(read: 'i -> string) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "spreadMethod" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``spreadMethod``(read: 'i -> string option) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.readAttribute "spreadMethod" read
+
+        static member ``spreadMethod``(source: Source<'i, string>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "spreadMethod" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``spreadMethod``(source: Source<'i, string option>) : Part<Dom.SVGRadialGradientElement, 'i> =
+            TemplateParts.sourceAttribute "spreadMethod" source
+
     type rect<'i> private (ps: Part<Dom.SVGRectElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGRectElement, 'i>((HtmlTag "rect"), ps)
+        inherit SvgPresentationElement<Dom.SVGRectElement, 'i>((HtmlTag "rect"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGRectElement, 'i> array) = rect<'i> (ps, ())
+
+        static member ``height``(value: string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``pathLength``(value: string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.attribute "pathLength" value
+
+        static member ``pathLength``(value: string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.optionalAttribute "pathLength" value
+
+        static member ``pathLength``(read: 'i -> string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "pathLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``pathLength``(read: 'i -> string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "pathLength" read
+
+        static member ``pathLength``(source: Source<'i, string>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``pathLength``(source: Source<'i, string option>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "pathLength" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``rx``(value: string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.attribute "rx" value
+
+        static member ``rx``(value: string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.optionalAttribute "rx" value
+
+        static member ``rx``(read: 'i -> string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "rx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``rx``(read: 'i -> string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "rx" read
+
+        static member ``rx``(source: Source<'i, string>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "rx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``rx``(source: Source<'i, string option>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "rx" source
+
+        static member ``ry``(value: string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.attribute "ry" value
+
+        static member ``ry``(value: string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.optionalAttribute "ry" value
+
+        static member ``ry``(read: 'i -> string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "ry" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``ry``(read: 'i -> string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "ry" read
+
+        static member ``ry``(source: Source<'i, string>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "ry" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``ry``(source: Source<'i, string option>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "ry" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``width``(value: string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGRectElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
 
     type script'<'i> private (ps: Part<Dom.SVGScriptElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGScriptElement, 'i>((HtmlTag "script"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGScriptElement, 'i> array) = script'<'i> (ps, ())
 
+        static member ``crossorigin``(value: string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.attribute "crossorigin" value
+
+        static member ``crossorigin``(value: string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.optionalAttribute "crossorigin" value
+
+        static member ``crossorigin``(read: 'i -> string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "crossorigin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``crossorigin``(read: 'i -> string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "crossorigin" read
+
+        static member ``crossorigin``(source: Source<'i, string>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "crossorigin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``crossorigin``(source: Source<'i, string option>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "crossorigin" source
+
+        static member ``href``(value: string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``referrerpolicy``(value: string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.attribute "referrerpolicy" value
+
+        static member ``referrerpolicy``(value: string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.optionalAttribute "referrerpolicy" value
+
+        static member ``referrerpolicy``(read: 'i -> string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "referrerpolicy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``referrerpolicy``(read: 'i -> string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "referrerpolicy" read
+
+        static member ``referrerpolicy``(source: Source<'i, string>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "referrerpolicy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``referrerpolicy``(source: Source<'i, string option>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "referrerpolicy" source
+
+        static member ``type``(value: string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGScriptElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
     type set'<'i> private (ps: Part<Dom.SVGSetElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGSetElement, 'i>((HtmlTag "set"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGSetElement, 'i> array) = set'<'i> (ps, ())
 
+        static member ``attributeName``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "attributeName" value
+
+        static member ``attributeName``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "attributeName" value
+
+        static member ``attributeName``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "attributeName" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``attributeName``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "attributeName" read
+
+        static member ``attributeName``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "attributeName" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``attributeName``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "attributeName" source
+
+        static member ``begin``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "begin" value
+
+        static member ``begin``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "begin" value
+
+        static member ``begin``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "begin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``begin``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "begin" read
+
+        static member ``begin``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "begin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``begin``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "begin" source
+
+        static member ``begin'``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "begin" value
+
+        static member ``begin'``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "begin" value
+
+        static member ``begin'``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "begin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``begin'``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "begin" read
+
+        static member ``begin'``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "begin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``begin'``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "begin" source
+
+        static member ``dur``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "dur" value
+
+        static member ``dur``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "dur" value
+
+        static member ``dur``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "dur" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dur``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "dur" read
+
+        static member ``dur``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "dur" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dur``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "dur" source
+
+        static member ``end``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "end" value
+
+        static member ``end``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "end" value
+
+        static member ``end``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "end" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``end``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "end" read
+
+        static member ``end``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "end" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``end``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "end" source
+
+        static member ``end'``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "end" value
+
+        static member ``end'``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "end" value
+
+        static member ``end'``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "end" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``end'``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "end" read
+
+        static member ``end'``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "end" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``end'``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "end" source
+
+        static member ``fill``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "fill" value
+
+        static member ``fill``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "fill" value
+
+        static member ``fill``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "fill" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``fill``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "fill" read
+
+        static member ``fill``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "fill" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``fill``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "fill" source
+
+        static member ``href``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``max``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "max" value
+
+        static member ``max``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "max" value
+
+        static member ``max``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "max" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``max``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "max" read
+
+        static member ``max``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "max" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``max``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "max" source
+
+        static member ``min``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "min" value
+
+        static member ``min``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "min" value
+
+        static member ``min``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "min" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``min``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "min" read
+
+        static member ``min``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "min" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``min``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "min" source
+
+        static member ``repeatCount``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "repeatCount" value
+
+        static member ``repeatCount``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "repeatCount" value
+
+        static member ``repeatCount``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "repeatCount" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``repeatCount``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "repeatCount" read
+
+        static member ``repeatCount``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "repeatCount" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``repeatCount``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "repeatCount" source
+
+        static member ``repeatDur``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "repeatDur" value
+
+        static member ``repeatDur``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "repeatDur" value
+
+        static member ``repeatDur``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "repeatDur" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``repeatDur``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "repeatDur" read
+
+        static member ``repeatDur``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "repeatDur" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``repeatDur``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "repeatDur" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``restart``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "restart" value
+
+        static member ``restart``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "restart" value
+
+        static member ``restart``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "restart" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``restart``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "restart" read
+
+        static member ``restart``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "restart" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``restart``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "restart" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``to``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "to" value
+
+        static member ``to``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "to" value
+
+        static member ``to``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "to" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``to``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "to" read
+
+        static member ``to``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "to" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``to``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "to" source
+
+        static member ``to'``(value: string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.attribute "to" value
+
+        static member ``to'``(value: string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.optionalAttribute "to" value
+
+        static member ``to'``(read: 'i -> string) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "to" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``to'``(read: 'i -> string option) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.readAttribute "to" read
+
+        static member ``to'``(source: Source<'i, string>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "to" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``to'``(source: Source<'i, string option>) : Part<Dom.SVGSetElement, 'i> =
+            TemplateParts.sourceAttribute "to" source
+
     type stop<'i> private (ps: Part<Dom.SVGStopElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGStopElement, 'i>((HtmlTag "stop"), ps)
+        inherit SvgPresentationElement<Dom.SVGStopElement, 'i>((HtmlTag "stop"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGStopElement, 'i> array) = stop<'i> (ps, ())
+
+        static member ``offset``(value: string) : Part<Dom.SVGStopElement, 'i> =
+            TemplateParts.attribute "offset" value
+
+        static member ``offset``(value: string option) : Part<Dom.SVGStopElement, 'i> =
+            TemplateParts.optionalAttribute "offset" value
+
+        static member ``offset``(read: 'i -> string) : Part<Dom.SVGStopElement, 'i> =
+            TemplateParts.readAttribute "offset" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``offset``(read: 'i -> string option) : Part<Dom.SVGStopElement, 'i> =
+            TemplateParts.readAttribute "offset" read
+
+        static member ``offset``(source: Source<'i, string>) : Part<Dom.SVGStopElement, 'i> =
+            TemplateParts.sourceAttribute "offset" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``offset``(source: Source<'i, string option>) : Part<Dom.SVGStopElement, 'i> =
+            TemplateParts.sourceAttribute "offset" source
 
     type style'<'i> private (ps: Part<Dom.SVGStyleElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGStyleElement, 'i>((HtmlTag "style"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGStyleElement, 'i> array) = style'<'i> (ps, ())
 
+        static member ``media``(value: string) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.attribute "media" value
+
+        static member ``media``(value: string option) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.optionalAttribute "media" value
+
+        static member ``media``(read: 'i -> string) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.readAttribute "media" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``media``(read: 'i -> string option) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.readAttribute "media" read
+
+        static member ``media``(source: Source<'i, string>) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.sourceAttribute "media" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``media``(source: Source<'i, string option>) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.sourceAttribute "media" source
+
+        static member ``type``(value: string) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type``(value: string option) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type``(read: 'i -> string) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type``(read: 'i -> string option) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type``(source: Source<'i, string>) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type``(source: Source<'i, string option>) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
+        static member ``type'``(value: string) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.attribute "type" value
+
+        static member ``type'``(value: string option) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.optionalAttribute "type" value
+
+        static member ``type'``(read: 'i -> string) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.readAttribute "type" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``type'``(read: 'i -> string option) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.readAttribute "type" read
+
+        static member ``type'``(source: Source<'i, string>) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.sourceAttribute "type" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``type'``(source: Source<'i, string option>) : Part<Dom.SVGStyleElement, 'i> =
+            TemplateParts.sourceAttribute "type" source
+
     type svg<'i> private (ps: Part<Dom.SVGSVGElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGSVGElement, 'i>((HtmlTag "svg"), ps)
+        inherit SvgPresentationElement<Dom.SVGSVGElement, 'i>((HtmlTag "svg"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGSVGElement, 'i> array) = svg<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``playbackorder``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "playbackorder" value
+
+        static member ``playbackorder``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "playbackorder" value
+
+        static member ``playbackorder``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "playbackorder" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``playbackorder``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "playbackorder" read
+
+        static member ``playbackorder``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "playbackorder" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``playbackorder``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "playbackorder" source
+
+        static member ``preserveAspectRatio``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``preserveAspectRatio``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" read
+
+        static member ``preserveAspectRatio``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``preserveAspectRatio``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``timelinebegin``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "timelinebegin" value
+
+        static member ``timelinebegin``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "timelinebegin" value
+
+        static member ``timelinebegin``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "timelinebegin" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``timelinebegin``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "timelinebegin" read
+
+        static member ``timelinebegin``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "timelinebegin" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``timelinebegin``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "timelinebegin" source
+
+        static member ``viewBox``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "viewBox" value
+
+        static member ``viewBox``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "viewBox" value
+
+        static member ``viewBox``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "viewBox" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``viewBox``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "viewBox" read
+
+        static member ``viewBox``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``viewBox``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" source
+
+        static member ``width``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGSVGElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type switch<'i> private (ps: Part<Dom.SVGSwitchElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGSwitchElement, 'i>((HtmlTag "switch"), ps)
+        inherit SvgPresentationElement<Dom.SVGSwitchElement, 'i>((HtmlTag "switch"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGSwitchElement, 'i> array) = switch<'i> (ps, ())
 
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGSwitchElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
     type symbol<'i> private (ps: Part<Dom.SVGSymbolElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGSymbolElement, 'i>((HtmlTag "symbol"), ps)
+        inherit SvgPresentationElement<Dom.SVGSymbolElement, 'i>((HtmlTag "symbol"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGSymbolElement, 'i> array) = symbol<'i> (ps, ())
 
+        static member ``height``(value: string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``preserveAspectRatio``(value: string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.attribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(value: string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.optionalAttribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(read: 'i -> string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``preserveAspectRatio``(read: 'i -> string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" read
+
+        static member ``preserveAspectRatio``(source: Source<'i, string>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``preserveAspectRatio``(source: Source<'i, string option>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" source
+
+        static member ``refX``(value: string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.attribute "refX" value
+
+        static member ``refX``(value: string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.optionalAttribute "refX" value
+
+        static member ``refX``(read: 'i -> string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "refX" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``refX``(read: 'i -> string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "refX" read
+
+        static member ``refX``(source: Source<'i, string>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "refX" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``refX``(source: Source<'i, string option>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "refX" source
+
+        static member ``refY``(value: string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.attribute "refY" value
+
+        static member ``refY``(value: string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.optionalAttribute "refY" value
+
+        static member ``refY``(read: 'i -> string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "refY" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``refY``(read: 'i -> string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "refY" read
+
+        static member ``refY``(source: Source<'i, string>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "refY" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``refY``(source: Source<'i, string option>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "refY" source
+
+        static member ``viewBox``(value: string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.attribute "viewBox" value
+
+        static member ``viewBox``(value: string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.optionalAttribute "viewBox" value
+
+        static member ``viewBox``(read: 'i -> string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "viewBox" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``viewBox``(read: 'i -> string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "viewBox" read
+
+        static member ``viewBox``(source: Source<'i, string>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``viewBox``(source: Source<'i, string option>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" source
+
+        static member ``width``(value: string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGSymbolElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type text'<'i> private (ps: Part<Dom.SVGTextElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGTextElement, 'i>((HtmlTag "text"), ps)
+        inherit SvgPresentationElement<Dom.SVGTextElement, 'i>((HtmlTag "text"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGTextElement, 'i> array) = text'<'i> (ps, ())
 
+        static member ``dx``(value: string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.attribute "dx" value
+
+        static member ``dx``(value: string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.optionalAttribute "dx" value
+
+        static member ``dx``(read: 'i -> string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "dx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dx``(read: 'i -> string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "dx" read
+
+        static member ``dx``(source: Source<'i, string>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "dx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dx``(source: Source<'i, string option>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "dx" source
+
+        static member ``dy``(value: string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.attribute "dy" value
+
+        static member ``dy``(value: string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.optionalAttribute "dy" value
+
+        static member ``dy``(read: 'i -> string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "dy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dy``(read: 'i -> string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "dy" read
+
+        static member ``dy``(source: Source<'i, string>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "dy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dy``(source: Source<'i, string option>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "dy" source
+
+        static member ``lengthAdjust``(value: string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.attribute "lengthAdjust" value
+
+        static member ``lengthAdjust``(value: string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.optionalAttribute "lengthAdjust" value
+
+        static member ``lengthAdjust``(read: 'i -> string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "lengthAdjust" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``lengthAdjust``(read: 'i -> string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "lengthAdjust" read
+
+        static member ``lengthAdjust``(source: Source<'i, string>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "lengthAdjust" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``lengthAdjust``(source: Source<'i, string option>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "lengthAdjust" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``rotate``(value: string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.attribute "rotate" value
+
+        static member ``rotate``(value: string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.optionalAttribute "rotate" value
+
+        static member ``rotate``(read: 'i -> string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "rotate" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``rotate``(read: 'i -> string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "rotate" read
+
+        static member ``rotate``(source: Source<'i, string>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "rotate" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``rotate``(source: Source<'i, string option>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "rotate" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``textLength``(value: string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.attribute "textLength" value
+
+        static member ``textLength``(value: string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.optionalAttribute "textLength" value
+
+        static member ``textLength``(read: 'i -> string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "textLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``textLength``(read: 'i -> string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "textLength" read
+
+        static member ``textLength``(source: Source<'i, string>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "textLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``textLength``(source: Source<'i, string option>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "textLength" source
+
+        static member ``x``(value: string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGTextElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type textPath<'i> private (ps: Part<Dom.SVGTextPathElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGTextPathElement, 'i>((HtmlTag "textPath"), ps)
+        inherit SvgPresentationElement<Dom.SVGTextPathElement, 'i>((HtmlTag "textPath"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGTextPathElement, 'i> array) = textPath<'i> (ps, ())
+
+        static member ``href``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``lengthAdjust``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "lengthAdjust" value
+
+        static member ``lengthAdjust``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "lengthAdjust" value
+
+        static member ``lengthAdjust``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "lengthAdjust" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``lengthAdjust``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "lengthAdjust" read
+
+        static member ``lengthAdjust``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "lengthAdjust" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``lengthAdjust``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "lengthAdjust" source
+
+        static member ``method``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "method" value
+
+        static member ``method``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "method" value
+
+        static member ``method``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "method" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``method``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "method" read
+
+        static member ``method``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "method" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``method``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "method" source
+
+        static member ``path``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "path" value
+
+        static member ``path``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "path" value
+
+        static member ``path``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "path" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``path``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "path" read
+
+        static member ``path``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "path" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``path``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "path" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``side``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "side" value
+
+        static member ``side``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "side" value
+
+        static member ``side``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "side" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``side``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "side" read
+
+        static member ``side``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "side" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``side``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "side" source
+
+        static member ``spacing``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "spacing" value
+
+        static member ``spacing``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "spacing" value
+
+        static member ``spacing``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "spacing" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``spacing``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "spacing" read
+
+        static member ``spacing``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "spacing" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``spacing``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "spacing" source
+
+        static member ``startOffset``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "startOffset" value
+
+        static member ``startOffset``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "startOffset" value
+
+        static member ``startOffset``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "startOffset" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``startOffset``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "startOffset" read
+
+        static member ``startOffset``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "startOffset" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``startOffset``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "startOffset" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``textLength``(value: string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.attribute "textLength" value
+
+        static member ``textLength``(value: string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.optionalAttribute "textLength" value
+
+        static member ``textLength``(read: 'i -> string) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "textLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``textLength``(read: 'i -> string option) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.readAttribute "textLength" read
+
+        static member ``textLength``(source: Source<'i, string>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "textLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``textLength``(source: Source<'i, string option>) : Part<Dom.SVGTextPathElement, 'i> =
+            TemplateParts.sourceAttribute "textLength" source
 
     type title'<'i> private (ps: Part<Dom.SVGTitleElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGTitleElement, 'i>((HtmlTag "title"), ps)
@@ -324,16 +9966,340 @@ module SvgElements =
         new([<ParamArray>] ps: Part<Dom.SVGTitleElement, 'i> array) = title'<'i> (ps, ())
 
     type tspan<'i> private (ps: Part<Dom.SVGTSpanElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGTSpanElement, 'i>((HtmlTag "tspan"), ps)
+        inherit SvgPresentationElement<Dom.SVGTSpanElement, 'i>((HtmlTag "tspan"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGTSpanElement, 'i> array) = tspan<'i> (ps, ())
 
+        static member ``dx``(value: string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.attribute "dx" value
+
+        static member ``dx``(value: string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.optionalAttribute "dx" value
+
+        static member ``dx``(read: 'i -> string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "dx" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dx``(read: 'i -> string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "dx" read
+
+        static member ``dx``(source: Source<'i, string>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "dx" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dx``(source: Source<'i, string option>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "dx" source
+
+        static member ``dy``(value: string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.attribute "dy" value
+
+        static member ``dy``(value: string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.optionalAttribute "dy" value
+
+        static member ``dy``(read: 'i -> string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "dy" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``dy``(read: 'i -> string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "dy" read
+
+        static member ``dy``(source: Source<'i, string>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "dy" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``dy``(source: Source<'i, string option>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "dy" source
+
+        static member ``lengthAdjust``(value: string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.attribute "lengthAdjust" value
+
+        static member ``lengthAdjust``(value: string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.optionalAttribute "lengthAdjust" value
+
+        static member ``lengthAdjust``(read: 'i -> string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "lengthAdjust" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``lengthAdjust``(read: 'i -> string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "lengthAdjust" read
+
+        static member ``lengthAdjust``(source: Source<'i, string>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "lengthAdjust" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``lengthAdjust``(source: Source<'i, string option>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "lengthAdjust" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``rotate``(value: string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.attribute "rotate" value
+
+        static member ``rotate``(value: string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.optionalAttribute "rotate" value
+
+        static member ``rotate``(read: 'i -> string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "rotate" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``rotate``(read: 'i -> string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "rotate" read
+
+        static member ``rotate``(source: Source<'i, string>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "rotate" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``rotate``(source: Source<'i, string option>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "rotate" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``textLength``(value: string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.attribute "textLength" value
+
+        static member ``textLength``(value: string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.optionalAttribute "textLength" value
+
+        static member ``textLength``(read: 'i -> string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "textLength" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``textLength``(read: 'i -> string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "textLength" read
+
+        static member ``textLength``(source: Source<'i, string>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "textLength" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``textLength``(source: Source<'i, string option>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "textLength" source
+
+        static member ``x``(value: string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGTSpanElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
+
     type use'<'i> private (ps: Part<Dom.SVGUseElement, 'i> array, primary: unit) =
-        inherit SvgElement<Dom.SVGUseElement, 'i>((HtmlTag "use"), ps)
+        inherit SvgPresentationElement<Dom.SVGUseElement, 'i>((HtmlTag "use"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGUseElement, 'i> array) = use'<'i> (ps, ())
+
+        static member ``height``(value: string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.attribute "height" value
+
+        static member ``height``(value: string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.optionalAttribute "height" value
+
+        static member ``height``(read: 'i -> string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "height" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``height``(read: 'i -> string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "height" read
+
+        static member ``height``(source: Source<'i, string>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "height" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``height``(source: Source<'i, string option>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "height" source
+
+        static member ``href``(value: string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.attribute "href" value
+
+        static member ``href``(value: string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.optionalAttribute "href" value
+
+        static member ``href``(read: 'i -> string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "href" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``href``(read: 'i -> string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "href" read
+
+        static member ``href``(source: Source<'i, string>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "href" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``href``(source: Source<'i, string option>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "href" source
+
+        static member ``requiredExtensions``(value: string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.attribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(value: string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.optionalAttribute "requiredExtensions" value
+
+        static member ``requiredExtensions``(read: 'i -> string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``requiredExtensions``(read: 'i -> string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "requiredExtensions" read
+
+        static member ``requiredExtensions``(source: Source<'i, string>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``requiredExtensions``(source: Source<'i, string option>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "requiredExtensions" source
+
+        static member ``systemLanguage``(value: string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.attribute "systemLanguage" value
+
+        static member ``systemLanguage``(value: string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.optionalAttribute "systemLanguage" value
+
+        static member ``systemLanguage``(read: 'i -> string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``systemLanguage``(read: 'i -> string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "systemLanguage" read
+
+        static member ``systemLanguage``(source: Source<'i, string>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``systemLanguage``(source: Source<'i, string option>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "systemLanguage" source
+
+        static member ``width``(value: string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.attribute "width" value
+
+        static member ``width``(value: string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.optionalAttribute "width" value
+
+        static member ``width``(read: 'i -> string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "width" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``width``(read: 'i -> string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "width" read
+
+        static member ``width``(source: Source<'i, string>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "width" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``width``(source: Source<'i, string option>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "width" source
+
+        static member ``x``(value: string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.attribute "x" value
+
+        static member ``x``(value: string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.optionalAttribute "x" value
+
+        static member ``x``(read: 'i -> string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "x" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``x``(read: 'i -> string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "x" read
+
+        static member ``x``(source: Source<'i, string>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "x" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``x``(source: Source<'i, string option>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "x" source
+
+        static member ``y``(value: string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.attribute "y" value
+
+        static member ``y``(value: string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.optionalAttribute "y" value
+
+        static member ``y``(read: 'i -> string) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "y" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``y``(read: 'i -> string option) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.readAttribute "y" read
+
+        static member ``y``(source: Source<'i, string>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "y" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``y``(source: Source<'i, string option>) : Part<Dom.SVGUseElement, 'i> =
+            TemplateParts.sourceAttribute "y" source
 
     type view'<'i> private (ps: Part<Dom.SVGViewElement, 'i> array, primary: unit) =
         inherit SvgElement<Dom.SVGViewElement, 'i>((HtmlTag "view"), ps)
         do Ranvier.View.Departures.enableSvg ()
         new([<ParamArray>] ps: Part<Dom.SVGViewElement, 'i> array) = view'<'i> (ps, ())
+
+        static member ``preserveAspectRatio``(value: string) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.attribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(value: string option) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.optionalAttribute "preserveAspectRatio" value
+
+        static member ``preserveAspectRatio``(read: 'i -> string) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``preserveAspectRatio``(read: 'i -> string option) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.readAttribute "preserveAspectRatio" read
+
+        static member ``preserveAspectRatio``(source: Source<'i, string>) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``preserveAspectRatio``(source: Source<'i, string option>) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.sourceAttribute "preserveAspectRatio" source
+
+        static member ``viewBox``(value: string) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.attribute "viewBox" value
+
+        static member ``viewBox``(value: string option) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.optionalAttribute "viewBox" value
+
+        static member ``viewBox``(read: 'i -> string) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.readAttribute "viewBox" (fun instance -> TemplateParts.present (read instance))
+
+        static member ``viewBox``(read: 'i -> string option) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.readAttribute "viewBox" read
+
+        static member ``viewBox``(source: Source<'i, string>) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" (TemplateParts.mapSource TemplateParts.present source)
+
+        static member ``viewBox``(source: Source<'i, string option>) : Part<Dom.SVGViewElement, 'i> =
+            TemplateParts.sourceAttribute "viewBox" source

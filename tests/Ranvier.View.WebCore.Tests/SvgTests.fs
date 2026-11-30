@@ -74,6 +74,37 @@ let private glowing =
             }
         })
 
+type Labelled = { Width: Signal<int> }
+
+let private labelled =
+    Component.template
+        (fun _ (state: Labelled) -> state)
+        (svg (svg.width "120", svg.height "40", svg.viewBox "0 0 120 40") {
+            defs () {
+                marker (
+                    marker.id "arrow",
+                    marker.viewBox "0 0 10 10",
+                    marker.refX "9",
+                    marker.refY "5",
+                    marker.markerWidth "6",
+                    marker.markerHeight "6",
+                    marker.orient "auto"
+                ) {
+                    path (path.d "M0 0L10 5L0 10z") { () }
+                }
+            }
+
+            g (g.transform "translate(4 4)") {
+                rect (rect.width (fun (s: Labelled) -> string s.Width.Value), rect.height "20", rect.rx "3") { () }
+                text' (text'.x "20", text'.y "14", text'.textAnchor "middle") { "label" }
+                path (path.d "M40 10H100", path.markerEnd "url(#arrow)") { () }
+            }
+        })
+
+// The value of an attribute on the first element matching the selector.
+let private attributeOf (mount: Mount) (selector: string) (name: string) =
+    (mount.Container.querySelector selector).getAttribute name
+
 let private glowElements =
     [ "filter"; "feGaussianBlur"; "feMerge"; "feMergeNode"; "feMergeNode" ]
     |> List.map (fun name -> svgNamespace, name)
@@ -184,6 +215,31 @@ let tests =
                     (Server.render Server.Options.defaults glowing glowLayers)
                     """<!--[r--><svg><defs><filter id="glow"><feGaussianBlur stdDeviation="4" result="blur"></feGaussianBlur><feMerge><!--[--><feMergeNode in="blur"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode><!--]--></feMerge></filter></defs></svg><!--]-->"""
                     "the server markup keeps the camel-case names"
+
+            testCase "typed SVG attributes render their case-sensitive and hyphenated names through Server.render"
+            <| fun () ->
+                use graph = new Graph ()
+                let state = graph.Run (fun () -> { Width = Api.createSignal 40 })
+
+                Expect.equal
+                    (Server.render Server.Options.defaults labelled state)
+                    """<!--[r--><svg width="120" height="40" viewBox="0 0 120 40"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z"></path></marker></defs><g transform="translate(4 4)"><rect height="20" rx="3" width="40"></rect><text x="20" y="14" text-anchor="middle">label</text><path d="M40 10H100" marker-end="url(#arrow)"></path></g></svg><!--]-->"""
+                    "each member writes the SVG 2 attribute name; the reader's width follows the static attributes"
+
+            hostCase "typed SVG attributes are attributes of the SVG elements, and a reader updates its attribute"
+            <| fun host ->
+                use graph = new Graph ()
+                let state = graph.Run (fun () -> { Width = Api.createSignal 40 })
+                use mounted = mount host graph labelled state
+                Expect.equal (attributeOf mounted "svg" "viewBox") "0 0 120 40" "svg viewBox"
+                Expect.equal (attributeOf mounted "marker" "refX") "9" "marker refX"
+                Expect.equal (attributeOf mounted "marker" "markerWidth") "6" "marker markerWidth"
+                Expect.equal (attributeOf mounted "g" "transform") "translate(4 4)" "g transform"
+                Expect.equal (attributeOf mounted "text" "text-anchor") "middle" "text text-anchor"
+                Expect.equal (attributeOf mounted "g > path" "marker-end") "url(#arrow)" "path marker-end"
+                Expect.equal (attributeOf mounted "rect" "width") "40" "the reader's first value"
+                mounted.Act (host, fun () -> state.Width.Value <- 64)
+                Expect.equal (attributeOf mounted "rect" "width") "64" "the reader's next value"
 
             hostCase "a filter, its fe primitives and their rows are SVG elements"
             <| fun host ->
