@@ -7,7 +7,7 @@ open Fable.Core
 
 /// <summary>Adds a direct event listener and returns its removal.</summary>
 #if FABLE_COMPILER
-[<Emit("(() => { $0.addEventListener($1, $2); return () => $0.removeEventListener($1, $2); })()")>]
+[<Emit("((node, name, handler) => { node.addEventListener(name, handler); return () => node.removeEventListener(name, handler); })($0, $1, $2)")>]
 let listenDirect (node: obj) (eventName: string) (handler: obj -> unit) : unit -> unit = jsNative
 #else
 let listenDirect (node: obj) (eventName: string) (handler: obj -> unit) : unit -> unit =
