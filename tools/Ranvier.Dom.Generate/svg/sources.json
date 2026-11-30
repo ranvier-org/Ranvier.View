@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/w3c/svgwg",
+  "commit": "d9b243e5e9fe1a0c5a629cf3e4bbcb80196966b7",
+  "build": "tools/svg2-build/config/svg2.json",
+  "notice": "Unmodified copies of w3c/svgwg files. Copyright World Wide Web Consortium, distributed under the W3C Document License: https://www.w3.org/copyright/document-license/",
+  "files": [
+    { "file": "definitions.xml", "path": "master/definitions.xml", "blob": "f920ce312e8f9a3168f1aa0306214110e91e6c00", "sha256": "969043c380cd989ba3758ebc8dd1a8a6a808294e1c5b98d8dfd0ba69d178cdae" },
+    { "file": "definitions-filters.xml", "path": "master/definitions-filters.xml", "blob": "eb52ccc7bcb8d8a10f31a715fbb2de8e13f88bac", "sha256": "f96968584136839df0770a6f09049f780b066f1a4b0821dd6664dc50992c696c" },
+    { "file": "definitions-masking.xml", "path": "master/definitions-masking.xml", "blob": "a387de584d331e5b1548800c2f3522998a03f772", "sha256": "50a0769cbc0855fa91b3323876a3a8005cd59ffcb6521d7c13cdf936a4de3ac8" },
+    { "file": "definitions-compositing.xml", "path": "master/definitions-compositing.xml", "blob": "241e62163f25c9dce595939ecba56ca08a30b288", "sha256": "c055f400e90888d9f107da62e470c750ba2dcd1d205bfa52f2a29d15f9ed844e" },
+    { "file": "definitions-animations.xml", "path": "specs/animations/master/definitions.xml", "blob": "c8874f61a07373714b904bc932f5af5867f4f6de", "sha256": "bcdd0fc20a13924d423243d6d2fecc28c265d23851c3f7d0ef762ebc917c3385" }
+  ]
+}

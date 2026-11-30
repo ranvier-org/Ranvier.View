@@ -255,6 +255,24 @@ let run (folder: string) =
     finally
         File.WriteAllBytes (authoringPath, originalAuthoring)
 
+    let definitionsPath = Path.Combine (root, "svg/definitions.xml")
+    let originalDefinitions = File.ReadAllBytes definitionsPath
+
+    try
+        let tamperedDefinitions = Array.copy originalDefinitions
+        tamperedDefinitions[tamperedDefinitions.Length / 2] <- tamperedDefinitions[tamperedDefinitions.Length / 2] ^^^ 1uy
+        File.WriteAllBytes (definitionsPath, tamperedDefinitions)
+        let code, stdout, stderr = generate [ "--no-build"; "--"; first ]
+
+        check
+            (code <> 0
+             && stderr.Contains "SVG definitions hash mismatch: master/definitions.xml")
+            (stdout + stderr)
+
+        check (sameBytes first second) "tampered SVG definitions must preserve existing output"
+    finally
+        File.WriteAllBytes (definitionsPath, originalDefinitions)
+
     let template = Path.Combine (folder, "firstTemplate.fs")
     let templateSecond = Path.Combine (folder, "secondTemplate.fs")
     check (sameBytes template templateSecond) "template catalogue must be byte-identical"
@@ -590,24 +608,280 @@ let run (folder: string) =
 
     let svgFlat = flatten svgText
 
-    let svgClasses =
+    let svgClassMatches =
         matches
-            @"type (\w+'?)<'i> private \(ps: Part<(Dom\.\w+), 'i> array, primary: unit\) = inherit SvgElement<(Dom\.\w+), 'i>\(\(HtmlTag ""(\w+)""\), ps\) do Ranvier\.View\.Departures\.enableSvg \(\) new\(\[<ParamArray>\] ps: Part<(Dom\.\w+), 'i> array\) = \1<'i> ?\(ps, \(\)\)"
+            @"type (\w+'?)<'i> private \(ps: Part<(Dom\.\w+), 'i> array, primary: unit\) = inherit (SvgElement|SvgPresentationElement)<(Dom\.\w+), 'i>\(\(HtmlTag ""(\w+)""\), ps\) do Ranvier\.View\.Departures\.enableSvg \(\) new\(\[<ParamArray>\] ps: Part<(Dom\.\w+), 'i> array\) = \1<'i> ?\(ps, \(\)\)"
             svgFlat
-        |> List.map (fun m -> group 1 m, (group 4 m, group 2 m), [ group 3 m; group 5 m ])
+
+    let svgClasses =
+        svgClassMatches
+        |> List.map (fun m -> group 1 m, (group 5 m, group 2 m), [ group 4 m; group 6 m ])
+
+    let svgBases =
+        svgClassMatches
+        |> List.map (fun m -> group 1 m, group 3 m)
+        |> Map.ofList
 
     check (coverage.GetProperty("svgTagCount").GetInt32() = 63) "svgTagCount = 63"
 
     check
         (svgClasses.Length = 63
-         && count "type " svgFlat = 63)
-        "every SVG tag needs one DSL tag class over SvgElement"
+         && count "type " svgFlat = 64)
+        "every SVG tag needs one DSL tag class over SvgElement or SvgPresentationElement, beside SvgPresentationElement"
 
     for name, (_, native), natives in svgClasses do
         check
             (natives |> List.forall ((=) native))
             (name
              + ": the SVG base class and constructor take the parts' native type")
+
+    // SVG attribute members: each class's member names, mapped to the attribute written and the overload arguments.
+    let svgBlocks =
+        Regex.Split (svgText, @"(?=^    (?:\[<AbstractClass>\]\n    )?type )", RegexOptions.Multiline)
+        |> Array.choose (fun block ->
+            let name = Regex.Match (block, @"^    (?:\[<AbstractClass>\]\n    )?type (\w+'?)<")
+
+            if name.Success then Some (name.Groups[1].Value, block) else None)
+        |> Map.ofArray
+
+    let svgMembers (className: string) =
+        check (svgBlocks.ContainsKey className) $"SvgDsl.fs declares {className}"
+
+        matches
+            @"static member ``(\w+'?)``\((\w+: [^)]*)\) : Part<[^>]*> =\s+TemplateParts\.(\w+) ""([^""]+)"""
+            svgBlocks[className]
+        |> List.groupBy (group 1)
+        |> List.map (fun (memberName, overloads) ->
+            let attributes = overloads |> List.map (group 4) |> List.distinct
+            check (attributes.Length = 1) $"{className}.{memberName} writes one attribute: %A{attributes}"
+            memberName, (attributes.Head, overloads |> List.map (group 2)))
+        |> Map.ofList
+
+    check
+        ((squeeze svgText).Contains (
+            squeeze
+                "type SvgPresentationElement<'native, 'inst when 'native :> Dom.SVGElement> internal (tag: Tag, parts: Part<'native, 'inst> array) = inherit SvgElement<'native, 'inst>(tag, parts)"
+        ))
+        "SvgPresentationElement extends SvgElement"
+
+    check
+        (not (svgText.Contains "Property")
+         && not (svgText.Contains "DslProps"))
+        "SVG attribute members write attributes, never DOM properties"
+
+    let presentation = svgMembers "SvgPresentationElement"
+
+    check
+        (presentation.Count = coverage.GetProperty("svgPresentationAttributeCount").GetInt32()
+         && presentation.Count = 60)
+        "SvgPresentationElement has one member per SVG 2 presentation attribute"
+
+    let stringOverloads (inst: string) =
+        [
+            "value: string"
+            "value: string option"
+            $"read: {inst} -> string"
+            $"read: {inst} -> string option"
+            $"source: Source<{inst}, string>"
+            $"source: Source<{inst}, string option>"
+        ]
+
+    for memberName, (_, overloads) in Map.toList presentation do
+        check (overloads = stringOverloads "'inst") $"SvgPresentationElement.{memberName} has TagScope's string overloads: %A{overloads}"
+
+    let camel (attribute: string) =
+        Regex.Replace (attribute, "-([a-z])", fun m -> m.Groups[1].Value.ToUpperInvariant ())
+
+    let expectAttribute (className: string) (memberName: string) (attribute: string) =
+        check
+            ((svgMembers className).TryFind memberName
+             |> Option.map fst = Some attribute)
+            $"{className}.{memberName} writes the {attribute} attribute"
+
+    for memberName, attribute in
+        [
+            "textAnchor", "text-anchor"
+            "markerEnd", "marker-end"
+            "strokeWidth", "stroke-width"
+            "transform", "transform"
+            "fill", "fill"
+            "clipPath", "clip-path"
+            "colorInterpolationFilters", "color-interpolation-filters"
+        ] do
+        expectAttribute "SvgPresentationElement" memberName attribute
+
+    for className, memberName, attribute in
+        [
+            "path", "d", "d"
+            "path", "pathLength", "pathLength"
+            "rect", "width", "width"
+            "rect", "height", "height"
+            "rect", "rx", "rx"
+            "ellipse", "rx", "rx"
+            "svg", "width", "width"
+            "svg", "height", "height"
+            "svg", "viewBox", "viewBox"
+            "svg", "preserveAspectRatio", "preserveAspectRatio"
+            "marker", "viewBox", "viewBox"
+            "symbol", "viewBox", "viewBox"
+            "pattern", "viewBox", "viewBox"
+            "view'", "viewBox", "viewBox"
+            "marker", "refX", "refX"
+            "marker", "refY", "refY"
+            "marker", "markerWidth", "markerWidth"
+            "marker", "markerHeight", "markerHeight"
+            "marker", "orient", "orient"
+            "text'", "x", "x"
+            "text'", "y", "y"
+            "feBlend", "in", "in"
+            "feBlend", "in'", "in"
+            "feColorMatrix", "type'", "type"
+            "set'", "to'", "to"
+            "set'", "fill", "fill"
+            "animate", "begin'", "begin"
+            "a'", "href", "href"
+        ] do
+        expectAttribute className memberName attribute
+
+    for className, memberName in
+        [
+            "rect", "d"
+            "path", "viewBox"
+            "g", "viewBox"
+            "circle", "rx"
+            "animate", "fill" // inherited from SvgPresentationElement
+            "svg", "transform" // inherited from SvgPresentationElement
+            "rect", "id" // inherited from TagScope
+            "rect", "style" // inherited from TagBase
+            "rect", "tabindex" // .props.tabIndex
+            "rect", "onclick"
+            "rect", "ariaHidden"
+            "a'", "xlinkHref"
+        ] do
+        check (not ((svgMembers className).ContainsKey memberName)) $"{className} has no {memberName} member of its own"
+
+    for className, baseClass in
+        [
+            "path", "SvgPresentationElement"
+            "g", "SvgPresentationElement"
+            "text'", "SvgPresentationElement"
+            "feBlend", "SvgPresentationElement"
+            "title'", "SvgElement"
+            "desc", "SvgElement"
+            "script'", "SvgElement"
+            "view'", "SvgElement"
+            "set'", "SvgElement"
+            "feFuncR", "SvgElement"
+        ] do
+        check (svgBases.TryFind className = Some baseClass) $"{className} inherits {baseClass}"
+
+    check
+        (svgBases
+         |> Map.filter (fun _ baseClass -> baseClass = "SvgPresentationElement")
+         |> Map.count = coverage.GetProperty("svgPresentationTagCount").GetInt32())
+        "svgPresentationTagCount counts the tags over SvgPresentationElement"
+
+    let tagMembers =
+        svgClasses
+        |> List.map (fun (className, _, _) -> className, svgMembers className)
+
+    check
+        (tagMembers
+         |> List.sumBy (fun (_, members) -> members |> Map.filter (fun name _ -> not (name.EndsWith "'")) |> Map.count) = coverage
+            .GetProperty("svgElementAttributeCount")
+            .GetInt32())
+        "svgElementAttributeCount counts the tag classes' own attributes"
+
+    let handwrittenTagBase =
+        Regex.Match(handwrittenDsl, @"^    type TagBase<.*?(?=^    \S)", RegexOptions.Multiline ||| RegexOptions.Singleline).Value
+
+    check (handwrittenTagBase <> "") "Dsl.fs declares TagBase"
+
+    // The generator leaves style to TagBase.style, which writes the style attribute.
+    check
+        (Regex.Matches(handwrittenTagBase, @"static member inline style\(.*?\) : Part<'native, 'inst> =\s+TemplateParts\.\w+ ""style""").Count = 6)
+        "TagBase.style writes the style attribute"
+
+    let tagBaseMembers =
+        [ for m in Regex.Matches (handwrittenTagBase, @"static member (?:inline )?(\w+)") -> m.Groups[1].Value ]
+        |> set
+
+    let tagScopeMembers =
+        let block =
+            Regex.Match(dtext, @"^    type TagScope<.*?(?=^    \S)", RegexOptions.Multiline ||| RegexOptions.Singleline).Value
+
+        check (block <> "") "HtmlDsl.fs declares TagScope"
+        [ for m in Regex.Matches (block, @"static member (?:inline )?``?(\w+)") -> m.Groups[1].Value ] |> set
+
+    for className, members in ("SvgPresentationElement", presentation) :: tagMembers do
+        for memberName, (attribute, overloads) in Map.toList members do
+            check (memberName.TrimEnd '\'' = camel attribute) $"{className}.{memberName} is the camel-case name of {attribute}"
+            check (not (attribute.StartsWith "on")) $"{className}.{memberName} writes an event handler attribute"
+
+            check
+                (not (tagBaseMembers.Contains memberName)
+                 && not (tagScopeMembers.Contains memberName))
+                $"{className}.{memberName} hides an inherited TagBase or TagScope member"
+
+            if className <> "SvgPresentationElement" then
+                check (overloads = stringOverloads "'i") $"{className}.{memberName} has TagScope's string overloads: %A{overloads}"
+
+                if svgBases[className] = "SvgPresentationElement" then
+                    check (not (presentation.ContainsKey memberName)) $"{className}.{memberName} hides a presentation member"
+
+    let sources =
+        JsonDocument.Parse (File.ReadAllText (Path.Combine (root, "svg/sources.json")))
+
+    check
+        (coverage.GetProperty("svgDefinitionsCommit").GetString () = sources.RootElement.GetProperty("commit").GetString ())
+        "svgDefinitionsCommit is the pinned svgwg commit"
+
+    check
+        ([ for file in coverage.GetProperty("svgDefinitions").EnumerateArray () -> file.GetProperty("path").GetString () ] = [
+            "master/definitions.xml"
+            "master/definitions-filters.xml"
+            "master/definitions-masking.xml"
+            "master/definitions-compositing.xml"
+            "specs/animations/master/definitions.xml"
+        ])
+        "svgDefinitions lists the SVG 2 build's definitions files in its order"
+
+    let omitted =
+        [
+            for omission in coverage.GetProperty("svgAttributeOmissions").EnumerateArray () do
+                for attribute in omission.GetProperty("attributes").EnumerateArray () ->
+                    attribute.GetString (), omission.GetProperty("reason").GetString ()
+        ]
+        |> Map.ofList
+
+    for attribute, reason in
+        [
+            "onclick", "event handler"
+            "xlink:href", "namespaced"
+            "xml:space", "namespaced"
+            "aria-hidden", "ARIA"
+            "tabindex", ".props.tabIndex"
+            "autofocus", ".props.autofocus"
+            "class", "className"
+            "style", "style"
+        ] do
+        check
+            (omitted.TryFind attribute
+             |> Option.exists (fun text -> text.Contains reason))
+            $"coverage records why {attribute} has no SVG member ({reason})"
+
+    // The pinned definitions reference these without a definition; the SVG 2 build skips them too.
+    check
+        ([
+            for unresolved in coverage.GetProperty("svgUnresolved").EnumerateArray () ->
+                unresolved.GetProperty("kind").GetString (), unresolved.GetProperty("name").GetString ()
+         ] = [
+            "attribute", "externalResourcesRequired"
+            "attribute", "transform"
+            "category", "document element event"
+            "category", "style"
+        ])
+        "svgUnresolved lists the names the pinned definitions leave undefined"
 
     let svgElements =
         svgClasses

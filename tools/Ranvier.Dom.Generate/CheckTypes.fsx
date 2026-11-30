@@ -484,6 +484,40 @@ let unsafeView =
 """
             None
         free
+            "typed SVG attributes"
+            """
+type Chart = { Width: string; Anchor: string option }
+let arrow =
+    Component.template (fun _ (chart: Chart) -> chart) (
+        svg (svg.width "120", svg.height "40", svg.viewBox "0 0 10 10") {
+            marker (marker.viewBox "0 0 10 10", marker.refX "9", marker.refY "5", marker.markerWidth "6", marker.markerHeight "6", marker.orient "auto") {
+                path (path.d "M0 0") { () }
+            }
+            g (g.transform "translate(1 2)") {
+                rect (rect.width (fun (c: Chart) -> c.Width), rect.height "20", rect.rx (None: string option)) { () }
+                text' (text'.x "1", text'.y "2", text'.textAnchor (fun (c: Chart) -> c.Anchor)) { "label" }
+                path (path.d "M0 0", path.markerEnd "url(#arrow)", path.strokeWidth "2") { () }
+            }
+            filter () {
+                feBlend (feBlend.in' "SourceGraphic", feBlend.``in`` "SourceGraphic", feBlend.in2 "BackgroundImage") { () }
+            }
+        }
+    )
+"""
+            None
+        free
+            "an SVG attribute of another element"
+            """
+let view = Component.template (fun _ () -> ()) (svg () { rect (rect.d "M0 0") { () } })
+"""
+            (Some "FS0039")
+        free
+            "a presentation attribute on an SVG tag outside the presentation category"
+            """
+let view = Component.template (fun _ () -> ()) (svg () { title' (title'.fill "red") { () } })
+"""
+            (Some "FS0039")
+        free
             "obsolete Ranvier.View.Sugar fails with FS0044"
             """
 let old = Ranvier.View.Sugar.Builders.text (fun () -> "hi")
