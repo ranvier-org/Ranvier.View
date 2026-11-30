@@ -9,7 +9,10 @@ let main argv =
     Ranvier.View.Dom.Debug.enable ()
 
     let run () =
-        if argv = [| "--cleanup-egl" |] then
+        if argv = [| "--bench-vb3" |] then
+            Support.onHostThread HostBenchmarks.run
+            0
+        elif argv = [| "--cleanup-egl" |] then
             let checks = Support.onHostThread CleanupFaultChecks.runEgl
             Console.WriteLine ("EGL_CLEANUP_CHECKS=" + checks.ToString ())
             0

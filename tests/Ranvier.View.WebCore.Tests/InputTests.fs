@@ -48,6 +48,34 @@ let tests =
     testList
         "Input"
         [
+            testCase "UTF-8 spans survive growth, nested calls and compaction" (fun () ->
+                use outer = new InputScope ()
+                let absent = outer.TextInput None
+                Expect.equal (absent.present, absent.data, absent.length) (0, 0n, 0) "absent"
+                let empty = outer.TextInput (Some "")
+                Expect.equal (empty.present, empty.length) (1, 0) "present empty"
+                Expect.notEqual empty.data 0n "non-null empty sentinel"
+                let texts = [| "A\u0000é🌍"; String ('界', 2048); String ('z', 8192); null |]
+                let spans = texts |> Array.map outer.TextSpan
+
+                let verify () =
+                    for span, value in Array.zip spans texts do
+                        let expected = Text.Encoding.UTF8.GetBytes (if isNull value then "null" else value)
+                        let actual = Array.zeroCreate<byte> span.length
+                        Runtime.InteropServices.Marshal.Copy (span.data, actual, 0, actual.Length)
+                        Expect.equal actual expected "length-delimited UTF-8 bytes"
+
+                let nested () =
+                    use inner = new InputScope ()
+                    let innerSpan = inner.TextSpan (String ('x', 200))
+                    GC.Collect (2, GCCollectionMode.Forced, true, true)
+                    verify ()
+                    Expect.equal (Runtime.InteropServices.Marshal.ReadByte innerSpan.data) (byte 'x') "inner buffer"
+
+                nested ()
+                verify ()
+                Expect.equal (Runtime.InteropServices.Marshal.ReadByte empty.data) 0uy "empty sentinel survives growth")
+
             hostCase "disposed picker registrations release their callbacks while the host remains live"
             <| fun host ->
                 if WebCoreHost.Has "file-picker" then
