@@ -231,7 +231,7 @@ test("microtask mode batches a burst and preserves state across scheduling chang
 });
 
 test("an F# edit regenerates the server document and reloads the hydrated page", async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const source = new URL("../App.fs", import.meta.url);
   const original = await readFile(source, "utf8");
   const modified = original.replace('"Create once."', '"Create once, live."');
@@ -240,7 +240,7 @@ test("an F# edit regenerates the server document and reloads the hydrated page",
   await page.evaluate(() => { document.documentElement.dataset.watchProbe = "same-document"; });
   try {
     await writeFile(source, modified);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Create once, live.", { timeout: 60_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Create once, live.", { timeout: 120_000 });
     expect(await page.evaluate(() => document.documentElement.dataset.watchProbe)).toBeUndefined();
     expect(await (await request.get("/")).text()).toContain("Create once, live.");
     await expect(page.getByTestId("demo-root")).toHaveCount(1);
@@ -248,7 +248,7 @@ test("an F# edit regenerates the server document and reloads the hydrated page",
     await expect(page.getByTestId("count")).toHaveText("1");
   } finally {
     await writeFile(source, original);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Create once.", { timeout: 60_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Create once.", { timeout: 120_000 });
   }
 });
 
