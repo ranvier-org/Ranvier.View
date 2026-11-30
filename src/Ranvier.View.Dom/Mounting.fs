@@ -173,21 +173,20 @@ let private setDelegatedHandler (node: Node) (eventName: string) (handler: obj -
     Native.setExpando node ("$$ranvier:" + eventName) handler
 #endif
 
-type private DelegatedListener =
-    {
-        mutable Count: int
-        Remove: unit -> unit
-        mutable Paths: obj
-        mutable RemoveCapture: unit -> unit
-    }
+[<Sealed; AllowNullLiteral>]
+type private DelegatedListener(remove: unit -> unit) =
+    member val Count = 1 with get, set
+    member _.Remove = remove
+    member val Paths: obj = null with get, set
+    member val RemoveCapture: unit -> unit = ignore with get, set
 
 let private hostListeners = Native.newWeakMap ()
 
-let private listenerAt host eventName =
+let private listenerAt host eventName : DelegatedListener =
     let listeners: obj = Native.get hostListeners host
 
     if Native.isNullish listeners then
-        Unchecked.defaultof<DelegatedListener>
+        null
     else
         Native.get listeners eventName
 
@@ -287,15 +286,7 @@ let private delegateFrom: Func<Node, string, unit> =
                 listeners <- Native.newMap ()
                 Native.set hostListeners host listeners
 
-            Native.set
-                listeners
-                eventName
-                {
-                    Count = 1
-                    Remove = DomEvents.listenDirect host eventName (walk host eventName)
-                    Paths = null
-                    RemoveCapture = ignore
-                }
+            Native.set listeners eventName (DelegatedListener (DomEvents.listenDirect host eventName (walk host eventName)))
         else
             existing.Count <- existing.Count + 1)
 
