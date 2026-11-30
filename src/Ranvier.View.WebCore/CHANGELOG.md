@@ -1,6 +1,5 @@
 ---
-last_commit_released: 05f4226a2f10c7bf47a1c90475c3b577eddae592
-force_version: 0.4.0
+last_commit_released: 4d4976f3382246fac6ce75b42cd5dfd0e8f0466d
 depends_on:
   - ../Ranvier.View/
 updaters:
@@ -12,6 +11,26 @@ updaters:
 # Changelog
 
 This changelog is generated from conventional commits by [EasyBuild.ShipIt](https://github.com/easybuild-org/EasyBuild.ShipIt).
+
+## 0.4.0 - 2026-11-30
+
+### 🏗️ Breaking changes
+
+* *(view)* Make .NET inspection opt-in and allocate less per template instance (#207) ([6950261](https://github.com/ranvier-org/Ranvier.View/commit/69502616baa5907a321f44008e6e8d99b13681c0))
+
+### 🐞 Bug Fixes
+
+* *(view)* Enroll hydration inverse before setter, preserve attribute namespaces, scope departure timers, and clean delegated events (#211) ([9dcf406](https://github.com/ranvier-org/Ranvier.View/commit/9dcf4066d4cc5282b07228d1d65e4b6ce2ab1887))
+
+### ⚡ Performance Improvements
+
+* *(webcore)* Skip trace-off posted.Count locks in CycleCore and pool POH UTF-8 buffer in InputScope (#212) ([21ad448](https://github.com/ranvier-org/Ranvier.View/commit/21ad448d0642d204bcad03dbf35f56d21d940cc7))
+
+### 🔗 Dependencies
+
+* `src/Ranvier.View` updated to 0.8.0
+
+<strong><small>[View changes on Github](https://github.com/ranvier-org/Ranvier.View/compare/05f4226a2f10c7bf47a1c90475c3b577eddae592..4d4976f3382246fac6ce75b42cd5dfd0e8f0466d)</small></strong>
 
 ## 0.3.3 - 2026-11-27
 
