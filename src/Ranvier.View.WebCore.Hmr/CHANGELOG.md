@@ -1,5 +1,5 @@
 ---
-last_commit_released: 4d4976f3382246fac6ce75b42cd5dfd0e8f0466d
+last_commit_released: fcd1d83ba13a2123fbc11bbcdb15f0a641d4047a
 depends_on:
   - ../Ranvier.View.WebCore.Sdl/
 updaters:
@@ -14,6 +14,14 @@ updaters:
 # Changelog
 
 This changelog is generated from conventional commits by [EasyBuild.ShipIt](https://github.com/easybuild-org/EasyBuild.ShipIt).
+
+## 0.1.10 - 2026-11-30
+
+### 🔗 Dependencies
+
+* `src/Ranvier.View.WebCore.Sdl` updated to 0.2.8
+
+<strong><small>[View changes on Github](https://github.com/ranvier-org/Ranvier.View/compare/4d4976f3382246fac6ce75b42cd5dfd0e8f0466d..fcd1d83ba13a2123fbc11bbcdb15f0a641d4047a)</small></strong>
 
 ## 0.1.9 - 2026-11-30
 

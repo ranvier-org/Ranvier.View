@@ -1,5 +1,5 @@
 ---
-last_commit_released: 4d4976f3382246fac6ce75b42cd5dfd0e8f0466d
+last_commit_released: fcd1d83ba13a2123fbc11bbcdb15f0a641d4047a
 include:
   - ../Ranvier.View.Dom/
   - ../../Directory.Build.props
@@ -24,6 +24,14 @@ updaters:
 # Changelog
 
 This changelog is generated from conventional commits by [EasyBuild.ShipIt](https://github.com/easybuild-org/EasyBuild.ShipIt).
+
+## 0.9.0 - 2026-11-30
+
+### 🚀 Features
+
+* *(view)* Generate typed SVG attribute members from the SVG 2 definitions (#215) ([181e1eb](https://github.com/ranvier-org/Ranvier.View/commit/181e1ebdf56f723dad1b3b74d6b96e1543cdd229))
+
+<strong><small>[View changes on Github](https://github.com/ranvier-org/Ranvier.View/compare/4d4976f3382246fac6ce75b42cd5dfd0e8f0466d..fcd1d83ba13a2123fbc11bbcdb15f0a641d4047a)</small></strong>
 
 ## 0.8.0 - 2026-11-30
 
