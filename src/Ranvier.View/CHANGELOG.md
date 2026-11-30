@@ -1,6 +1,5 @@
 ---
-last_commit_released: 05f4226a2f10c7bf47a1c90475c3b577eddae592
-force_version: 0.8.0
+last_commit_released: 4d4976f3382246fac6ce75b42cd5dfd0e8f0466d
 include:
   - ../Ranvier.View.Dom/
   - ../../Directory.Build.props
@@ -25,6 +24,27 @@ updaters:
 # Changelog
 
 This changelog is generated from conventional commits by [EasyBuild.ShipIt](https://github.com/easybuild-org/EasyBuild.ShipIt).
+
+## 0.8.0 - 2026-11-30
+
+### 🏗️ Breaking changes
+
+* *(view)* Make .NET inspection opt-in and allocate less per template instance (#207) ([6950261](https://github.com/ranvier-org/Ranvier.View/commit/69502616baa5907a321f44008e6e8d99b13681c0))
+
+### 🚀 Features
+
+* *(analyzers)* Cover Ranvier 0.2.6 SignalPort, cross-graph bindings, and bridge CE (#206) ([cd6f6c2](https://github.com/ranvier-org/Ranvier.View/commit/cd6f6c200b13242e8313a0cab3ee1189d87ce620))
+
+### 🐞 Bug Fixes
+
+* *(analyzers)* Recognise inlined dispatch CEs in RAN013 and cover MemoTable (#203) ([defaa03](https://github.com/ranvier-org/Ranvier.View/commit/defaa03e94f538bbeeab9610d2301132e88a69d9))
+* *(view)* Enroll hydration inverse before setter, preserve attribute namespaces, scope departure timers, and clean delegated events (#211) ([9dcf406](https://github.com/ranvier-org/Ranvier.View/commit/9dcf4066d4cc5282b07228d1d65e4b6ce2ab1887))
+
+### ⚡ Performance Improvements
+
+* *(view)* Direct HtmlSink SSR escaping, sparse keyed row updates, static leaf state elision, and Ranvier 0.2.7 (#213) ([4d4976f](https://github.com/ranvier-org/Ranvier.View/commit/4d4976f3382246fac6ce75b42cd5dfd0e8f0466d))
+
+<strong><small>[View changes on Github](https://github.com/ranvier-org/Ranvier.View/compare/05f4226a2f10c7bf47a1c90475c3b577eddae592..4d4976f3382246fac6ce75b42cd5dfd0e8f0466d)</small></strong>
 
 ## 0.7.0 - 2026-11-27
 
