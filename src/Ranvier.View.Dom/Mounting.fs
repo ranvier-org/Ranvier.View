@@ -3295,7 +3295,9 @@ and internal MountState
                         | Queued queue -> true, (fun () -> this.PassDepth > 0 || queue.Flushing)
                         | Synchronous -> false, (fun () -> this.PassDepth > 0)
 
-                    root.OnCleanup (Inspect.register range.First (Inspect.MountProbe ((fun () -> root.Phase), queued, flushing, identity.Prefix, graph)))
+                    root.OnCleanup (
+                        Inspect.register range.First (Inspect.MountProbe ((fun () -> root.Phase), queued, flushing, identity.Prefix, graph))
+                    )
 #endif
                 delegateAt host
 

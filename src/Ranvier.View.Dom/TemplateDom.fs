@@ -1491,7 +1491,8 @@ let private startRender (services: MountServices) (state: obj array) =
             BindingState.ready scope previous)
 
 #if !FABLE_COMPILER
-    let commitRender () = commitRenderSlots services state
+    let commitRender () =
+        commitRenderSlots services state
 #endif
 
     Api.createEffect (fun () ->
@@ -2123,8 +2124,8 @@ let private compiledByDocument =
     System.Runtime.CompilerServices.ConditionalWeakTable<obj, System.Collections.Generic.Dictionary<TemplateDefinition, Compiled>>()
 
 let private newCompiledTable =
-    System.Runtime.CompilerServices.ConditionalWeakTable<obj, System.Collections.Generic.Dictionary<TemplateDefinition, Compiled>>.CreateValueCallback(fun _ ->
-        System.Collections.Generic.Dictionary<TemplateDefinition, Compiled>(HashIdentity.Reference))
+    System.Runtime.CompilerServices.ConditionalWeakTable<obj, System.Collections.Generic.Dictionary<TemplateDefinition, Compiled>>.CreateValueCallback
+        (fun _ -> System.Collections.Generic.Dictionary<TemplateDefinition, Compiled>(HashIdentity.Reference))
 
 /// <summary>The definition's compiled form in the host document, compiling it on first use there.</summary>
 let internal compiledOf (definition: TemplateDefinition) : Compiled =
