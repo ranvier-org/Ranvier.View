@@ -1414,6 +1414,71 @@ let private stateFor (compiled: Compiled) (instance: obj) (extra: int) =
 
     state
 
+/// <summary>Commits the pending value of every render slot of a part.</summary>
+let private commitRenderSlots (services: MountServices) (state: obj array) =
+    let compiled = at state StateCompiled :?> Compiled
+    let renderCount = compiled.RenderSlots.Length
+    let previousBase = StateNodes + compiled.NodeCount
+
+    let pendingBase =
+        previousBase
+        + renderCount
+        + compiled.IsolatedSlots.Length
+
+    for k in 0 .. renderCount - 1 do
+        let nodeIndex, slot = at compiled.RenderSlots k
+        commit services state slot nodeIndex (previousBase + k) (at state (pendingBase + k))
+
+/// <summary>Commits <c>value</c> to the isolated slot at index <c>k</c> of a part.</summary>
+let private commitIsolatedSlot (services: MountServices) (state: obj array) (k: int) (value: obj) =
+    let compiled = at state StateCompiled :?> Compiled
+    let nodeIndex, slot = at compiled.IsolatedSlots k
+
+    let previousIndex =
+        StateNodes
+        + compiled.NodeCount
+        + compiled.RenderSlots.Length
+        + k
+
+    commit services state slot nodeIndex previousIndex value
+
+#if FABLE_COMPILER
+// The arguments of the commit `runPendingCommit` makes, cleared before it runs.
+let mutable private pendingCommitServices: MountServices = Unchecked.defaultof<_>
+let mutable private pendingCommitState: obj array = null
+// The isolated slot to commit, or -1 for every render slot.
+let mutable private pendingCommitSlot = -1
+let mutable private pendingCommitValue: obj = null
+
+// Returns null: Fable passes a `unit -> obj` function by reference, and wraps a `unit -> unit` one in a new closure.
+let private runPendingCommit () : obj =
+    let services = pendingCommitServices
+    let state = pendingCommitState
+    let k = pendingCommitSlot
+    let value = pendingCommitValue
+    pendingCommitServices <- Unchecked.defaultof<_>
+    pendingCommitState <- null
+    pendingCommitValue <- null
+
+    if k < 0 then
+        commitRenderSlots services state
+    else
+        commitIsolatedSlot services state k value
+
+    null
+
+/// <summary>
+/// Commits untracked: <c>value</c> to the isolated slot at index <c>k</c>, or every render slot's pending value when
+/// <c>k</c> is -1.
+/// </summary>
+let private commitUntracked (services: MountServices) (state: obj array) (k: int) (value: obj) =
+    pendingCommitServices <- services
+    pendingCommitState <- state
+    pendingCommitSlot <- k
+    pendingCommitValue <- value
+    Api.untrack runPendingCommit |> ignore
+#endif
+
 /// <summary>Starts the effect that reads every render slot of a part and commits them together.</summary>
 let private startRender (services: MountServices) (state: obj array) =
     let scope = services.Scope
@@ -1425,19 +1490,9 @@ let private startRender (services: MountServices) (state: obj array) =
             flags <- BindingState.released previous
             BindingState.ready scope previous)
 
-    let commitRender () =
-        let compiled = at state StateCompiled :?> Compiled
-        let renderCount = compiled.RenderSlots.Length
-        let previousBase = StateNodes + compiled.NodeCount
-
-        let pendingBase =
-            previousBase
-            + renderCount
-            + compiled.IsolatedSlots.Length
-
-        for k in 0 .. renderCount - 1 do
-            let nodeIndex, slot = at compiled.RenderSlots k
-            commit services state slot nodeIndex (previousBase + k) (at state (pendingBase + k))
+#if !FABLE_COMPILER
+    let commitRender () = commitRenderSlots services state
+#endif
 
     Api.createEffect (fun () ->
         let compiled = at state StateCompiled :?> Compiled
@@ -1472,7 +1527,11 @@ let private startRender (services: MountServices) (state: obj array) =
 
             store state (pendingBase + k) value
 
+#if FABLE_COMPILER
+        commitUntracked services state -1 null
+#else
         Api.untrack commitRender
+#endif
 
         if flags <> 0 then
             if isNull failure then
@@ -1492,7 +1551,6 @@ let private startRender (services: MountServices) (state: obj array) =
 let private startIsolated (services: MountServices) (state: obj array) (k: int) =
     let scope = services.Scope
     let mutable flags = BindingState.started scope
-    let mutable pending: obj = unset
 
     if scope.Tracks then
         Api.onCleanup (fun () ->
@@ -1500,19 +1558,14 @@ let private startIsolated (services: MountServices) (state: obj array) (k: int) 
             flags <- BindingState.released previous
             BindingState.ready scope previous)
 
+#if !FABLE_COMPILER
+    let mutable pending: obj = unset
+
     let commitIsolated () =
-        let compiled = at state StateCompiled :?> Compiled
-        let nodeIndex, slot = at compiled.IsolatedSlots k
-
-        let previousIndex =
-            StateNodes
-            + compiled.NodeCount
-            + compiled.RenderSlots.Length
-            + k
-
         let value = pending
         pending <- unset
-        commit services state slot nodeIndex previousIndex value
+        commitIsolatedSlot services state k value
+#endif
 
     Api.createEffect (fun () ->
         let compiled = at state StateCompiled :?> Compiled
@@ -1533,8 +1586,12 @@ let private startIsolated (services: MountServices) (state: obj array) (k: int) 
 
                 unset
 
+#if FABLE_COMPILER
+        commitUntracked services state k value
+#else
         pending <- value
         Api.untrack commitIsolated
+#endif
 
         if flags <> 0 then
             if isNull failure then
@@ -1676,18 +1733,56 @@ let private partInstance (state: obj array) (childBase: int) (part: int) : obj =
     else
         at (unbox<obj array>(at state (childBase + part - 1))) StateInstance
 
+#if FABLE_COMPILER
+// The arguments of the setup `runPendingSetup` runs, cleared before it runs.
+let mutable private pendingDefinition: TemplateComponent = Unchecked.defaultof<_>
+let mutable private pendingSetup: Setup = Unchecked.defaultof<_>
+let mutable private pendingProps: obj = null
+// Reads the props from `pendingProps`, the instance of an inlined child's owning part; null when `pendingProps` holds them.
+let mutable private pendingReader: Func<obj, obj> = null
+
+let private runPendingSetup () : obj =
+    let definition = pendingDefinition
+    let setup = pendingSetup
+    let props = pendingProps
+    let reader = pendingReader
+    pendingDefinition <- Unchecked.defaultof<_>
+    pendingSetup <- Unchecked.defaultof<_>
+    pendingProps <- null
+    pendingReader <- null
+
+    definition.Setup.Invoke (setup, (if isNull reader then props else reader.Invoke props))
+
+/// <summary>Runs the setup of <c>definition</c>, untracked, on <c>props</c>, or on <c>reader</c>'s props read from <c>props</c>.</summary>
+let private setUpUntracked (definition: TemplateComponent) (setup: Setup) (props: obj) (reader: Func<obj, obj>) : obj =
+    pendingDefinition <- definition
+    pendingSetup <- setup
+    pendingProps <- props
+    pendingReader <- reader
+    Api.untrack runPendingSetup
+#endif
+
 /// <summary>Runs a template's setup on <c>props</c>, untracked, inside the instance's open identity window.</summary>
 let private setUp (template: TemplateComponent) (services: MountServices) (props: obj) =
-    let setup = ownSetup services.Identity services.Setup
+    let setup = template.InstanceSetup (services.Identity, services.Setup)
+#if FABLE_COMPILER
+    setUpUntracked template setup props null
+#else
     Api.untrack (fun () -> template.Setup.Invoke (setup, props))
+#endif
 
 /// <summary>
 /// Runs an inlined child's setup on the props read from <c>owner</c>, the instance of its owning part, untracked,
 /// inside the child's open identity window.
 /// </summary>
 let private setUpChild (services: MountServices) (child: CompiledChild) (owner: obj) =
-    let setup = ownSetup services.Identity services.Setup
-    Api.untrack (fun () -> child.Definition.Setup.Invoke (setup, child.Props.Invoke owner))
+    let definition = child.Definition
+    let setup = definition.InstanceSetup (services.Identity, services.Setup)
+#if FABLE_COMPILER
+    setUpUntracked definition setup owner child.Props
+#else
+    Api.untrack (fun () -> definition.Setup.Invoke (setup, child.Props.Invoke owner))
+#endif
 
 /// <summary>The server node's name for a mismatch: a comment's markup, an element's or text node's lowercase name, or <c>absent</c>.</summary>
 let internal describe (node: Node) : string =
@@ -2253,29 +2348,25 @@ let rec internal materialise
         let child = at children k
 
         identity.Enter (path, InstanceStep.Child, k, 0)
+        // Set inside a statement try: under Fable, a try in expression position allocates a closure per instance.
+        let mutable childInstance = null
 
-        let childInstance =
-            try
+        try
+            childInstance <- setUpChild services child (partInstance state childBase child.Owner)
+
 #if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
-                let childInstance =
-                    setUpChild services child (partInstance state childBase child.Owner)
+            if Inspect.enabled then
+                let first, last = at childRoots k
 
-                if Inspect.enabled then
-                    let first, last = at childRoots k
+                if not (isNull (box first)) then
+                    Api.onCleanup (
+                        Inspect.register first (Inspect.InstanceProbe (child.Definition, childInstance, Api.getOwner (), identity.Path ()))
+                    )
 
-                    if not (isNull (box first)) then
-                        Api.onCleanup (
-                            Inspect.register first (Inspect.InstanceProbe (child.Definition, childInstance, Api.getOwner (), identity.Path ()))
-                        )
-
-                        Api.onCleanup (Inspect.registerInstanceRange first last)
-
-                childInstance
-#else
-                setUpChild services child (partInstance state childBase child.Owner)
+                    Api.onCleanup (Inspect.registerInstanceRange first last)
 #endif
-            finally
-                identity.Leave ()
+        finally
+            identity.Leave ()
 
         let tables = child.Tables
         let childState = stateFor tables childInstance 0

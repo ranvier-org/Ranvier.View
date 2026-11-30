@@ -482,8 +482,19 @@ and [<AbstractClass>] TemplateComponent internal (setup: Func<Setup, obj, obj>, 
     [<DefaultValue>]
     val mutable internal armReader: Func<(unit -> obj), obj>
 
+    /// <summary>Whether the setup depends exclusively on its props.</summary>
+    [<DefaultValue>]
+    val mutable internal propsOnly: bool
+
     /// <summary>The definition's setup function.</summary>
     member _.Setup = setup
+
+    /// <summary>
+    /// The <c>Setup</c> an instance's setup receives: <c>setup</c> itself for a props-only definition, otherwise
+    /// <c>setup</c> with a <c>CreateId</c> bound to the window open in <c>identity</c>.
+    /// </summary>
+    member internal this.InstanceSetup(identity: IdentityScope, setup: Setup) : Setup =
+        if this.propsOnly then setup else ownSetup identity setup
 
     /// <summary>The definition's root template node.</summary>
     member _.Root = root
@@ -1831,7 +1842,7 @@ and [<Sealed>] internal ServerWriter(backend: HtmlBackend) =
 
         let instance =
             try
-                definition.Setup.Invoke (ownSetup identity setup, props)
+                definition.Setup.Invoke (definition.InstanceSetup (identity, setup), props)
             finally
                 identity.Leave ()
 
@@ -1860,7 +1871,7 @@ and [<Sealed>] internal ServerWriter(backend: HtmlBackend) =
                 identity.Enter (parent, kind, a, b)
 
                 try
-                    rootInstance <- definition.Setup.Invoke (ownSetup identity setup, props)
+                    rootInstance <- definition.Setup.Invoke (definition.InstanceSetup (identity, setup), props)
 
                     if not (isNull parts) then
                         parts[0] <- rootInstance
@@ -2002,7 +2013,7 @@ and [<Sealed>] internal ServerWriter(backend: HtmlBackend) =
                     identity.Enter (path, InstanceStep.Child, child - 1, 0)
 
                     try
-                        parts[child] <- inlined.Definition.Setup.Invoke (ownSetup identity childSetup, props)
+                        parts[child] <- inlined.Definition.Setup.Invoke (inlined.Definition.InstanceSetup (identity, childSetup), props)
                     finally
                         identity.Leave ()
 
@@ -3467,3 +3478,15 @@ module DslParts =
             raise (InvalidOperationException ("a template definition was created while a region was read; bind it in the template's build function"))
 #endif
         Component<'props>(Func<Setup, obj, obj>(fun context props -> box (setup context (unbox props))), root)
+
+    /// <summary>A component whose setup maps its props to the instance; every instance receives the mount's <c>Setup</c>.</summary>
+    let internal definePropsOnly (setup: 'props -> 'inst) (TemplateView root: TemplateView<'inst>) : Component<'props> =
+#if DEBUG && FABLE_COMPILER
+        if RegionReads.depth > 0 then
+            raise (InvalidOperationException ("a template definition was created while a region was read; bind it in the template's build function"))
+#endif
+        let definition =
+            Component<'props>(Func<Setup, obj, obj>(fun _ props -> box (setup (unbox props))), root)
+
+        definition.propsOnly <- true
+        definition

@@ -1634,7 +1634,9 @@ and [<Sealed; AllowNullLiteral>] private Row(first: Node, last: Node) =
 /// While <c>hydration</c> returns a cursor, a row adopts the server nodes at the cursor instead, and they stay in place.
 /// </summary>
 and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.HydrationCursor) =
+    // The roots of the row being built: `roots[0 .. rootCount - 1]`. The list keeps its capacity from row to row.
     let roots = ResizeArray<Node>()
+    let mutable rootCount = 0
     let mutable staging: DocumentFragment = Unchecked.defaultof<_>
     let mutable settingUp = false
     let mutable setupFailure: exn option = None
@@ -1642,6 +1644,21 @@ and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.Hydrati
     let mutable placement: PlacementPass = null
     // The cursor of the row being built; null outside Build and for a row created fresh.
     let mutable cursor: TemplateDom.HydrationCursor = null
+
+    let addRoot (node: Node) =
+        if rootCount < roots.Count then
+            roots[rootCount] <- node
+        else
+            roots.Add node
+
+        rootCount <- rootCount + 1
+
+    // Releases the references to the built row's roots, so a removed row's nodes become collectable.
+    let clearRoots () =
+        for index in 0 .. rootCount - 1 do
+            roots[index] <- Unchecked.defaultof<_>
+
+        rootCount <- 0
 
     // Removes the `<!--!-->` separator at the cursor, recording its reinsertion.
     let removeSeparator () =
@@ -1663,7 +1680,7 @@ and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.Hydrati
             raise (TemplateDom.mismatch "#0" "<!--ranvier:row-->" (TemplateDom.describe marker))
 
         cursor.Next <- nextOrNull marker
-        roots.Add marker
+        addRoot marker
 
     let setup: Setup =
         {
@@ -1700,28 +1717,27 @@ and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.Hydrati
 
                 materialise.Invoke (current, this :> TemplateDom.MountServices, row)
 
-                if roots.Count = 0 && not (isNull cursor) then
+                if rootCount = 0 && not (isNull cursor) then
                     adoptRowMarker ()
             with _ ->
                 if not adopted then
-                    for index in 0 .. roots.Count - 1 do
+                    for index in 0 .. rootCount - 1 do
                         remove roots[index]
 
-                roots.Clear ()
+                clearRoots ()
                 reraise ()
         finally
             settingUp <- false
             placement <- null
             cursor <- null
 
-        if roots.Count = 0 then
+        if rootCount = 0 then
             let marker = comment "ranvier:row"
             this.Staging.appendChild marker |> ignore
-            roots.Add marker
+            addRoot marker
 
-        let built = Row (roots[0], roots[roots.Count - 1], Adopted = adopted)
-        // Cleared once the row is built, so a removed row's nodes become collectable.
-        roots.Clear ()
+        let built = Row (roots[0], roots[rootCount - 1], Adopted = adopted)
+        clearRoots ()
         built
 
     interface TemplateDom.MountServices with
@@ -1729,7 +1745,7 @@ and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.Hydrati
             if isNull cursor then
                 this.Staging.appendChild node |> ignore
 
-            roots.Add node
+            addRoot node
 
         member _.Setup = setup
 
