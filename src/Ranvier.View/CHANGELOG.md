@@ -1,5 +1,6 @@
 ---
 last_commit_released: 05f4226a2f10c7bf47a1c90475c3b577eddae592
+force_version: 0.8.0
 include:
   - ../Ranvier.View.Dom/
   - ../../Directory.Build.props
