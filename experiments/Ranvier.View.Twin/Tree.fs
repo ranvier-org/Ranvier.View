@@ -15,6 +15,15 @@ type NodeKind =
 exception TwinDomException of name: string * detail: string with
     override this.Message = this.name + ": " + this.detail
 
+type internal TwinAttribute =
+    {
+        NamespaceURI: string
+        LocalName: string
+        Name: string
+        mutable Value: string
+        mutable Owner: obj
+    }
+
 /// <summary>A node of a twin document. Each node has one bridged object, the value Ranvier.View.Dom sees.</summary>
 [<AbstractClass; AllowNullLiteral>]
 type TwinNode internal (kind: NodeKind, owner: TwinDocument) =
@@ -360,7 +369,7 @@ and [<Sealed; AllowNullLiteral>] TwinElement internal (owner: TwinDocument, loca
     static let defaultValueTypes =
         HashSet<string> [ "hidden"; "submit"; "image"; "reset"; "button" ]
 
-    let attributes = ResizeArray<string * string>()
+    let attributes = ResizeArray<TwinAttribute>()
     let content = if localName = "template" then TwinFragment owner else null
     let mutable dirtyValue: string = null
     let mutable selectionStart = 0
@@ -389,33 +398,98 @@ and [<Sealed; AllowNullLiteral>] TwinElement internal (owner: TwinDocument, loca
     member private _.Key(name: string) =
         if ns = "html" then name.ToLowerInvariant () else name
 
-    member _.Attributes: (string * string) list = List.ofSeq attributes
+    member _.Attributes: (string * string) list =
+        [ for attribute in attributes -> attribute.Name, attribute.Value ]
+
+    member internal _.AttributeNodes = attributes :> IReadOnlyList<TwinAttribute>
     member _.Content: TwinNode = content
 
     member this.GetAttribute(name: string) : string =
         let name = this.Key name
 
-        match attributes |> Seq.tryFind (fun (n, _) -> n = name) with
-        | Some (_, value) -> value
-        | None -> null
+        match attributes.FindIndex (fun attribute -> attribute.Name = name) with
+        | -1 -> null
+        | index -> attributes[index].Value
 
     member this.HasAttribute(name: string) =
         not (isNull (this.GetAttribute name))
 
-    member this.SetAttribute(name: string, value: string) =
-        let name = this.Key name
-
-        match attributes.FindIndex (fun (n, _) -> n = name) with
-        | -1 -> attributes.Add ((name, value))
-        | index -> attributes[index] <- (name, value)
+    member private this.PutAttribute(index, ns, name, local, value) =
+        if index < 0 then
+            attributes.Add
+                {
+                    NamespaceURI = ns
+                    Name = name
+                    LocalName = local
+                    Value = value
+                    Owner = box this
+                }
+        else
+            let attribute = attributes[index]
+            attribute.Value <- value
 
         this.Document.MutationSink "attributes" this
 
+    member this.SetAttribute(name: string, value: string) =
+        let name = this.Key name
+        let index = attributes.FindIndex (fun attribute -> attribute.Name = name)
+        this.PutAttribute (index, null, name, name, value)
+
+    member this.SetAttributeNS(ns: string, name: string, value: string) =
+        let ns = if String.IsNullOrEmpty ns then null else ns
+        let local = name.Substring (name.IndexOf ':' + 1)
+
+        let index =
+            attributes.FindIndex (fun attribute ->
+                attribute.NamespaceURI = ns
+                && attribute.LocalName = local)
+
+        this.PutAttribute (index, ns, name, local, value)
+
+    member internal this.SetAttributeNodeNS(attribute: TwinAttribute) =
+        if
+            not (isNull attribute.Owner)
+            && not (obj.ReferenceEquals (attribute.Owner, this))
+        then
+            raise (TwinDomException ("InUseAttributeError", attribute.Name))
+
+        let index =
+            attributes.FindIndex (fun item ->
+                item.NamespaceURI = attribute.NamespaceURI
+                && item.LocalName = attribute.LocalName)
+
+        let previous =
+            if index < 0 then
+                attributes.Add attribute
+                null
+            else
+                let old = attributes[index]
+                old.Owner <- null
+                attributes[index] <- attribute
+                box old
+
+        attribute.Owner <- this
+        this.Document.MutationSink "attributes" this
+        previous
+
+    member private this.RemoveAttributeAt(index) =
+        if index >= 0 then
+            attributes[index].Owner <- null
+            attributes.RemoveAt index
+            this.Document.MutationSink "attributes" this
+
     member this.RemoveAttribute(name: string) =
         let name = this.Key name
+        this.RemoveAttributeAt (attributes.FindIndex (fun attribute -> attribute.Name = name))
 
-        if attributes.RemoveAll (fun (n, _) -> n = name) > 0 then
-            this.Document.MutationSink "attributes" this
+    member this.RemoveAttributeNS(ns: string, local: string) =
+        let ns = if String.IsNullOrEmpty ns then null else ns
+
+        this.RemoveAttributeAt (
+            attributes.FindIndex (fun attribute ->
+                attribute.NamespaceURI = ns
+                && attribute.LocalName = local)
+        )
 
     /// <summary>
     /// HTML's "actually disabled": a button, input, select, textarea or fieldset with a disabled attribute, or inside a
@@ -723,8 +797,9 @@ and [<Sealed; AllowNullLiteral>] TwinElement internal (owner: TwinDocument, loca
         let copy = TwinElement (this.Document, localName, ns)
         copy.Prefix <- this.Prefix
 
-        for name, value in attributes do
-            copy.SetAttribute (name, value)
+        for attribute in attributes do
+            copy.SetAttributeNodeNS { attribute with Owner = null }
+            |> ignore
 
         if localName = "input" || localName = "textarea" then
             copy.CopyFormState (dirtyValue, dirtyChecked, checkedness)

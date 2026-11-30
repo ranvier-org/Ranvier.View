@@ -1346,7 +1346,10 @@ type WebCoreHost private (handle: nativeint, session: Session, width: int, heigh
                 |> ignore
 
         member _.OverrideCurrentTarget(event, read) =
-            (event :?> NativeObject).CurrentTargetOverride <- read
+            let target = event :?> NativeObject
+            let previous = target.CurrentTargetOverride
+            target.CurrentTargetOverride <- read
+            fun () -> target.CurrentTargetOverride <- previous
 
     interface Native.IExpandoHost with
         member _.ExpandoSlots(target, create) =

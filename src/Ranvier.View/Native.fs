@@ -25,8 +25,8 @@ type IHost =
     abstract DeleteBetween: Node * Node -> unit
     /// <summary>Adds an event listener and returns its removal.</summary>
     abstract Listen: target: obj * eventName: string * listener: (obj -> unit) -> (unit -> unit)
-    /// <summary>Makes <c>currentTarget</c> of <c>event</c> read <c>read ()</c> until the dispatch ends.</summary>
-    abstract OverrideCurrentTarget: event: obj * read: (unit -> obj) -> unit
+    /// <summary>Overrides the event's <c>currentTarget</c> getter and returns an action that restores its previous value.</summary>
+    abstract OverrideCurrentTarget: event: obj * read: (unit -> obj) -> (unit -> unit)
 
 /// <summary>The view's per-object properties of one host object: the first property in two fields, the rest in a dictionary.</summary>
 [<Sealed; AllowNullLiteral>]
@@ -965,11 +965,10 @@ let markedIn (owner: Document) : Element array =
 
     found.ToArray ()
 
-let setTimeout (action: unit -> unit) (milliseconds: int) : obj =
-    (host ()).SetTimeout(action, milliseconds)
-
-let clearTimeout (timer: obj) : unit =
-    (host ()).ClearTimeout timer
+let startTimer (action: unit -> unit) (milliseconds: int) : System.Action =
+    let owner = host ()
+    let timer = owner.SetTimeout (action, milliseconds)
+    System.Action (fun () -> owner.ClearTimeout timer)
 
 let queueMicrotask (callback: unit -> unit) : unit =
     (host ()).QueueMicrotask callback
@@ -1013,7 +1012,7 @@ let expandoNames (target: obj) : string list =
 let listen (target: obj) (eventName: string) (listener: obj -> unit) : unit -> unit =
     (host ()).Listen(target, eventName, listener)
 
-let overrideCurrentTarget (event: obj) (read: unit -> obj) : unit =
+let overrideCurrentTarget (event: obj) (read: unit -> obj) : unit -> unit =
     (host ()).OverrideCurrentTarget(event, read)
 
 let deleteBetween (first: Node) (last: Node) : unit =
@@ -1111,4 +1110,36 @@ let setAttributesBack (element: Element) (attributes: (string * string) array) :
 
     for name, value in attributes do
         element.setAttribute (name, value)
+
+/// <summary>
+/// Captures attributes in order. A null-namespace name that <c>setAttributeNS</c> rejects retains a detached copy.
+/// </summary>
+let attributeSnapshot (element: Element) =
+    let attributes = element.attributes
+
+    Array.init (int attributes.length) (fun i ->
+        let attribute = attributes.item (uint32 i)
+        let ns, name = attribute.namespaceURI, attribute.name
+
+        let detached =
+            if isNull ns && (name = "xmlns" || name.Contains ':') then
+                unbox<Attr>(attribute.cloneNode false)
+            else
+                Unchecked.defaultof<Attr>
+
+        struct (ns, name, attribute.value, detached))
+
+/// <summary>Replaces the element's attributes with the saved entries, in order.</summary>
+let restoreAttributeSnapshot (element: Element) (attributes: struct (string * string * string * Attr) array) : unit =
+    let current = element.attributes
+
+    for index = int current.length - 1 downto 0 do
+        let attribute = current.item (uint32 index)
+        element.removeAttributeNS (attribute.namespaceURI, attribute.localName)
+
+    for struct (ns, name, value, detached) in attributes do
+        if isNull (box detached) then
+            element.setAttributeNS (ns, name, value)
+        else
+            element.setAttributeNodeNS detached |> ignore
 #endif

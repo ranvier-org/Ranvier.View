@@ -66,7 +66,10 @@ type TwinHost private (document: TwinDocument, clock: TwinClock) =
             fun () -> target.removeEventListener (eventName, callback)
 
         member _.OverrideCurrentTarget(event, read) =
-            (Events.eventOf event).CurrentTargetOverride <- read
+            let target = Events.eventOf event
+            let previous = target.CurrentTargetOverride
+            target.CurrentTargetOverride <- read
+            fun () -> target.CurrentTargetOverride <- previous
 
     interface Native.IExpandoHost with
         member _.ExpandoSlots(target, create) =

@@ -173,108 +173,134 @@ let private setDelegatedHandler (node: Node) (eventName: string) (handler: obj -
     Native.setExpando node ("$$ranvier:" + eventName) handler
 #endif
 
+[<Sealed; AllowNullLiteral>]
+type private DelegatedListener(remove: unit -> unit) =
+    member val Count = 1 with get, set
+    member _.Remove = remove
+    member val Paths: obj = null with get, set
+    member val RemoveCapture: unit -> unit = ignore with get, set
+
+let private hostListeners = Native.newWeakMap ()
+
+let private listenerAt host eventName : DelegatedListener =
+    let listeners: obj = Native.get hostListeners host
+
+    if Native.isNullish listeners then
+        null
+    else
+        Native.get listeners eventName
+
 #if FABLE_COMPILER
-[<Emit("new Map()")>]
-let private createSharedListeners () : obj = jsNative
+[<Emit("(() => { const previous = Object.getOwnPropertyDescriptor($0, 'currentTarget'); Object.defineProperty($0, 'currentTarget', { configurable: true, get: $1 }); return () => { if (previous) Object.defineProperty($0, 'currentTarget', previous); else delete $0.currentTarget; }; })()")>]
+let private overrideCurrentTarget (event: obj) (read: unit -> obj) : unit -> unit = jsNative
 #else
-let private createSharedListeners () : obj =
-    Native.newMap ()
+let private overrideCurrentTarget event read =
+    Native.overrideCurrentTarget event read
 #endif
 
-/// <summary>Per event name: the listener shared by every host.</summary>
-let private sharedListeners = createSharedListeners ()
+// Each outer host consumes its original segment even when an inner handler moves or disposes its mount.
+let private dispatchPath (host: Node) eventName (event: Event) =
+    let paths = (listenerAt host eventName).Paths
 
-#if FABLE_COMPILER
-[<Emit("new WeakMap()")>]
-let private createHostCounts () : obj = jsNative
-#else
-let private createHostCounts () : obj =
-    Native.newWeakMap ()
-#endif
+    let pending: ResizeArray<Node> =
+        if Native.isNullish paths then
+            null
+        else
+            Native.get paths event
 
-/// <summary>Per host: the number of mounts using each shared listener.</summary>
-let private hostCounts = createHostCounts ()
+    if not (isNull pending) then
+        Native.delete paths event
+        pending
+    else
+        let path = ResizeArray<Node>()
+        let mutable node = unbox<Node> event.target
 
-#if FABLE_COMPILER
-// The listener runs with its host as `this` and walks from the target to that host, presenting each handled node as currentTarget. A node with a handler runs it; for a template event node, `TemplateDom.dispatch` receives its instance state. An inner host records itself on the event, so an outer host resumes above it.
-let private delegateFrom: Func<Node, string, unit> =
-    JsInterop.emitJsExpr
-        (sharedListeners, TemplateDom.dispatch, hostCounts)
-        """(host, eventName) => { let listener = $0.get(eventName); if (!listener) { const key = '$$ranvier:' + eventName; listener = function (event) { const host = this; let node = event.$$ranvierHost ? event.$$ranvierHost.parentNode : event.target; Object.defineProperty(event, 'currentTarget', { configurable: true, get: () => node }); while (node) { const handler = node[key]; if (handler) { handler(event); if (event.cancelBubble) break; } else if (node.$$ranvier !== undefined) { $1(node.$$ranvier, node, event); if (event.cancelBubble) break; } if (node === host) break; node = node.parentNode; } event.$$ranvierHost = host; }; $0.set(eventName, listener); } let counts = $2.get(host); if (!counts) $2.set(host, counts = new Map()); const count = counts.get(eventName) | 0; if (count === 0) host.addEventListener(eventName, listener); counts.set(eventName, count + 1); }"""
+        while not (Native.isNullish node)
+              && not (obj.ReferenceEquals (node, host)) do
+            path.Add node
+            node <- Native.parentOrNull node
 
-let private undelegateFrom: Func<Node, string, unit> =
-    JsInterop.emitJsExpr
-        (sharedListeners, hostCounts)
-        """(host, eventName) => { const counts = $1.get(host); const count = counts ? counts.get(eventName) | 0 : 0; if (count === 1) host.removeEventListener(eventName, $0.get(eventName)); if (count > 0) counts.set(eventName, count - 1); }"""
-#else
-type private HostListeners = Collections.Generic.Dictionary<string, struct (int * (unit -> unit))>
+        path.Add host
+        node <- Native.parentOrNull host
+        let mutable segment = ResizeArray<Node>()
 
-// Walks from the event's target, or from above the inner host recorded on the event, to `host`, presenting each node
-// as currentTarget: a node's direct handler runs, a template event node dispatches with its instance state, and
-// `cancelBubble` ends the walk.
-let private walk (host: Node) (eventName: string) (event: obj) =
-    Native.withNodeHost host (fun () ->
+        while not (Native.isNullish node) do
+            segment.Add node
+            let outer = listenerAt node eventName
+
+            if not (Native.isNullish outer) then
+                if Native.isNullish outer.Paths then
+                    let paths = Native.newWeakMap ()
+
+                    let clear (next: Event) =
+                        Native.delete paths next
+
+                    let target = node :> EventTarget
+                    target.addEventListener (eventName, clear, true)
+                    outer.Paths <- paths
+                    outer.RemoveCapture <- fun () -> target.removeEventListener (eventName, clear, true)
+
+                Native.set outer.Paths event segment
+                segment <- ResizeArray<Node>()
+
+            node <- Native.parentOrNull node
+
+        path
+
+let private walk (host: Node) (eventName: string) (value: obj) =
+    withNodeHost host (fun () ->
+        let event = unbox<Event> value
+        let path = dispatchPath host eventName event
         let key = "$$ranvier:" + eventName
-        let inner: Node = Native.expando event "$$ranvierHost"
+        let mutable index = 0
+        let restore = overrideCurrentTarget value (fun () -> box path[index])
 
-        let mutable node: Node =
-            if Native.isNullish inner then
-                unbox<Node> (unbox<Event> event).target
-            else
-                Native.parentOrNull inner
+        try
+            let mutable going = true
 
-        Native.overrideCurrentTarget event (fun () -> box node)
-        let mutable going = true
+            while going && index < path.Count do
+                let node = path[index]
+                let handler: obj = Native.expando node key
 
-        while going && not (Native.isNullish node) do
-            let handler: obj = Native.expando node key
-
-            if not (Native.isNullish handler) then
-                (unbox<obj -> unit> handler) event
-                going <- not (unbox<Event> event).cancelBubble
-            else
-                let state: obj array = Native.expando node "$$ranvier"
-
-                if not (Native.isNullish state) then
-                    TemplateDom.dispatch.Invoke (state, node, event)
-                    going <- not (unbox<Event> event).cancelBubble
-
-            if going then
-                if obj.ReferenceEquals (node, host) then
-                    going <- false
+                if not (Native.isNullish handler) then
+                    (unbox<obj -> unit> handler) value
                 else
-                    node <- Native.parentOrNull node
+                    let state: obj array = Native.expando node "$$ranvier"
 
-        Native.setExpando event "$$ranvierHost" host)
+                    if not (Native.isNullish state) then
+                        TemplateDom.dispatch.Invoke (state, node, value)
 
-let private listenersOf (host: Node) : HostListeners =
-    match Native.get<Node, HostListeners> hostCounts host with
-    | null ->
-        let created = HostListeners ()
-        Native.set hostCounts host created
-        created
-    | existing -> existing
+                going <- not event.cancelBubble
+                index <- index + 1
+        finally
+            restore ())
 
 let private delegateFrom: Func<Node, string, unit> =
     Func<Node, string, unit>(fun host eventName ->
-        let listeners = listenersOf host
+        let existing = listenerAt host eventName
 
-        match listeners.TryGetValue eventName with
-        | true, struct (count, remove) -> listeners[eventName] <- struct (count + 1, remove)
-        | false, _ -> listeners[eventName] <- struct (1, Native.listen host eventName (walk host eventName)))
+        if Native.isNullish existing then
+            let mutable listeners: obj = Native.get hostListeners host
+
+            if Native.isNullish listeners then
+                listeners <- Native.newMap ()
+                Native.set hostListeners host listeners
+
+            Native.set listeners eventName (DelegatedListener (DomEvents.listenDirect host eventName (walk host eventName)))
+        else
+            existing.Count <- existing.Count + 1)
 
 let private undelegateFrom: Func<Node, string, unit> =
     Func<Node, string, unit>(fun host eventName ->
-        match Native.get<Node, HostListeners> hostCounts host with
-        | null -> ()
-        | listeners ->
-            match listeners.TryGetValue eventName with
-            | true, struct (1, remove) ->
-                remove ()
-                listeners.Remove eventName |> ignore
-            | true, struct (count, remove) -> listeners[eventName] <- struct (count - 1, remove)
-            | false, _ -> ())
-#endif
+        let existing = listenerAt host eventName
+
+        if not (Native.isNullish existing) then
+            existing.Count <- existing.Count - 1
+
+            if existing.Count = 0 then
+                existing.Remove ()
+                existing.RemoveCapture ()
+                Native.delete (Native.get hostListeners host) eventName)
 
 let private claim (registry: Native.INodeWeakSet) (node: Node) : unit =
     registry.add node |> ignore

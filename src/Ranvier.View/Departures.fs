@@ -253,17 +253,14 @@ let private detach (node: Node) : unit =
 #if FABLE_COMPILER
 [<Emit("setTimeout($0, $1)")>]
 let private startTimer (action: unit -> unit) (milliseconds: int) : obj = jsNative
-#else
-let private startTimer (action: unit -> unit) (milliseconds: int) : obj =
-    Native.setTimeout action milliseconds
-#endif
 
-#if FABLE_COMPILER
 [<Emit("clearTimeout($0)")>]
 let private stopTimer (timer: obj) : unit = jsNative
 #else
-let private stopTimer (timer: obj) : unit =
-    Native.clearTimeout timer
+let private startTimer = Native.startTimer
+
+let private stopTimer (timer: System.Action) : unit =
+    timer.Invoke ()
 #endif
 
 /// <summary>The milliseconds after which a held exit is finished.</summary>
@@ -459,7 +456,7 @@ let private retire (node: Node) (held: ResizeArray<unit -> unit>) : bool =
 
         let release = claimHeld node
         let mutable ended = false
-        let mutable timer: obj = null
+        let mutable timer = null
         let mutable cancel: unit -> unit = Unchecked.defaultof<_>
         let mutable ending: unit -> unit = Unchecked.defaultof<_>
 

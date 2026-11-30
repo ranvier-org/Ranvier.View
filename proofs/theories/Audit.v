@@ -30,6 +30,7 @@ Print Assumptions window_prefix_preserves_entries.
 Print Assumptions matching_end_well_bracketed.
 Print Assumptions logical_next_skips_region.
 Print Assumptions hydration_cursor_restore_exact_inverse.
+Print Assumptions hydration_throwing_setter_rollback.
 Print Assumptions hydration_cursor_commit_clears_held.
 Print Assumptions binding_expect_preserves_waiting_inv.
 Print Assumptions binding_step_preserves_waiting_inv.

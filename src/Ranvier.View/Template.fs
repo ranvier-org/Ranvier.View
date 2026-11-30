@@ -517,15 +517,16 @@ type Arm =
     }
 
 #if FABLE_COMPILER
-[<Emit("$0 === $1")>]
-let private strictEquals (left: obj) (right: obj) : bool = jsNative
+[<Emit("($0 === $1 || (Number.isNaN($0) && Number.isNaN($1)))")>]
+let private primitiveEquals (left: obj) (right: obj) : bool = jsNative
 #else
-let private strictEquals (left: obj) (right: obj) =
+let private primitiveEquals (left: obj) (right: obj) =
     Object.Equals (left, right)
 #endif
 
 /// <summary>Compares primitive slot values: strings, booleans, numbers and options of them.</summary>
-let primitiveSame = Func<obj, obj, bool>(fun left right -> strictEquals left right)
+let primitiveSame =
+    Func<obj, obj, bool>(fun left right -> primitiveEquals left right)
 
 /// <summary>Compares raw-HTML slot values by their markup.</summary>
 let private contentSame =

@@ -29,7 +29,7 @@ let private recordingHost (posted: ResizeArray<unit -> unit>) =
         member _.CancelAnimationFrame _ = ()
         member _.DeleteBetween(_, _) = ()
         member _.Listen(_, _, _) = ignore
-        member _.OverrideCurrentTarget(_, _) = ()
+        member _.OverrideCurrentTarget(_, _) = ignore
     }
 
 [<Tests>]

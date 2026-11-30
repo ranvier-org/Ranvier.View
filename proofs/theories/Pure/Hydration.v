@@ -330,6 +330,26 @@ Proof.
 Qed.
 
 (**md
+**A setter that throws after a partial write rolls back with the earlier edits.**
+
+The cursor enrolls a snapshot immediately before calling the setter. Whatever
+state the setter leaves on failure, restoration reaches that snapshot before
+unwinding the earlier, possibly nested, cursor entries.
+
+- [St:] the observable state covered by the snapshot.
+- [log:] the entries enrolled before the setter.
+- [before:] the state when the setter's snapshot was taken.
+- [partial:] the state when the setter threw.
+*)
+Theorem hydration_throwing_setter_rollback {St : Type} (log : list (cursor_entry St))
+    (before partial : St) :
+  restore_entries (log ++ [UndoStep (fun _ => before)]) partial =
+  restore_entries log before.
+Proof.
+  induction log as [|e log IH]; simpl; [reflexivity | now rewrite IH].
+Qed.
+
+(**md
 **Committing a `HydrationCursor` drops every held undo closure and nested cursor.**
 
 `commit_entries` (`HydrationCursor.Commit`) reduces `HydrationCounters.held` (`held_entries`) to `0`.
