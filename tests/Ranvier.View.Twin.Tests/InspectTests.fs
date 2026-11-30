@@ -291,7 +291,12 @@ let tests =
                     let nodes = natives (Bridge.nodeOf session.Host)
                     Expect.isEmpty (probes session) "region, mount and instance probes"
                     Expect.isFalse (nodes |> List.exists Inspect.isBound) "bound text marks"
-                    Expect.isTrue (nodes |> List.forall (fun node -> Inspect.rowKeyOf node = None)) "row keys"
+
+                    Expect.isTrue
+                        (nodes
+                         |> List.forall (fun node -> Inspect.rowKeyOf node = None))
+                        "row keys"
+
                     Expect.throwsT<System.InvalidOperationException> (fun () -> session.Dump () |> ignore) "dump"
                 finally
                     Debug.enable ())

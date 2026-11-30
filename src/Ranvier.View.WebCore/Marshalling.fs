@@ -77,7 +77,7 @@ type internal InputScope() =
         member _.Dispose() =
             if not (isNull pins) then
                 for index in 0 .. pins.Count - 1 do
-                    pins[index].Free ()
+                    pins[index].Free()
 
                 pins.Clear ()
 
