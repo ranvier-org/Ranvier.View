@@ -17,6 +17,7 @@ Playwright, and NativeAOT suites rather than Rocq axioms.
 
 | Rocq symbol | F# symbol | Notes & simplifications |
 |---|---|---|
+| `sparse_swap_layout`, `sparse_swap_publication`, `sparse_replace_publication`, `sparse_replace_layout`, `sparse_replacements_publish` | `Row.TryPlaceSparse`, `Row.TryReplaceSparse` | For a validated outer swap or a single fresh replacement, the sparse moves equal `row_layout`. Only the changed references are published after successful placement and a live-owner check. Failure preserves the retained references. |
 | `move_before`, `insert_at_anchor`, `remove_node` | `Mounting.insert` (`Mounting.fs:34-38`), `Row.Place` (`Mounting.fs:1438-1443`) | Models sibling list under one parent `Node`; each row is represented by a unique `nat` root id (multi-node row spans move together in `Row.MoveBefore`). |
 | `place_rtl_step`, `place_rtl` | Backward placement loop in `Row.Layout` (`Mounting.fs:1533-1544`) | Structural recursion on `(row, keep)` pairs computes the exact `offset = count - 1 .. 0` traversal with running `before` anchor. |
 | `lower_bound_tails`, `lis_scan`, `mark_chain`, `increasing_run` | `Mounting.increasingRun` (`Mounting.fs:626-665`) | Patience-sorting tails + predecessor links producing `bool` keep flags over non-negative source positions. |
@@ -29,6 +30,7 @@ Playwright, and NativeAOT suites rather than Rocq axioms.
 
 | Rocq symbol | F# symbol | Notes & simplifications |
 |---|---|---|
+| `append_escaped_equiv`, `append_escaped_truncate` | `HtmlSink.AppendEscaped`, `appendEscapedHits`, `HtmlSink.Truncate` | Models UTF-16 units as naturals. Given clean spans from the runtime search and the same entity mapping as the string encoder, direct writes produce identical output and truncation restores the prefix even after a partial write. |
 | `ssr_token`, `scan_matching_end`, `logical_next` | `TemplateDom.isStartMarker`, `TemplateDom.matchingEnd`, `TemplateDom.logicalNext` (`TemplateDom.fs:207-246`) | Models `<!--[...-->` (`TokStart`), `<!--]-->` (`TokEnd`), and element/text siblings (`TokNode`). Matches `logicalNext` returning `matchingEnd` (`TokEnd :: rest`) on start markers. |
 | `cursor_entry`, `restore_entries`, `held_entries`, `commit_entries` | `TemplateDom.HydrationCursor` (`Undo`, `Nest`, `Restore`, `Commit`, `HydrationCounters.held`) (`TemplateDom.fs:101-170`) | Models arbitrary state `St` (server DOM + `DocumentHead` snapshot) with nested child cursors restored in LIFO order. |
 | `hydration_throwing_setter_rollback` | `TemplateDom.writeHydratingProperty` enrolls `keepElement` with `cursor.Undo` before `property.Write.Invoke`. | An arbitrary partial write to the captured children, attributes and form state rolls back to the pre-setter snapshot, then earlier entries unwind. |

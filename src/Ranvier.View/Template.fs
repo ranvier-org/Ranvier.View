@@ -1729,7 +1729,7 @@ and [<Sealed>] internal ServerWriter(backend: HtmlBackend) =
                 backend.Append " "
                 backend.Append name
                 backend.Append "=\""
-                backend.Append (Html.escape true text)
+                backend.AppendEscaped (true, text)
                 backend.Append "\""
             | None -> ()
         | AsChildText
@@ -1749,7 +1749,7 @@ and [<Sealed>] internal ServerWriter(backend: HtmlBackend) =
             if leadingLineFeed && value[0] = '\n' then
                 backend.Append "\n"
 
-            backend.Append (Html.escape false value)
+            backend.AppendEscaped (false, value)
 
     /// <summary>Sets the position the next template reached from authored content takes.</summary>
     member _.Pend(parent: InstancePath, kind: int, a: int, b: int) =
@@ -1909,7 +1909,7 @@ and [<Sealed>] internal ServerWriter(backend: HtmlBackend) =
                 match unbox<string option>(slot.Read.Invoke instance) with
                 | Some value ->
                     backend.Append opening
-                    backend.Append (Html.escape true value)
+                    backend.AppendEscaped (true, value)
                     backend.Append "\""
                 | None -> ()
 
@@ -2497,6 +2497,11 @@ let private classContribution part =
                   } -> Some (ReadClass (Func<obj, string option>(fun instance -> encode.Invoke (read.Invoke instance))))
     | _ -> None
 
+let private classSeparators = [| ' '; '\t'; '\n'; '\r'; '\012' |]
+
+let private classTokens (text: string) =
+    text.Split (classSeparators, StringSplitOptions.RemoveEmptyEntries)
+
 let private mergeClassValues (values: string option array) =
     let seen = System.Collections.Generic.HashSet<string>()
     let tokens = ResizeArray<string>()
@@ -2507,12 +2512,74 @@ let private mergeClassValues (values: string option array) =
         | Some text when not (isNull text) ->
             present <- true
 
-            for token in text.Split ([| ' '; '\t'; '\n'; '\r'; '\012' |], StringSplitOptions.RemoveEmptyEntries) do
+            for token in classTokens text do
                 if seen.Add token then
                     tokens.Add token
         | _ -> ()
 
     if present then Some (String.Join (" ", tokens)) else None
+
+let private classReader contributions =
+    let tokensOf =
+        function
+        | Some text when not (isNull text) -> classTokens text
+        | _ -> null
+
+    match contributions with
+    | [| FixedClass value; ReadClass read |] ->
+        let fixedTokens = tokensOf value
+
+        let tokens =
+            if isNull fixedTokens then
+                [||]
+            else
+                Array.distinct fixedTokens
+
+        let prefix = String.Join (" ", tokens)
+        let fixedValue = if isNull fixedTokens then None else Some prefix
+
+        Func<obj, obj>(fun instance ->
+            match read.Invoke instance with
+            | Some text when not (isNull text) ->
+                if text.Length = 0 then
+                    box (Some prefix)
+                elif text.IndexOfAny classSeparators < 0 then
+                    if Array.contains text tokens then box fixedValue
+                    elif prefix.Length = 0 then box (Some text)
+                    else box (Some (prefix + " " + text))
+                else
+                    let merged =
+                        Array.append tokens (classTokens text)
+                        |> Array.distinct
+
+                    box (Some (String.Join (" ", merged)))
+            | _ -> box fixedValue)
+    | _ ->
+        let fixedTokens =
+            contributions
+            |> Array.map (function
+                | FixedClass value -> tokensOf value
+                | _ -> null)
+
+        Func<obj, obj>(fun instance ->
+            let seen = System.Collections.Generic.HashSet<string>()
+            let ordered = ResizeArray<string>()
+            let mutable present = false
+
+            for i = 0 to contributions.Length - 1 do
+                let tokens =
+                    match contributions[i] with
+                    | FixedClass _ -> fixedTokens[i]
+                    | ReadClass read -> tokensOf (read.Invoke instance)
+
+                if not (isNull tokens) then
+                    present <- true
+
+                    for token in tokens do
+                        if seen.Add token then
+                            ordered.Add token
+
+            box (if present then Some (String.Join (" ", ordered)) else None))
 
 let rec private countParts (parts: Part<'native, 'inst> array) =
     let mutable total = 0
@@ -2609,14 +2676,7 @@ let private mergeClassParts (parts: Part<'native, 'inst> array) =
                     {
                         Target = AttributeTarget "class"
                         Mode = RenderMode
-                        Read =
-                            Func<obj, obj>(fun instance ->
-                                contributions
-                                |> Array.map (function
-                                    | FixedClass value -> value
-                                    | ReadClass read -> read.Invoke instance)
-                                |> mergeClassValues
-                                |> box)
+                        Read = classReader contributions
                         Same = primitiveSame
                     }
 

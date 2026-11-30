@@ -76,7 +76,7 @@ let reads (g: Graph) =
     let m3 =
         memo {
             let! x = s
-            return x + fst (proj.Get 1) + (Option.defaultValue 0 (lkp.TryGet 1))
+            return x + fst (proj.Get 1) + (ValueOption.defaultValue 0 (lkp.TryGet 1))
         }
     let m4 =
         memo {
@@ -92,7 +92,7 @@ let reads (g: Graph) =
     let m6 =
         memo {
             let! x = s
-            return x + mt.Get 1 + MemoTable.get 2 mt + ValueOption.defaultValue 0 (mt.TryGetExisting 3)
+            return x + mt.Get 1 + MemoTable.get 2 mt + ValueOption.defaultValue 0 (mt.TryGet 3)
         }
     let mtBad1 =
         memoTable {

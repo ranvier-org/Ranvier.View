@@ -462,6 +462,7 @@ type CompiledRegion =
 type Compiled =
     {
         Skeleton: Node
+        NeedsRetainedState: bool
         RootCount: int
         Walk: int array
         NodeCount: int
@@ -943,6 +944,7 @@ let private compilePart
     (layout: SkeletonLayout)
     (part: int)
     (first: int)
+    (ownsChild: bool)
     (count: int)
     (skeleton: Node)
     (rootCount: int)
@@ -960,6 +962,11 @@ let private compilePart
         |> Array.map (fun (_, eventName, _) -> eventName)
         |> Array.distinct
 
+    let heads =
+        layout.Heads
+        |> Array.filter (fun (_, owner, _) -> owner = part)
+        |> Array.map (fun (head, _, position) -> head, position - first)
+
     {
         Skeleton = skeleton
         RootCount = rootCount
@@ -970,10 +977,13 @@ let private compilePart
         Properties = properties
         Events = events
         Placed = placed
-        Heads =
-            layout.Heads
-            |> Array.filter (fun (_, owner, _) -> owner = part)
-            |> Array.map (fun (head, _, position) -> head, position - first)
+        Heads = heads
+        NeedsRetainedState =
+            count <> 0
+            || heads.Length <> 0
+            || children.Length <> 0
+            || regions.Length <> 0
+            || ownsChild
         EventNames = eventNames
         Dispatch = dispatchFor count events eventNames
         Regions = regions
@@ -1058,6 +1068,11 @@ let compile (definition: TemplateComponent) : Compiled =
     let walk = walkProgram paths
     validateParsed content walk targets rootCount
 
+    let ownsChild = Array.zeroCreate (layout.Children.Length + 1)
+
+    for child in layout.Children do
+        ownsChild[child.Owner] <- true
+
     let children =
         layout.Children
         |> Array.mapi (fun index child ->
@@ -1066,13 +1081,27 @@ let compile (definition: TemplateComponent) : Compiled =
                 Props = child.Props
                 Owner = child.Owner
                 Offset = child.First
-                Tables = compilePart layout (index + 1) child.First child.Count Unchecked.defaultof<Node> 0 [||] [||] [||] [||] noHash
+                Tables =
+                    compilePart
+                        layout
+                        (index + 1)
+                        child.First
+                        ownsChild[index + 1]
+                        child.Count
+                        Unchecked.defaultof<Node>
+                        0
+                        [||]
+                        [||]
+                        [||]
+                        [||]
+                        noHash
             })
 
     compilePart
         layout
         0
         0
+        ownsChild[0]
         targets.Length
         (if rootCount = 1 then
 #if FABLE_COMPILER
@@ -1147,6 +1176,7 @@ let private allocate (length: int) : obj array = jsNative
 let private allocate (length: int) : obj array =
     Native.allocate length
 #endif
+
 
 /// <summary>Reads the element at an index; an index past the end reads <c>undefined</c>.</summary>
 #if FABLE_COMPILER
@@ -2265,6 +2295,25 @@ let private instanceRoots (template: TemplateComponent) (clone: Node) (roots: No
     |> Array.map (fun (first, last) -> resolve first, resolve last)
 #endif
 
+let private appendClone (services: MountServices) rootCount (clone: Node) =
+    if rootCount = 1 then
+        services.Append clone
+    else
+#if FABLE_COMPILER
+        let mutable root: Node = unbox clone.firstChild
+#else
+        let mutable root: Node = Native.firstChildOf clone
+#endif
+
+        while not (isNull (box root)) do
+#if FABLE_COMPILER
+            let next: Node = unbox root.nextSibling
+#else
+            let next: Node = Native.nextOrNull root
+#endif
+            services.Append root
+            root <- next
+
 /// <summary>
 /// Materialises one instance at the position one step of <c>kind</c> below <c>parent</c>: runs setup, clones the
 /// skeleton or, during hydration, adopts the server nodes at the cursor, binds its slots, events, head entries and
@@ -2303,12 +2352,28 @@ let rec internal materialise
             identity.Leave ()
 
     let cursor = services.Hydration
+
+    let fresh =
+        isNull cursor
+#if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
+        && not Inspect.enabled
+#endif
+    if fresh && not compiled.NeedsRetainedState then
+        appendClone services compiled.RootCount (compiled.Skeleton.cloneNode true)
+    else
+        materialiseWithState template compiled services path instance fresh
+
+and private materialiseWithState (template: TemplateComponent) (compiled: Compiled) (services: MountServices) path instance fresh =
+    let children = compiled.Children
+    let identity = services.Identity
+    let cursor = services.Hydration
     let state = stateFor compiled instance children.Length
     let mutable clone = noNode
     let mutable roots: Node array = null
 
     if isNull cursor then
         clone <- compiled.Skeleton.cloneNode true
+
         collect clone compiled.Walk state
     else
         roots <- adoptRoots cursor compiled
@@ -2380,34 +2445,21 @@ let rec internal materialise
             identity.Leave ()
 
         let tables = child.Tables
-        let childState = stateFor tables childInstance 0
 
-        for i in 0 .. tables.NodeCount - 1 do
-            store childState (StateNodes + i) (at state (StateNodes + child.Offset + i))
+        if tables.NeedsRetainedState || not fresh then
+            let childState = stateFor tables childInstance 0
 
-        store state (childBase + k) (box childState)
-        bind services tables childState roots
+            for i in 0 .. tables.NodeCount - 1 do
+                store childState (StateNodes + i) (at state (StateNodes + child.Offset + i))
+
+            store state (childBase + k) (box childState)
+            bind services tables childState roots
 
     if not (isNull cursor) then
         for index in 0 .. roots.Length - 1 do
             services.Append (at roots index)
-    elif compiled.RootCount = 1 then
-        services.Append clone
     else
-#if FABLE_COMPILER
-        let mutable root: Node = unbox clone.firstChild
-#else
-        let mutable root: Node = Native.firstChildOf clone
-#endif
-
-        while not (isNull (box root)) do
-#if FABLE_COMPILER
-            let next: Node = unbox root.nextSibling
-#else
-            let next: Node = Native.nextOrNull root
-#endif
-            services.Append root
-            root <- next
+        appendClone services compiled.RootCount clone
 
     let regions = compiled.Regions
     // The path of the part owning the latest region, kept for the regions of the same part that follow it.

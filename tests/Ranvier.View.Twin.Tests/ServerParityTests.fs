@@ -1,4 +1,4 @@
-﻿module Ranvier.View.Twin.Tests.ServerParityTests
+module Ranvier.View.Twin.Tests.ServerParityTests
 
 open Expecto
 open Ranvier.View
@@ -123,6 +123,33 @@ let tests =
     testList
         "Server parity"
         [
+            testCase "escaped UTF-16 runs preserve text, quoted attributes and the renderTo failure boundary"
+            <| fun () ->
+                let input = "\U0001F30D<&\r>\""
+                let props: ServerFixtures.GreetingProps = { Title = input; Name = input }
+                let written = ResizeArray<string>()
+                Server.renderTo Server.Options.defaults ServerFixtures.named props written.Add
+
+                Expect.equal
+                    (String.concat "" written)
+                    "<!--[r--><div class=\"panel\" title=\"\U0001F30D&lt;&amp;&#13;&gt;&quot;\"><span>\U0001F30D&lt;&amp;&#13;&gt;\"</span></div><!--]-->"
+                    "entities by context"
+
+                let sink = Representation.HtmlSink ()
+                sink.Append "previous"
+                let mark = sink.Mark ()
+                sink.AppendEscaped (true, input)
+                sink.Truncate mark
+                Expect.equal (sink.ToString ()) "previous" "truncating the escaped suffix"
+
+                let broken =
+                    Component.define (fun _ () -> ()) (fun t ->
+                        t.div [| t.Attrs.title (fun () -> input) |] [| t.text (fun () -> failwith "after attribute": string) |])
+
+                written.Clear ()
+                Expect.throws (fun () -> Server.renderTo Server.Options.defaults broken () written.Add) "read after escaped attribute"
+                Expect.isEmpty written "a failed request emitted no segments"
+
             for name, html in serverFixtures () do
                 testCase $"{name}: Html.server of the parsed render is the render"
                 <| fun () ->

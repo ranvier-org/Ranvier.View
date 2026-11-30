@@ -603,6 +603,84 @@ let private staticTemplate () =
     equal 0 (compiledForm fixedView :?> TemplateDom.Compiled).RenderSlots.Length
     a.Dispose ()
     b.Dispose ()
+    let issued = ResizeArray<string>()
+    let cleaned = ResizeArray<string>()
+
+    let leaf =
+        Component.define
+            (fun setup () ->
+                let id = setup.CreateId ()
+                issued.Add id
+                setup.OnCleanup (fun () -> cleaned.Add id))
+            (fun t -> t.fragment [| t.i [||] [||]; t.b [||] [||] |])
+
+    let outer =
+        Component.define (fun _ () -> ()) (fun t -> t.div [||] [| t.render leaf id; t.render leaf id |])
+
+    let nested = mount graph first (Component.render outer ())
+    equal 2 (issued |> Seq.distinct |> Seq.length)
+    equal 2u (first.querySelectorAll("div > b").length)
+    nested.Dispose ()
+    equal (issued |> Seq.rev |> List.ofSeq) (List.ofSeq cleaned)
+
+
+let private composableClasses () =
+    use graph = new Graph ()
+    let host = host ()
+
+    let cases =
+        [
+            None
+            Some null
+            Some ""
+            Some "  "
+            Some "base"
+            Some "base extra"
+            Some "new"
+            Some "new new"
+            Some "a\tb\nc\rd\012e"
+            Some "a\u00a0b"
+        ]
+
+    for prefix in [ null; ""; "base base extra" ] do
+        let row =
+            Component.define (fun _ (value: string option) -> value) (fun t ->
+                t.div
+                    [|
+                        t.Attrs.composableClass (t.Attrs.className prefix)
+                        t.Attrs.attribute ("class", id)
+                    |]
+                    [||])
+
+        for value in cases do
+            let texts =
+                [
+                    yield! Option.ofObj prefix |> Option.toList
+                    yield! value |> Option.bind Option.ofObj |> Option.toList
+                ]
+
+            let expected =
+                if List.isEmpty texts then
+                    None
+                else
+                    texts
+                    |> Seq.collect (fun text -> text.Split ([| ' '; '\t'; '\n'; '\r'; '\012' |], System.StringSplitOptions.RemoveEmptyEntries))
+                    |> Seq.distinct
+                    |> String.concat " "
+                    |> Some
+
+            let attribute =
+                expected
+                |> Option.map (fun text -> " class=\"" + text + "\"")
+                |> Option.defaultValue ""
+
+            equal ("<!--[r--><div" + attribute + "></div><!--]-->") (Server.render Server.Options.defaults row value)
+            let instance = mount graph host (Component.render row value)
+
+            try
+                equal expected (Option.ofObj ((host.querySelector "div").getAttribute "class"))
+            finally
+                instance.Dispose ()
 
 type Counted =
     {
@@ -2184,7 +2262,7 @@ let private probeList =
 let private swapStopsWhenDisposed () =
     defineProbe ()
     use graph = new Graph ()
-    let items = graph.Run (fun () -> Api.createSignal (listedItems 6))
+    let items = graph.Run (fun () -> Api.createSignal (listedItems 128))
     let host = host ()
 
     (Conformance.document ()).body.appendChild host
@@ -2200,8 +2278,8 @@ let private swapStopsWhenDisposed () =
     let inserts = countInserts list
     let next = Array.copy items.Value
     let held = next[1]
-    next[1] <- next[4]
-    next[4] <- held
+    next[1] <- next[126]
+    next[126] <- held
     setProbeHook (fun () -> mounted.Dispose ())
     graph.Run (fun () -> items.Value <- next)
     equal 1 (inserts ())
@@ -4664,6 +4742,7 @@ let cases: Conformance.Case array =
             "a definition mounted twice keeps instances independent", compiledOnce
             "a template inside a removed keyed row stops updating", keyedRows
             "a null text value renders empty", nullText
+            "composable classes preserve ordered distinct HTML tokens and attribute presence", composableClasses
             "a static template mounts without effects", staticTemplate
             "an isolated slot re-runs only on its own source", isolatedSlots
             "two isolated slots each compare against their own previous value", twoIsolatedSlots

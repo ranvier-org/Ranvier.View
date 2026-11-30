@@ -1401,3 +1401,50 @@ Proof.
     rewrite ?Hnz, ?Hneq; simpl.
     repeat split; reflexivity.
 Qed.
+
+Section EscapedSink.
+Variable encode : nat -> list nat.
+
+(* Each scan emits a literal span followed by the entity for one hit. *)
+Fixpoint append_escaped (sink : list nat) (runs : list (list nat * nat)) (tail : list nat) :=
+  match runs with
+  | [] => sink ++ tail
+  | (clean, hit) :: rest => append_escaped ((sink ++ clean) ++ encode hit) rest tail
+  end.
+
+Fixpoint escaped_input (runs : list (list nat * nat)) (tail : list nat) :=
+  match runs with
+  | [] => tail
+  | (clean, hit) :: rest => clean ++ hit :: escaped_input rest tail
+  end.
+
+Definition clean_units (xs : list nat) := flat_map encode xs = xs.
+
+(**md **Direct escaping preserves the serialized code units.**
+Each clean span is unchanged by the string encoder. Appending those spans and
+the entities for the intervening hits yields the same suffix as encoding the whole input. *)
+Theorem append_escaped_equiv runs tail sink :
+  Forall (fun run => clean_units (fst run)) runs -> clean_units tail ->
+  append_escaped sink runs tail = sink ++ flat_map encode (escaped_input runs tail).
+Proof.
+  intros Hruns Htail. revert sink.
+  induction Hruns as [|[clean hit] rest Hclean Hrest IH]; intros sink; simpl.
+  - now rewrite Htail.
+  - rewrite IH, flat_map_app. simpl in *. unfold clean_units in Hclean.
+    rewrite Hclean. now rewrite !app_assoc.
+Qed.
+
+(**md **A failed direct write restores the marked prefix.**
+Truncating after any sequence of clean spans and entities preserves the previous sink. *)
+Theorem append_escaped_truncate runs tail sink :
+  firstn (length sink) (append_escaped sink runs tail) = sink.
+Proof.
+  assert (Hprefix : forall start, exists suffix, append_escaped start runs tail = start ++ suffix).
+  { induction runs as [|[clean hit] rest IH]; intros start; simpl.
+    - now exists tail.
+    - destruct (IH ((start ++ clean) ++ encode hit)) as [suffix ->].
+      exists (clean ++ encode hit ++ suffix). now rewrite !app_assoc. }
+  destruct (Hprefix sink) as [suffix ->].
+  rewrite firstn_app, firstn_all, Nat.sub_diag. simpl. apply app_nil_r.
+Qed.
+End EscapedSink.

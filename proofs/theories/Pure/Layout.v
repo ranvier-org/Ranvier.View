@@ -1575,3 +1575,108 @@ Theorem window_prefix_preserves_entries (previous next : list nat) (i : nat) :
 Proof.
   apply common_prefix_nth_error_eq.
 Qed.
+
+Lemma list_set_at_frame (pre : list nat) old tail value :
+  list_set (length pre) value (pre ++ old :: tail) = pre ++ value :: tail.
+Proof. induction pre; simpl; congruence. Qed.
+
+(**md **Publishing a validated swap changes just the two retained positions.**
+Placement and relocation finish before either reference is published. A throw or
+a dead owner leaves the previous row references available to teardown. *)
+Theorem sparse_swap_publication (pre mid tail : list nat) left right (placed : bool) :
+  let prior := pre ++ left :: mid ++ right :: tail in
+  (if placed then list_set (length (pre ++ right :: mid)) left
+                    (list_set (length pre) right prior) else prior) =
+  (if placed then pre ++ right :: mid ++ left :: tail else prior).
+Proof.
+  cbv zeta. destruct placed; [|reflexivity]. rewrite list_set_at_frame.
+  replace (pre ++ right :: mid ++ right :: tail)
+    with ((pre ++ right :: mid) ++ right :: tail)
+    by (repeat rewrite <- app_assoc; simpl; now repeat rewrite <- app_assoc).
+  rewrite list_set_at_frame. repeat rewrite <- app_assoc. simpl. now repeat rewrite <- app_assoc.
+Qed.
+
+(**md **Sparse endpoint placement refines the validated swap branch of row layout.**
+For the window framed by the common prefix and suffix, a validated outer swap
+needs only the two endpoint references and the first unchanged successor. *)
+Theorem sparse_swap_layout previous next region_end dom :
+  let lead := common_prefix_len previous next in
+  let a := skipn lead previous in let b := skipn lead next in
+  let trail := common_suffix_len a b in
+  let n := length b - trail in let m := length a - trail in
+  let aw := firstn m a in let bw := firstn n b in
+  let anchor := hd region_end (skipn (lead + n) next) in
+  2 <= n -> m = n -> is_outer_swap aw bw = true ->
+  row_layout previous next region_end dom =
+    let moved := move_before (nth 0 bw 0) (nth 0 aw 0) dom in
+    if 2 <? n then move_before (nth (n - 1) bw 0) anchor moved else moved.
+Proof.
+  unfold row_layout. cbv zeta.
+  intros Hn Hlen Hswap. rewrite Hswap. rewrite Hlen.
+  assert (Hnonzero : (length (skipn (common_prefix_len previous next) next) -
+    common_suffix_len (skipn (common_prefix_len previous next) previous)
+                      (skipn (common_prefix_len previous next) next) =? 0) = false)
+    by (apply Nat.eqb_neq; lia).
+  rewrite Hnonzero. reflexivity.
+Qed.
+
+(**md **Sparse replacement publishes only after successful placement.**
+The unchanged prefix and suffix retain their exact row identities. *)
+Theorem sparse_replace_publication (pre tail : list nat) old fresh (placed : bool) :
+  (if placed then list_set (length pre) fresh (pre ++ old :: tail)
+   else pre ++ old :: tail) = pre ++ (if placed then fresh else old) :: tail.
+Proof. destruct placed; [apply list_set_at_frame|reflexivity]. Qed.
+
+(**md **A sparse replacement places exactly the row chosen by row layout.**
+When both framed windows contain one row and their identities differ, the new
+row has no source position. The general right-to-left pass moves it immediately
+before the same successor used by the sparse pass. *)
+Theorem sparse_replace_layout previous next region_end dom old fresh :
+  let lead := common_prefix_len previous next in
+  let a := skipn lead previous in let b := skipn lead next in
+  let trail := common_suffix_len a b in
+  length a - trail = 1 -> length b - trail = 1 ->
+  firstn 1 a = [old] -> firstn 1 b = [fresh] -> fresh <> old ->
+  row_layout previous next region_end dom =
+    move_before fresh (hd region_end (skipn (lead + 1) next)) dom.
+Proof.
+  cbv zeta. intros Ha Hb Haw Hbw Hne.
+  unfold row_layout. rewrite Ha, Hb, Haw, Hbw.
+  unfold is_outer_swap. simpl. rewrite (proj2 (Nat.eqb_neq _ _) Hne).
+  reflexivity.
+Qed.
+
+Fixpoint publish_replacements (changes : list (nat * nat)) (rows : list nat) :=
+  match changes with
+  | [] => rows
+  | (i, r) :: rest => publish_replacements rest (list_set i r rows)
+  end.
+
+Fixpoint replacement_at (i : nat) (prior : nat) (changes : list (nat * nat)) :=
+  match changes with
+  | [] => prior
+  | (j, r) :: rest => replacement_at i (if i =? j then r else prior) rest
+  end.
+
+Lemma list_set_read i j r (rows : list nat) :
+  i < length rows ->
+  nth i (list_set j r rows) 0 = if i =? j then r else nth i rows 0.
+Proof.
+  revert i j. induction rows as [|x xs IH]; intros [|i] [|j] H; simpl in *;
+    try lia; try reflexivity. rewrite (IH i j) by lia. reflexivity.
+Qed.
+
+(**md **A staged replacement pass refines reading each sparse entry over the prior array.**
+At every live position, publication yields the most recent replacement for that
+index or its original reference. Before successful placement every read still
+returns the original reference, even when some DOM moves have already run. *)
+Theorem sparse_replacements_publish changes rows i (placed : bool) :
+  i < length rows ->
+  nth i (if placed then publish_replacements changes rows else rows) 0 =
+    if placed then replacement_at i (nth i rows 0) changes else nth i rows 0.
+Proof.
+  destruct placed; [|reflexivity]. revert rows.
+  induction changes as [|[j r] rest IH]; intros rows H; simpl; [reflexivity|].
+  rewrite IH by (rewrite list_set_length; assumption).
+  now rewrite list_set_read.
+Qed.

@@ -1483,6 +1483,111 @@ and [<Sealed; AllowNullLiteral>] private Row(first: Node, last: Node) =
         if not (isNull (box row.Mount)) then
             row.Mount.Relocate ()
 
+    static member TryPlaceSparse
+        (
+            live: unit -> bool,
+            laidOut: ResizeArray<Row>,
+            parent: Node,
+            regionEnd: Node,
+            retired: ResizeArray<Row>,
+            prior: Row array,
+            first: int,
+            last: int,
+            left: Row,
+            right: Row
+        ) =
+        let single = first = last
+        let oldLeft = item prior first
+
+        if
+            laidOut.Count <> prior.Length
+            || not (same (at laidOut first) oldLeft)
+            || not (same (at laidOut last) (item prior last))
+            || (not single
+                && not (same left (item prior last) && same right oldLeft))
+        then
+            false
+        else
+            retired.Clear ()
+
+            let anchor =
+                if last + 1 = prior.Length then
+                    regionEnd
+                else
+                    (item prior (last + 1)).First
+
+            if live () then
+                if single then
+                    if not (same left oldLeft) then
+                        Row.Place (left, parent, anchor)
+                else
+                    Row.Place (left, parent, oldLeft.First)
+
+                    if last > first + 1 && live () then
+                        Row.Place (right, parent, anchor)
+
+            if live () then
+                setAt laidOut first left
+                setItem prior first left
+
+                if not single then
+                    setAt laidOut last right
+                    setItem prior last right
+
+            true
+
+    static member TryReplaceSparse
+        (
+            live: unit -> bool,
+            laidOut: ResizeArray<Row>,
+            parent: Node,
+            regionEnd: Node,
+            retired: ResizeArray<Row>,
+            prior: Row array,
+            changes: struct (int * Row) array
+        ) =
+        let released = rowSet ()
+
+        for row in retired do
+            rowSetAdd released row
+
+        let mutable valid = laidOut.Count = prior.Length
+        let mutable k = 0
+
+        while valid && k < changes.Length do
+            let struct (index, _) = item changes k
+            let old = item prior index
+
+            valid <-
+                same (at laidOut index) old
+                && rowSetHas released old
+
+            k <- k + 1
+
+        if valid then
+            retired.Clear ()
+            let mutable successor = prior.Length
+            let mutable anchor = regionEnd
+            let mutable k = changes.Length - 1
+
+            while k >= 0 && live () do
+                let struct (index, row) = item changes k
+
+                if index + 1 <> successor then
+                    anchor <- (item prior (index + 1)).First
+
+                Row.Place (row, parent, anchor)
+                successor <- index
+                anchor <- row.First
+                k <- k - 1
+
+            if live () then
+                for struct (index, row) in changes do
+                    setAt laidOut index row
+                    setItem prior index row
+
+        valid
+
     /// <summary>
     /// Moves the region's rows into the order of <c>next</c> and stores it as the laid-out rows. A window that exchanges
     /// its first and last rows moves those two rows; any other window moves the rows outside one longest increasing run.
@@ -4201,8 +4306,68 @@ and internal MountState
                                                else
                                                    wasInPlace
 
+                                        let sparse =
+                                            if hydrating || priorRows.Length <> count then
+                                                false
+                                            elif
+                                                retired.Count = 0
+                                                && ((inPlace && moved.Count = 2)
+                                                    || (removed = 2 && inserted = 2))
+                                            then
+                                                let first, last = if inPlace then at moved 0, at moved 1 else start, end1
+
+                                                Row.TryPlaceSparse (
+                                                    isSiteLive,
+                                                    site.LaidOut,
+                                                    layoutParent,
+                                                    regionEnd,
+                                                    retired,
+                                                    priorRows,
+                                                    first,
+                                                    last,
+                                                    lookup first,
+                                                    lookup last
+                                                )
+                                            elif
+                                                inPlace
+                                                && moved.Count > 1
+                                                && moved.Count <= smallWindow
+                                                && retired.Count = moved.Count
+                                            then
+                                                let changes =
+                                                    Array.init moved.Count (fun k ->
+                                                        let index = at moved k
+                                                        struct (index, lookup index))
+
+                                                Row.TryReplaceSparse (isSiteLive, site.LaidOut, layoutParent, regionEnd, retired, priorRows, changes)
+                                            elif
+                                                removed = 1
+                                                && inserted = 1
+                                                && (retired.Count = 0
+                                                    || (retired.Count = 1
+                                                        && same (at retired 0) (item priorRows start)))
+                                            then
+                                                let replacement = lookup start
+
+                                                Row.TryPlaceSparse (
+                                                    isSiteLive,
+                                                    site.LaidOut,
+                                                    layoutParent,
+                                                    regionEnd,
+                                                    retired,
+                                                    priorRows,
+                                                    start,
+                                                    start,
+                                                    replacement,
+                                                    replacement
+                                                )
+                                            else
+                                                false
+
                                         let next: Row array =
-                                            if inPlace then
+                                            if sparse then
+                                                priorRows
+                                            elif inPlace then
                                                 let next = copyRows priorRows
 
                                                 for k in 0 .. moved.Count - 1 do
@@ -4258,7 +4423,7 @@ and internal MountState
                                             else
                                                 0
 
-                                        if checkedRows > 0 then
+                                        if checkedRows > 0 && not sparse then
                                             let window = rowSet ()
 
                                             if inPlace then
@@ -4281,7 +4446,9 @@ and internal MountState
                                                             leading <- min leading position
                                                             trailing <- min trailing (count - 1 - position)
 
-                                        retired.Clear ()
+                                        if not sparse then
+                                            retired.Clear ()
+
                                         let intact = priorRows.Length = site.LaidOut.Count
 
                                         if not intact then
@@ -4298,7 +4465,7 @@ and internal MountState
                                         // Adopted rows are in place and in order.
                                         if hydrating then
                                             site.LaidOut.AddRange next
-                                        else
+                                        elif not sparse then
                                             Row.Layout (
                                                 isSiteLive,
                                                 site.LaidOut,

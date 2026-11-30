@@ -271,6 +271,36 @@ let tests =
                 Expect.isEmpty (Inspect.instancesOf (unbox shared.Native)) "all instance cleanups ran"
                 Expect.isNone (Inspect.probeOf (unbox shared.Native)) "no fallback instance survives"
 
+            testSequenced
+            <| testCase "static inlined leaves run setup in distinct identity windows and unwind cleanups" (fun () ->
+                let ids = ResizeArray<string>()
+                let cleaned = ResizeArray<string>()
+
+                let leaf =
+                    Component.define
+                        (fun setup () ->
+                            let id = setup.CreateId ()
+                            ids.Add id
+                            setup.OnCleanup (fun () -> cleaned.Add id))
+                        (fun t -> t.fragment [| t.i [||] [||]; t.b [||] [||] |])
+
+                let pair =
+                    Component.define (fun _ () -> ()) (fun t -> t.div [||] [| t.render leaf (fun () -> ()); t.render leaf (fun () -> ()) |])
+
+                try
+                    do
+                        use session =
+                            Twin.mountView TwinMount.defaults (fun ctx ->
+                                Inspect.enabled <- false
+                                Program.run (Component.render pair ()) ctx.Backend)
+
+                        Expect.stringContains (session.Html ()) "<div><i></i><b></b><i></i><b></b></div>" "both root windows"
+                        Expect.equal (Set.ofSeq ids).Count 2 "independent setup identities"
+
+                    Expect.equal (List.ofSeq cleaned) (List.rev (List.ofSeq ids)) "owner cleanup order"
+                finally
+                    Debug.enable ())
+
             // Sequenced: the switch is process-wide, and the parallel tests read it.
             testSequenced
             <| testCase "a view mounted with inspection off registers nothing and refuses a dump" (fun () ->

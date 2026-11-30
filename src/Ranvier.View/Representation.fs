@@ -552,6 +552,21 @@ let private textEscapes: System.Buffers.SearchValues<char> =
 
 let private attributeEscapes: System.Buffers.SearchValues<char> =
     System.Buffers.SearchValues.Create (System.MemoryExtensions.AsSpan "&<>\r\"")
+
+let private appendEscapedHits
+    (builder: System.Text.StringBuilder, span: System.ReadOnlySpan<char>, search: System.Buffers.SearchValues<char>, first: int)
+    =
+    let mutable hit = first
+    let mutable start = 0
+
+    while hit >= 0 do
+        builder.Append(span.Slice (start, hit)).Append(entity span[start + hit])
+        |> ignore
+
+        start <- start + hit + 1
+        hit <- System.MemoryExtensions.IndexOfAny (span.Slice start, search)
+
+    builder.Append (span.Slice start) |> ignore
 #endif
 
 let private escapeText (attribute: bool) (value: string) : string =
@@ -595,22 +610,14 @@ let private escapeText (attribute: bool) (value: string) : string =
 #else
     let search = if attribute then attributeEscapes else textEscapes
     let span = System.MemoryExtensions.AsSpan value
-    let mutable hit = System.MemoryExtensions.IndexOfAny (span, search)
+    let hit = System.MemoryExtensions.IndexOfAny (span, search)
 
     if hit < 0 then
         value
     else
         let builder = System.Text.StringBuilder (value.Length + 16)
-        let mutable start = 0
-
-        while hit >= 0 do
-            builder.Append(span.Slice (start, hit)).Append(entity span[start + hit])
-            |> ignore
-
-            start <- start + hit + 1
-            hit <- System.MemoryExtensions.IndexOfAny (span.Slice start, search)
-
-        builder.Append(span.Slice start).ToString()
+        appendEscapedHits (builder, span, search, hit)
+        builder.ToString ()
 #endif
 
 /// <summary>
@@ -647,6 +654,16 @@ type HtmlSink() =
 
     member _.Append(value: string) =
         builder.Append value |> ignore
+
+    member internal _.AppendEscaped(attribute: bool, value: string) =
+        let span = System.MemoryExtensions.AsSpan value
+        let search = if attribute then attributeEscapes else textEscapes
+        let hit = System.MemoryExtensions.IndexOfAny (span, search)
+
+        if hit < 0 then
+            builder.Append value |> ignore
+        else
+            appendEscapedHits (builder, span, search, hit)
 
     member _.Mark() =
         builder.Length
@@ -1090,14 +1107,27 @@ and [<Sealed>] HtmlBackend(policy: BrowserPolicy, sink: HtmlSink) =
         if policy = Reject then
             raise (browserRejected (name attributeTag) part)
 
-    let append (value: string) =
-        if leadingLineFeed && value.Length > 0 then
+    let checkLeadingLineFeed (value: string) =
+        if
+            leadingLineFeed
+            && not (System.String.IsNullOrEmpty value)
+        then
             leadingLineFeed <- false
 
             if value[0] = '\n' then
                 sink.Append "\n"
 
+    let append (value: string) =
+        checkLeadingLineFeed value
         sink.Append value
+
+    member internal _.AppendEscaped(attribute, value) =
+#if FABLE_COMPILER
+        append (escapeHtml attribute value)
+#else
+        checkLeadingLineFeed value
+        sink.AppendEscaped (attribute, value)
+#endif
 
     member _.Policy = policy
     member _.Sink = sink

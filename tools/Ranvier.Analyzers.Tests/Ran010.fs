@@ -274,7 +274,7 @@ let timed (g: Graph) = debounce System.TimeSpan.Zero (fun () -> onCleanup ignore
                     $"let s = createSignal 1\nlet inPure (p: Projection<int, int>) (l: Lookup<int, int>) (g: Grouping<int, int, int>) =\n    createMemo (fun _ ->\n        {expr}\n        ())\n"
 
                 Expect.equal (codes (makeInPure "createEffectNode ignore |> ignore")) [ "RAN010" ] "createEffectNode in pure memo"
-                Expect.isEmpty (codes (makeInPure "Signal.update s id")) "Signal.update is not a creator"
+                Expect.isEmpty (codes (makeInPure "Signal.update id s")) "Signal.update is not a creator"
                 Expect.isEmpty (codes (makeInPure "Projection.at 1 p |> ignore")) "Projection.at is not a creator"
                 Expect.isEmpty (codes (makeInPure "Projection.keys p |> ignore")) "Projection.keys is not a creator"
                 Expect.isEmpty (codes (makeInPure "Lookup.tryAt 1 l |> ignore")) "Lookup.tryAt is not a creator"

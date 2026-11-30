@@ -612,8 +612,23 @@ let private offThread (path: Step list) : bool =
 let private writeTarget (site: CallSite) : FSharpMemberOrFunctionOrValue option =
     match site.Receiver, site.Arguments with
     | Some (Value target), _ -> Some target
-    | None, Value target :: _ -> Some target
-    | _ -> None
+    | Some _, _ -> None
+    | None, arguments ->
+        match
+            arguments
+            |> List.tryPick (function
+                | Value target when
+                    target.FullType.HasTypeDefinition
+                    && target.FullType.TypeDefinition.TryFullName = Some "Ranvier.Signal`1"
+                    ->
+                    Some target
+                | _ -> None)
+        with
+        | Some target -> Some target
+        | None ->
+            match arguments with
+            | Value target :: _ -> Some target
+            | _ -> None
 
 let private offThreadWrites (input: Input) : Message list =
     let starters =

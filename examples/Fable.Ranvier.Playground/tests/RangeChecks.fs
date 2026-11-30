@@ -968,10 +968,10 @@ let private keyedSetupRecovery initial =
         equal [ 1; 2; 2; 3; 3 ] (cleanups |> Seq.sort |> List.ofSeq)
         equal 0u host.childNodes.length
 
-let private keyedLayoutFailure () =
+let private failKeyedPlacement initial next throwOn expectedCleanups =
     use graph = new Graph ()
     let host = Dom.element "section" [] []
-    let rows = graph.Run (fun () -> Api.createSignal [ 1; 2 ])
+    let rows = graph.Run (fun () -> Api.createSignal initial)
     let reports = ResizeArray<exn>()
     let cleanups = ResizeArray<int>()
 
@@ -991,18 +991,40 @@ let private keyedLayoutFailure () =
         afterAttachment host (fun () ->
             inserts <- inserts + 1
 
-            if inserts = 1 then
+            if inserts = throwOn then
                 failwith "insert")
 
     try
-        graph.Run (fun () -> rows.Value <- [ 3; 2; 1 ])
+        graph.Run (fun () -> rows.Value <- next)
     finally
         restore ()
 
     equal 1 reports.Count
     equal Disposed handle.Phase
     equal 0u host.childNodes.length
-    equal [ 1; 2; 3 ] (cleanups |> Seq.sort |> List.ofSeq)
+    equal expectedCleanups (cleanups |> Seq.sort |> List.ofSeq)
+
+let private keyedLayoutFailure () =
+    failKeyedPlacement [ 1; 2 ] [ 3; 2; 1 ] 1 [ 1; 2; 3 ]
+    let prior = [ 1..128 ]
+
+    let swapped =
+        prior
+        |> List.map (function
+            | 2 -> 127
+            | 127 -> 2
+            | key -> key)
+
+    failKeyedPlacement prior swapped 2 prior
+
+    let replaced =
+        prior
+        |> List.map (function
+            | 2 -> 129
+            | 127 -> 130
+            | key -> key)
+
+    failKeyedPlacement prior replaced 2 [ 1..130 ]
 
 let private keyedNestedMovement () =
     use graph = new Graph ()
