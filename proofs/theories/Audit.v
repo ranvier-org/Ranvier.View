@@ -23,6 +23,11 @@ Print Assumptions increasing_run_in_place_sentinel_equiv.
 Print Assumptions increasing_run_strictly_increasing.
 Print Assumptions place_rtl_all_kept_noop.
 Print Assumptions row_layout_fast_eq_row_layout.
+Print Assumptions sparse_swap_publication.
+Print Assumptions sparse_swap_layout.
+Print Assumptions sparse_replace_publication.
+Print Assumptions sparse_replace_layout.
+Print Assumptions sparse_replacements_publish.
 Print Assumptions next_live_empty_leaving_fast_path.
 Print Assumptions window_prefix_preserves_entries.
 
@@ -45,6 +50,8 @@ Print Assumptions lazy_copy_served_skips_clone_when_settled.
 Print Assumptions ssr_leaf_plan_omits_child_scope_equiv.
 Print Assumptions ssr_reentrant_staging_save_restore_equiv.
 Print Assumptions identity_window_stack_lifo_equiv.
+Print Assumptions append_escaped_equiv.
+Print Assumptions append_escaped_truncate.
 
 (* Placement, MountLifetime, & TeardownWindow *)
 Print Assumptions placement_fast_path_eq_stable_sort.

@@ -1,7 +1,7 @@
 #I "../../../../tests/Ranvier.View.Twin.Tests/bin/Release/net10.0"
 #r "Fable.Core.dll"
-#r "Xantham.Fable.Core.dll"
-#r "Xantham.Fable.Core.TS.dll"
+#r "Ranvier.Dom.dll"
+#r "AngleSharp.dll"
 #r "Ranvier.dll"
 #r "Ranvier.View.dll"
 #r "Ranvier.View.Dom.dll"
@@ -24,12 +24,55 @@ let now () =
     / float Stopwatch.Frequency
     * 1000.0
 
+if Array.contains "--view-dom" fsi.CommandLineArgs then
+    let host = TwinHost.Create ()
+    let inspect = typeof<Ranvier.View.Dom.Mounting.Mounted>.Assembly.GetType "Ranvier.View.Dom.Inspect"
+    let setter = inspect.GetMethod ("set_enabled", BindingFlags.Static ||| BindingFlags.Public ||| BindingFlags.NonPublic)
+    setter.Invoke (null, [| box false |]) |> ignore
+    let document = host.Document
+    let native = document.Native :?> Ranvier.Dom.Document
+    let container = native.createElement "div" :?> Ranvier.Dom.HTMLElement
+    native.body.appendChild container |> ignore
+
+    let measure name iterations run =
+        for _ in 1..5 do run ()
+        for _ in 1..11 do
+            if Array.contains "--paired" fsi.CommandLineArgs then
+                printfn "ready %s" name
+                if isNull (Console.ReadLine ()) then failwith "Benchmark controller closed"
+            let before = GC.GetAllocatedBytesForCurrentThread()
+            let start = Stopwatch.GetTimestamp()
+            for _ in 1..iterations do
+                run ()
+            let elapsed = Stopwatch.GetElapsedTime start
+            let bytes = GC.GetAllocatedBytesForCurrentThread() - before
+            printfn "%s %.3f ms/op %.0f B/op" name (elapsed.TotalMilliseconds / float iterations) (float bytes / float iterations)
+
+    try
+        for size in [1000; 10000] do
+            let list = KeyedRowsPerf.mountKeyed container
+            try
+                list.Create size
+                measure $"swap{size}" 64 list.Swap
+            finally
+                list.Dispose ()
+            let replace, dispose = LoopBench.sparseReplacements container size
+            try
+                measure $"replace{size}" 32 replace
+            finally
+                dispose ()
+        let keys = Array.init 10000 id
+        measure "leaf10000" 1 (fun () -> LoopBench.mountLeaves container keys)
+    finally
+        (document :> IDisposable).Dispose ()
+    Environment.Exit 0
+
 let samples =
     Array.init 10 (fun _ ->
         let host = TwinHost.Create ()
         use document = host.Document
         let harness = TwinHarness.create host (Path.GetTempPath ())
-        let keyed = LoopBench.keyed (document.Native :?> Fable.Core.TS.Dom.Document) now
+        let keyed = LoopBench.keyed (document.Native :?> Ranvier.Dom.Document) now
         let hydration = LoopBench.boardHydration harness now
 
         {|
@@ -81,7 +124,7 @@ let countMountCalls () =
         use document = host.Document
         let mutable clockCalls = 0
 
-        LoopBench.keyed (document.Native :?> Fable.Core.TS.Dom.Document) (fun () ->
+        LoopBench.keyed (document.Native :?> Ranvier.Dom.Document) (fun () ->
             clockCalls <- clockCalls + 1
             recording <- clockCalls = 1
             now ())
@@ -101,7 +144,7 @@ let bridgeCosts () =
     let text = document.CreateText "x"
     element.AppendChild text |> ignore
     let native = element.Native
-    let nativeText = text.Native :?> Fable.Core.TS.Dom.Text
+    let nativeText = text.Native :?> Ranvier.Dom.Text
 
     let implementation key interfaceType =
         table[key] :?> IEnumerable
@@ -112,12 +155,12 @@ let bridgeCosts () =
 
     let pairs =
         [|
-            "get_firstChild/0", typeof<Fable.Core.TS.Dom.Node>, element :> TwinNode, [||], (fun () -> box native.firstChild)
-            "get_nodeType/0", typeof<Fable.Core.TS.Dom.Node>, element :> TwinNode, [||], (fun () -> box native.nodeType)
-            "cloneNode/1", typeof<Fable.Core.TS.Dom.Node>, element :> TwinNode, [| box true |], (fun () -> box (native.cloneNode true))
-            "appendChild/1", typeof<Fable.Core.TS.Dom.Node>, element :> TwinNode, [| box text |], (fun () -> box (native.appendChild nativeText))
+            "get_firstChild/0", typeof<Ranvier.Dom.Node>, element :> TwinNode, [||], (fun () -> box native.firstChild)
+            "get_nodeType/0", typeof<Ranvier.Dom.Node>, element :> TwinNode, [||], (fun () -> box native.nodeType)
+            "cloneNode/1", typeof<Ranvier.Dom.Node>, element :> TwinNode, [| box true |], (fun () -> box (native.cloneNode true))
+            "appendChild/1", typeof<Ranvier.Dom.Node>, element :> TwinNode, [| box text |], (fun () -> box (native.appendChild nativeText))
             "set_data/1",
-            typeof<Fable.Core.TS.Dom.CharacterData>,
+            typeof<Ranvier.Dom.CharacterData>,
             text :> TwinNode,
             [| box "x" |],
             (fun () ->
