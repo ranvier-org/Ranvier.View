@@ -9,6 +9,13 @@ open RanvierWebCoreAbi
 /// <remarks>Each list is created with its first entry.</remarks>
 [<Sealed>]
 type internal InputScope() =
+    [<ThreadStatic; DefaultValue>]
+    static val mutable private spare: byte array
+
+    static let segmentSize = 512
+    let mutable segment: byte array = null
+    let mutable used = 0
+    let mutable previous: byte array list = []
     let mutable pins: List<GCHandle> = null
     let mutable strings: List<nativeint> = null
     let mutable transitionCallbacks: List<nativeint> = null
@@ -52,11 +59,38 @@ type internal InputScope() =
         Text.Encoding.UTF8.GetBytes (if isNull value then "null" else value)
 
     /// <summary>Pins a length-delimited string for the duration of this scope.</summary>
-    member this.TextSpan(value: string) =
-        let bytes = this.Bytes value
+    member _.TextSpan(value: string) =
+        let text = if isNull value then "null" else value
+        let length = Text.Encoding.UTF8.GetByteCount text
+        let required = max 1 length
+
+        if isNull segment || required > segment.Length - used then
+            if not (isNull segment) then
+                previous <- segment :: previous
+
+            segment <-
+                if
+                    required <= segmentSize
+                    && not (isNull InputScope.spare)
+                then
+                    let buffer = InputScope.spare
+                    InputScope.spare <- null
+                    buffer
+                else
+                    GC.AllocateArray<byte>(max segmentSize required, pinned = true)
+
+            used <- 0
+
+        Text.Encoding.UTF8.GetBytes (text, 0, text.Length, segment, used)
+        |> ignore
+
+        if length = 0 then
+            segment[used] <- 0uy
+
         let mutable span = Unchecked.defaultof<NativeDom.RvDomUtf8StringSpan>
-        span.data <- this.Pin (if bytes.Length = 0 then [| 0uy |] else bytes)
-        span.length <- bytes.Length
+        span.data <- Marshal.UnsafeAddrOfPinnedArrayElement<byte>(segment, used)
+        span.length <- length
+        used <- used + required
         span
 
     /// <summary>Pins a length-delimited string with its presence; <c>None</c> is absent.</summary>
@@ -75,6 +109,15 @@ type internal InputScope() =
 
     interface IDisposable with
         member _.Dispose() =
+            if
+                not (isNull segment)
+                && segment.Length = segmentSize
+            then
+                InputScope.spare <- segment
+
+            segment <- null
+            previous <- []
+
             if not (isNull pins) then
                 for index in 0 .. pins.Count - 1 do
                     pins[index].Free()

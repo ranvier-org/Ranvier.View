@@ -75,6 +75,7 @@
         <Compile Include="../../examples/Fable.Ranvier.Playground/tests/LoopBench.fs" Link="Checks/LoopBench.fs" />
         <Compile Include="../../examples/Fable.Ranvier.Playground/tests/ConformanceCases.fs" Link="Checks/ConformanceCases.fs" />
         <Compile Include="ConformanceTests.fs" />
+        <Compile Include="HostBenchmarks.fs" />
         <Compile Include="Main.fs" />
     </ItemGroup>
     <ItemGroup>

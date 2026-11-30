@@ -660,7 +660,9 @@ type WebCoreHost private (handle: nativeint, session: Session, width: int, heigh
         Native.withHost this (fun () ->
             let nativeStarted = schedulingTrace.Start ()
             Native.rv_run_loop_cycle milliseconds |> ignore
-            schedulingTrace.Finish (SchedulingPhase.NativeCycle, nativeStarted, posted.Count)
+
+            if nativeStarted <> 0L && schedulingTrace.Enabled then
+                schedulingTrace.Finish (SchedulingPhase.NativeCycle, nativeStarted, posted.Count)
 
             let limit =
                 budget
@@ -690,7 +692,10 @@ type WebCoreHost private (handle: nativeint, session: Session, width: int, heigh
                     with error ->
                         record error
 
-                    schedulingTrace.Finish (SchedulingPhase.Posted, callbackStarted, posted.Count)
+
+                    if callbackStarted <> 0L && schedulingTrace.Enabled then
+                        schedulingTrace.Finish (SchedulingPhase.Posted, callbackStarted, posted.Count)
+
                     runMicrotasks ()
                     executed <- executed + 1
 
@@ -711,7 +716,7 @@ type WebCoreHost private (handle: nativeint, session: Session, width: int, heigh
 
             let overBudget = exceeded ()
 
-            if overBudget then
+            if overBudget && schedulingTrace.Enabled then
                 schedulingTrace.Record (SchedulingPhase.BudgetExceeded, Stopwatch.GetTimestamp (), 0L, posted.Count, processed = executed)
 
             {

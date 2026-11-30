@@ -10,6 +10,32 @@ let tests =
     testList
         "Host scheduling"
         [
+            for traced in [ false; true ] do
+                hostCase $"cycle retains checkpoints and pending counts with trace={traced}" (fun host ->
+                    host.SetSchedulingTrace traced
+                    let order = ResizeArray<int>()
+
+                    for index in 1..3 do
+                        host.PostToOwner (fun () ->
+                            order.Add (2 * index)
+                            host.QueueMicrotask (fun () -> order.Add (2 * index + 1)))
+
+                    host.Cycle ()
+                    Expect.sequenceEqual order [ 2..7 ] "each callback completes its checkpoint"
+                    let struct (events, dropped) = host.DrainSchedulingTrace ()
+                    Expect.equal dropped 0L "all samples fit"
+
+                    if traced then
+                        let pending phase =
+                            events
+                            |> Array.filter (fun e -> e.Phase = phase)
+                            |> Array.map (fun e -> e.Pending)
+
+                        Expect.equal (pending SchedulingPhase.NativeCycle) [| 3 |] "depth at turn entry"
+                        Expect.equal (pending SchedulingPhase.Posted) [| 2; 1; 0 |] "depth after each callback"
+                    else
+                        Expect.isEmpty events "disabled trace")
+
             hostCase "interactive exceptions preserve checkpoint and following work" (fun host ->
                 let mutable checkpoint = false
 
