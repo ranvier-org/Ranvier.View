@@ -177,9 +177,11 @@ They identify the compiled template shape; the renderer does not retain authored
 
 ### Dumps outside the twin
 
-`Debug` in `Ranvier.View.Dom` dumps any mounted view. .NET builds always include it. In a client
-development build, compile with `--define RANVIER_VIEW_INSPECT`; leave the define off for production
-client builds, which then omit `Debug` and the inspection probes. `Debug.dump mounted` returns the
+`Debug` in `Ranvier.View.Dom` dumps any mounted view. .NET builds always include it, with inspection
+off until `Debug.enable ()` runs; call it before the view mounts. A twin host turns inspection on when it
+is created, so twin sessions dump without the call. In a client development build, compile with
+`--define RANVIER_VIEW_INSPECT`; leave the define off for production client builds, which then omit
+`Debug` and the inspection probes. `Debug.dump mounted` returns the
 text under `Debug.DumpOptions.defaults`. Capture the dump as data with `Debug.capture`, then render it:
 
 ```fsharp

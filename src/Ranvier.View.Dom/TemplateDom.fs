@@ -1602,8 +1602,9 @@ let private bind (services: MountServices) (compiled: Compiled) (state: obj arra
             | TextTarget -> Inspect.markBound (unbox<Node>(at state (StateNodes + nodeIndex)))
             | _ -> ()
 
-    markBoundSlots compiled.RenderSlots
-    markBoundSlots compiled.IsolatedSlots
+    if Inspect.enabled then
+        markBoundSlots compiled.RenderSlots
+        markBoundSlots compiled.IsolatedSlots
 #endif
 
     if compiled.RenderSlots.Length > 0 then
@@ -2176,11 +2177,7 @@ let rec internal materialise
     let compiled = compiledOf definition
     let children = compiled.Children
     let identity = services.Identity
-#if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
-    // The instance's path, including templates without regions or children.
-#else
-    // The instance's path, taken only when a region or an inlined child sits under it.
-#endif
+    // The instance's path, taken when a region or an inlined child sits under it, or for inspection.
     let mutable path: InstancePath = null
     identity.Enter (parent, kind, a, b)
 
@@ -2191,7 +2188,7 @@ let rec internal materialise
             if compiled.Regions.Length > 0 || children.Length > 0 then
                 path <- identity.Path ()
 #if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
-            else
+            elif Inspect.enabled then
                 path <- identity.Path ()
 #endif
 
@@ -2213,7 +2210,7 @@ let rec internal materialise
 
 #if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
     let childRoots =
-        if children.Length > 0 then
+        if Inspect.enabled && children.Length > 0 then
             instanceRoots template clone roots
         else
             [||]
@@ -2222,27 +2219,28 @@ let rec internal materialise
     bind services compiled state roots
 
 #if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
-    let first: Node =
-        if not (isNull roots) then
-            (if roots.Length > 0 then at roots 0 else noNode)
-        elif clone.nodeType = 11us then
-            Native.firstChildOf clone
-        else
-            clone
-
-    if not (isNull (box first)) then
-        Api.onCleanup (Inspect.register first (Inspect.InstanceProbe (template, instance, Api.getOwner (), path)))
-
-        let last =
+    if Inspect.enabled then
+        let first: Node =
             if not (isNull roots) then
-                at roots (roots.Length - 1)
+                (if roots.Length > 0 then at roots 0 else noNode)
             elif clone.nodeType = 11us then
-                let last = clone.lastChild
-                if isNull last then noNode else last
+                Native.firstChildOf clone
             else
                 clone
 
-        Api.onCleanup (Inspect.registerInstanceRange first last)
+        if not (isNull (box first)) then
+            Api.onCleanup (Inspect.register first (Inspect.InstanceProbe (template, instance, Api.getOwner (), path)))
+
+            let last =
+                if not (isNull roots) then
+                    at roots (roots.Length - 1)
+                elif clone.nodeType = 11us then
+                    let last = clone.lastChild
+                    if isNull last then noNode else last
+                else
+                    clone
+
+            Api.onCleanup (Inspect.registerInstanceRange first last)
 #endif
 
     let childBase =
@@ -2262,14 +2260,15 @@ let rec internal materialise
                 let childInstance =
                     setUpChild services child (partInstance state childBase child.Owner)
 
-                let first, last = at childRoots k
+                if Inspect.enabled then
+                    let first, last = at childRoots k
 
-                if not (isNull (box first)) then
-                    Api.onCleanup (
-                        Inspect.register first (Inspect.InstanceProbe (child.Definition, childInstance, Api.getOwner (), identity.Path ()))
-                    )
+                    if not (isNull (box first)) then
+                        Api.onCleanup (
+                            Inspect.register first (Inspect.InstanceProbe (child.Definition, childInstance, Api.getOwner (), identity.Path ()))
+                        )
 
-                    Api.onCleanup (Inspect.registerInstanceRange first last)
+                        Api.onCleanup (Inspect.registerInstanceRange first last)
 
                 childInstance
 #else

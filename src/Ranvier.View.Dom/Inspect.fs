@@ -7,6 +7,15 @@ open Ranvier
 open Ranvier.View
 open Ranvier.View.Template
 
+#if FABLE_COMPILER
+/// <summary>Whether mounts register probes: always, in a build compiled with <c>RANVIER_VIEW_INSPECT</c>.</summary>
+[<Literal>]
+let enabled = true
+#else
+/// <summary>Whether mounts register probes; <c>Debug.enable</c> turns it on for the process.</summary>
+let mutable enabled = false
+#endif
+
 [<NoEquality; NoComparison>]
 #if !FABLE_COMPILER
 [<System.Diagnostics.DebuggerDisplay("{ToString(),nq}")>]
