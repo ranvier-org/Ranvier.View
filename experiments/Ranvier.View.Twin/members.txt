@@ -1,6 +1,8 @@
 ARIAMixin.ariaAtomic
 ARIAMixin.ariaLabel
+Attr.localName
 Attr.name
+Attr.namespaceURI
 Attr.value
 CharacterData.data
 ChildNode.remove
@@ -29,7 +31,10 @@ Element.namespaceURI
 Element.outerHTML
 Element.prefix
 Element.removeAttribute
+Element.removeAttributeNS
 Element.setAttribute
+Element.setAttributeNS
+Element.setAttributeNodeNS
 Element.tagName
 Event.cancelBubble
 Event.currentTarget

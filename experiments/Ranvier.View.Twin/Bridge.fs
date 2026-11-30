@@ -65,15 +65,12 @@ type internal ListValue(owner: obj, key: string, nodes: unit -> TwinNode seq, ve
 type internal AttributesValue(element: TwinElement) =
     member _.Element = element
 
-/// <summary>One attribute of an element, which the bridge presents as <c>Attr</c>.</summary>
-type internal AttributeValue(element: TwinElement, name: string) =
-    member _.Element = element
-    member _.Name = name
-
 /// <summary>A proxy whose members are answered by a handler: lists, attribute maps and attributes.</summary>
 type ValueProxy() =
     inherit DispatchProxy()
     member val internal Handler: Func<MethodInfo, obj array, obj> = null with get, set
+
+    member val internal Attribute: obj = null with get, set
 
     override this.Invoke(targetMethod: MethodInfo, args: obj array) : obj =
         this.Handler.Invoke (targetMethod, (if isNull args then [||] else args))
@@ -165,6 +162,7 @@ and internal BridgeCore private () =
     static member Unwrap(value: obj) : obj =
         match value with
         | :? NodeProxy as proxy -> box proxy.Node
+        | :? ValueProxy as proxy when not (isNull proxy.Attribute) -> proxy.Attribute
         | null -> null
         | _ ->
             let t = value.GetType ()
@@ -243,36 +241,46 @@ and internal BridgeCore private () =
                 match m.Name with
                 | "get_length" ->
                     BridgeCore.ServeMethod m
-                    BridgeCore.Wrap (m, m.ReturnType, box element.Attributes.Length)
+                    BridgeCore.Wrap (m, m.ReturnType, box element.AttributeNodes.Count)
                 | "item"
                 | "get_Item" ->
                     BridgeCore.ServeMethod m
 
-                    match List.tryItem (int (Convert.ToDouble args[0])) element.Attributes with
-                    | Some (name, _) -> BridgeCore.Wrap (m, m.ReturnType, AttributeValue (element, name))
-                    | None -> null
+                    let index = int (Convert.ToDouble args[0])
+
+                    if index >= 0 && index < element.AttributeNodes.Count then
+                        BridgeCore.Wrap (m, m.ReturnType, element.AttributeNodes[index])
+                    else
+                        null
                 | _ -> raise (BridgeCore.Unsupported m)
         )
 
-    static member AttributeProxy(interfaceType: Type, attribute: AttributeValue) : obj =
-        BridgeCore.ValueProxyOf (
-            interfaceType,
-            fun m _ ->
-                match m.Name with
-                | "get_name"
-                | "get_localName" ->
-                    BridgeCore.ServeMethod m
-                    box attribute.Name
-                | "get_value" ->
-                    BridgeCore.ServeMethod m
+    static member AttributeProxy(interfaceType: Type, attribute: TwinAttribute) : obj =
+        let proxy =
+            BridgeCore.ValueProxyOf (
+                interfaceType,
+                fun m _ ->
+                    match m.Name with
+                    | "cloneNode" ->
+                        BridgeCore.ServeMethod m
+                        BridgeCore.AttributeProxy (interfaceType, { attribute with Owner = null })
+                    | "get_name" ->
+                        BridgeCore.ServeMethod m
+                        box attribute.Name
+                    | "get_localName" ->
+                        BridgeCore.ServeMethod m
+                        box attribute.LocalName
+                    | "get_namespaceURI" ->
+                        BridgeCore.ServeMethod m
+                        box attribute.NamespaceURI
+                    | "get_value" ->
+                        BridgeCore.ServeMethod m
+                        box attribute.Value
+                    | _ -> raise (BridgeCore.Unsupported m)
+            )
 
-                    box (
-                        match attribute.Element.GetAttribute attribute.Name with
-                        | null -> ""
-                        | v -> v
-                    )
-                | _ -> raise (BridgeCore.Unsupported m)
-        )
+        (proxy :?> ValueProxy).Attribute <- box attribute
+        proxy
 
     /// <summary>
     /// The value as the member's declared return type: nodes as their proxies, options for nullable returns. A value
@@ -295,7 +303,7 @@ and internal BridgeCore private () =
             | :? ListValue as list -> BridgeCore.Cached (list.Owner, list.Key, target, fun () -> BridgeCore.ListProxy (target, list))
             | :? AttributesValue as attributes ->
                 BridgeCore.Cached (attributes.Element, "attributes", target, fun () -> BridgeCore.AttributesProxy (target, attributes))
-            | :? AttributeValue as attribute -> BridgeCore.AttributeProxy (target, attribute)
+            | :? TwinAttribute as attribute -> BridgeCore.AttributeProxy (target, attribute)
             | :? int as i when target = typeof<float> -> box (float i)
             | (:? IConvertible as number) when
                 (target = typeof<uint16>
@@ -723,6 +731,16 @@ module Bridge =
 
              method elements "setAttribute" 2 (fun n a ->
                  (element n).SetAttribute(string a[0], text a[1])
+                 null)
+
+             method elements "setAttributeNodeNS" 1 (fun n a -> (element n).SetAttributeNodeNS(unbox a[0]))
+
+             method elements "setAttributeNS" 3 (fun n a ->
+                 (element n).SetAttributeNS(unbox a[0], string a[1], text a[2])
+                 null)
+
+             method elements "removeAttributeNS" 2 (fun n a ->
+                 (element n).RemoveAttributeNS(unbox a[0], string a[1])
                  null)
 
              method elements "removeAttribute" 1 (fun n a ->

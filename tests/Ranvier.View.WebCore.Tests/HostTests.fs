@@ -127,9 +127,12 @@ let private script (host: Native.IHost) : string list =
             "click",
             fun event ->
                 count <- count + 1
-                host.OverrideCurrentTarget (event, fun () -> box root)
+                let restore = host.OverrideCurrentTarget (event, fun () -> box root)
 
-                seen <- (unbox<Event> event).currentTarget |> box |> name
+                try
+                    seen <- (unbox<Event> event).currentTarget |> box |> name
+                finally
+                    restore ()
         )
 
     button.click ()

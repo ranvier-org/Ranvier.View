@@ -231,6 +231,31 @@ let private changedSlotsOnly () =
     equal 1 titleWrites.Value
     mounted.Dispose ()
 
+let private numericSlotWrites () =
+    use graph = new Graph ()
+    let step = graph.Run (fun () -> Api.createSignal 0)
+    let values = [| nan; nan; 1.0; 1.0; 0.0; -0.0; nan |]
+    let mutable writes = 0
+
+    let definition =
+        Component.define (fun _ () -> step) (fun t ->
+            let write (_: HTMLButtonElement) (_: float) =
+                writes <- writes + 1
+
+            let read (step: Signal<int>) =
+                values[step.Value]
+
+            t.button [| TemplateParts.readProperty BrowserOnly write read |] [||])
+
+    let mounted = mount graph (host ()) (Component.render definition ())
+    equal 1 writes
+
+    for index, expected in [ 1, 1; 2, 2; 3, 2; 4, 3; 5, 3; 6, 4 ] do
+        graph.Run (fun () -> step.Value <- index)
+        equal expected writes
+
+    mounted.Dispose ()
+
 let private readerFailure () =
     use graph = new Graph ()
     let source = graph.Run (fun () -> Api.createSignal "a")
@@ -3856,6 +3881,7 @@ let browserCases: Conformance.Case array =
     Conformance.ofChecks
         [|
             "focus and selection inside a row survive moving another row", focusSurvivesOtherMoves
+            "numeric property slots skip repeated NaN, equal finite values and signed zero", numericSlotWrites
             "clearing a list between foreign siblings removes only the list's nodes", clearsBetweenSiblings
         |]
 
@@ -4627,6 +4653,7 @@ let cases: Conformance.Case array =
             "a compiled skeleton round-trips and records every dynamic node", compiledSkeleton
             "a template renders the same DOM as its createComponent twin", twinEquality
             "slot writes happen only for changed values", changedSlotsOnly
+            "numeric property slots skip repeated NaN, equal finite values and signed zero", numericSlotWrites
             "a throwing reader fails only its slot", readerFailure
             "a slot failing on first render is reported without failing the mount", initialReaderFailure
             "a throwing reporter leaves no failure for the next successful run", throwingReporter

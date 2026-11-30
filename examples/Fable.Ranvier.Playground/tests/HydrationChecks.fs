@@ -2585,6 +2585,80 @@ let private strictRestoresValues () =
     check attributed true false (fun host -> (element host "span").getAttribute "title")
     check (inlined attributed) true false (fun host -> (element host "span").getAttribute "id")
 
+let private throwingPropertyRestores () =
+    let setter (area: HTMLTextAreaElement) () =
+        area.setAttribute ("data-edited", "yes")
+        area.textContent <- "replaced"
+        area.value <- "written"
+        failwith "hydrating setter failed"
+
+    let definition =
+        Component.define (fun _ () -> ()) (fun t -> t.textarea [| t.Props.propertyStatic (setter, ()) |] [| t.text "served" |])
+
+    use graph = new Graph ()
+    let target = serve definition ()
+    let area = unbox<HTMLTextAreaElement>(find target "textarea")
+    area.value <- "user edit"
+
+    failsAsServed
+        target
+        (fun report ->
+            Hydration.hydrate graph None report strictOptions target definition ()
+            |> ignore)
+        "hydrating setter failed"
+        []
+
+    equal "user edit" area.value
+
+let private rollbackRestoresSvgAttributes () =
+    let definition =
+        Component.define (fun _ (title: string) -> title) (fun t -> t.element (HtmlTag "svg") [| t.Attrs.title (fun title -> Some title) |] [||])
+
+    use graph = new Graph ()
+    let target = host ()
+
+    let markup =
+        (withTrailingRoot definition "served").Replace("<svg ", "<svg xlink:href=\"#served\" ")
+
+    loadServed target markup
+    let svg = find target "svg" |> unbox<Element>
+    let xlink = "http://www.w3.org/1999/xlink"
+    svg.setAttributeNS ("urn:example", "data:MiXeD", "#qualified")
+
+    let scratch =
+        (pageOrCaseDocument ()).createElementNS("http://www.w3.org/2000/svg", "svg")
+
+    scratch.setAttribute ("data:MiXeD", "#literal")
+    let literal = unbox<Attr>((scratch.attributes.item 0u).cloneNode false)
+    svg.setAttributeNodeNS literal |> ignore
+    svg.setAttributeNS ("urn:other", "xlink:href", "#other")
+    svg.setAttributeNS ("urn:example", "href", "#namespaced")
+    svg.setAttributeNS (null, "href", "#plain")
+
+    let snapshot () =
+        let attributes = svg.attributes
+
+        Array.init (int attributes.length) (fun i ->
+            let attribute = attributes.item (uint32 i)
+            attribute.namespaceURI, attribute.name, attribute.localName, attribute.value)
+
+    let expected = snapshot ()
+
+    equal
+        true
+        (expected
+         |> Array.contains (xlink, "xlink:href", "href", "#served"))
+
+    failsAsServed
+        target
+        (fun report ->
+            Hydration.hydrate graph None report strictOptions target definition "client"
+            |> ignore)
+        "Hydration mismatch at #1: expected <!--]-->, found b"
+        []
+
+    equal expected (snapshot ())
+
 let private boundaryRestoresAndRecovers () =
     let case = boundaryCase ()
     let definition = bounded case
@@ -4215,6 +4289,9 @@ let private checks: (string * (unit -> unit)) array =
             "a structural mismatch names the path, the expected and the found node, and leaves the server HTML as it was", mismatchRestores
             "a host without a root marker raises a mismatch at root", rootMarkerAbsent
             "a mismatch after the first commits leaves the server's text, attributes, live values and raw content in place", strictRestoresValues
+            "a setter that mutates an adopted textarea and throws restores the served nodes, attributes and edited value", throwingPropertyRestores
+            "a later strict hydration failure restores an adopted SVG element's attributes in order with their namespaces",
+            rollbackRestoresSvgAttributes
             "a widget on a hydrated root moves with its mount and is destroyed without a report", hydratedRootWidgetMoves
             "forms hydrate a leading line feed, checked and selectedIndex without writes, and write the client's differing values", formsHydrate
             "state script round-trips JSON containing </script> and U+2028", stateRoundTrip

@@ -282,6 +282,8 @@ module Events =
                     invoke node event 3 false failures
 
         event.Phase <- 0
+        event.PropagationStopped <- false
+        event.ImmediateStopped <- false
         event.CurrentTarget <- null
         event.CurrentTargetOverride <- Unchecked.defaultof<_>
         not event.DefaultPrevented

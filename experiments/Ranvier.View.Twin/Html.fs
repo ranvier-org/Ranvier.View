@@ -40,6 +40,22 @@ let private escapableRaw = HashSet<string> [ "textarea"; "title" ]
 let private serialisedRaw =
     HashSet<string> [ "style"; "script"; "xmp"; "iframe"; "noembed"; "noframes"; "plaintext" ]
 
+let private foreignAttributeNamespace =
+    function
+    | "xlink:actuate"
+    | "xlink:arcrole"
+    | "xlink:href"
+    | "xlink:role"
+    | "xlink:show"
+    | "xlink:title"
+    | "xlink:type" -> "http://www.w3.org/1999/xlink"
+    | "xml:base"
+    | "xml:lang"
+    | "xml:space" -> "http://www.w3.org/XML/1998/namespace"
+    | "xmlns"
+    | "xmlns:xlink" -> "http://www.w3.org/2000/xmlns/"
+    | _ -> null
+
 let private leadingLineFeed = HashSet<string> [ "pre"; "listing"; "textarea" ]
 
 let private closesParagraph =
@@ -969,7 +985,14 @@ let private parseNodes (parent: TwinNode) (html: string) (documentMode: bool) =
                         | false, _ -> attribute
                     | _ -> attribute
 
-                element.SetAttribute (attribute, value)
+                match
+                    if ns = "html" then
+                        null
+                    else
+                        foreignAttributeNamespace attribute
+                with
+                | null -> element.SetAttribute (attribute, value)
+                | uri -> element.SetAttributeNS (uri, attribute, value)
 
             append element
 

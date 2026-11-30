@@ -1238,13 +1238,25 @@ let private keepData (node: obj) : unit -> unit =
 
 /// <summary>The inverse of a change to the element's attributes: the attribute set is set back, in its order.</summary>
 #if FABLE_COMPILER
-[<Emit("(() => { const n = $0, a = Array.from(n.attributes, x => [x.name, x.value]); return () => { for (const x of Array.from(n.attributes)) n.removeAttribute(x.name); for (const [x, y] of a) n.setAttribute(x, y); }; })()")>]
+[<Emit("""(() => {
+    const n = $0, saved = Array.from(n.attributes, a => [
+        a.namespaceURI, a.name, a.value,
+        a.namespaceURI === null && (a.name === 'xmlns' || a.name.includes(':')) ? a.cloneNode(false) : null
+    ]);
+    return () => {
+        for (const a of Array.from(n.attributes)) n.removeAttributeNS(a.namespaceURI, a.localName);
+        for (const [ns, name, value, detached] of saved) {
+            if (detached === null) n.setAttributeNS(ns, name, value);
+            else n.setAttributeNodeNS(detached);
+        }
+    };
+})()""")>]
 let private keepAttributes (node: obj) : unit -> unit = jsNative
 #else
 let private keepAttributes (node: obj) : unit -> unit =
     let element = unbox<Element> node
-    let attributes = Native.attributesOf element
-    fun () -> Native.setAttributesBack element attributes
+    let attributes = Native.attributeSnapshot element
+    fun () -> Native.restoreAttributeSnapshot element attributes
 #endif
 
 /// <summary>
@@ -1252,13 +1264,16 @@ let private keepAttributes (node: obj) : unit -> unit =
 /// back. A form value that is already equal is left untouched; a restored one marks its control as edited.
 /// </summary>
 #if FABLE_COMPILER
-[<Emit("(() => { const n = $0, c = Array.from(n.childNodes), a = Array.from(n.attributes, x => [x.name, x.value]), v = n.value, k = n.checked, s = n.selected; return () => { n.replaceChildren(...c); for (const x of Array.from(n.attributes)) n.removeAttribute(x.name); for (const [x, y] of a) n.setAttribute(x, y); if ('value' in n && n.value !== v) n.value = v; if ('checked' in n && n.checked !== k) n.checked = k; if ('selected' in n && n.selected !== s) n.selected = s; }; })()")>]
-let private keepElement (node: obj) : unit -> unit = jsNative
+[<Emit("(() => { const n = $0, restoreAttributes = $1, c = Array.from(n.childNodes), v = n.value, k = n.checked, s = n.selected; return () => { n.replaceChildren(...c); restoreAttributes(); if ('value' in n && n.value !== v) n.value = v; if ('checked' in n && n.checked !== k) n.checked = k; if ('selected' in n && n.selected !== s) n.selected = s; }; })()")>]
+let private keepElementState (node: obj) (restoreAttributes: unit -> unit) : unit -> unit = jsNative
+
+let private keepElement (node: obj) : unit -> unit =
+    keepElementState node (keepAttributes node)
 #else
 let private keepElement (node: obj) : unit -> unit =
     let element = unbox<Element> node
     let children = Native.childNodesOf element
-    let attributes = Native.attributesOf element
+    let attributes = Native.attributeSnapshot element
     let value, isChecked, selected = Native.formStateOf node
 
     fun () ->
@@ -1268,7 +1283,7 @@ let private keepElement (node: obj) : unit -> unit =
         for child in children do
             Native.appendNode element child
 
-        Native.setAttributesBack element attributes
+        Native.restoreAttributeSnapshot element attributes
         Native.restoreFormState node value isChecked selected
 #endif
 
@@ -1292,9 +1307,8 @@ let private writeHydratingProperty (cursor: HydrationCursor) (property: Portable
 
     if differs then
         cursor.NotifyBeforeEdit ()
-        let inverse = keepElement node
+        cursor.Undo (keepElement node)
         property.Write.Invoke (node, value)
-        cursor.Undo inverse
 
 /// <summary>
 /// Writes a slot's first value during hydration when it differs from the server node, recording the write's inverse
@@ -1305,21 +1319,18 @@ let private writeHydrating (cursor: HydrationCursor) (slot: Slot) (node: obj) (v
     | AttributeTarget name ->
         if attributeDiffers node name value then
             cursor.NotifyBeforeEdit ()
-            let inverse = keepAttributes node
+            cursor.Undo (keepAttributes node)
             setAttribute node value name
-            cursor.Undo inverse
     | PropertyTarget property -> writeHydratingProperty cursor property node value
     | TextTarget ->
         if dataDiffers node value then
             cursor.NotifyBeforeEdit ()
-            let inverse = keepData node
+            cursor.Undo (keepData node)
             setData node value
-            cursor.Undo inverse
     | ContentTarget ->
         cursor.NotifyBeforeEdit ()
-        let inverse = keepElement node
+        cursor.Undo (keepElement node)
         write slot node value
-        cursor.Undo inverse
 
 // A failed write keeps the slot's previous value. During setup the failure aborts the mount; afterwards it is reported.
 // During hydration the first value is written when it differs from the node's current value, raw content always, and
@@ -1337,9 +1348,8 @@ let private commit (services: MountServices) (state: obj array) (slot: Slot) (no
                 setData node ""
             elif dataDiffers node "" then
                 cursor.NotifyBeforeEdit ()
-                let inverse = keepData node
+                cursor.Undo (keepData node)
                 setData node ""
-                cursor.Undo inverse
 
             store state previousIndex (box "")
         | _ -> ()

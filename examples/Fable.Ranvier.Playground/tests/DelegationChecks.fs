@@ -317,6 +317,134 @@ let private nestedHosts stop =
     b.Dispose ()
     a.Dispose ()
 
+let private clickEvent () =
+    EventSpec.create
+        (Conformance.document ())
+        {
+            Type = "click"
+            Kind = Pointer
+            Bubbles = true
+            Cancelable = false
+            Init = []
+        }
+
+#if FABLE_COMPILER
+[<Emit("(() => { const get = Object.getOwnPropertyDescriptor(Event.prototype, 'currentTarget').get.bind($0); Object.defineProperty($0, 'currentTarget', { configurable: true, enumerable: true, get }); return () => { const descriptor = Object.getOwnPropertyDescriptor($0, 'currentTarget'); return descriptor?.get === get && descriptor.enumerable && descriptor.configurable; }; })()")>]
+let private installCurrentTarget (event: Event) : unit -> bool = jsNative
+#endif
+
+let private redispatch throwFirst =
+    use graph = new Graph ()
+    let host = element "main"
+    let calls = ResizeArray<string>()
+
+    let outer =
+        mount graph host (H.Program.div [| H.Events.onClick (fun _ -> calls.Add "outer") |] [| H.Program.section [||] [||] |])
+
+    let innerHost = host.querySelector "section" |> unbox<HTMLElement>
+
+    let inner =
+        mount
+            graph
+            innerHost
+            (H.Program.button
+                [|
+                    H.Events.onClick (fun _ ->
+                        calls.Add "inner"
+
+                        if throwFirst && calls.Count = 1 then
+                            failwith "delegated click")
+                |]
+                [||])
+
+    let ordinaryTargets = ResizeArray<obj>()
+
+    let remove =
+        DomEvents.listenDirect innerHost "click" (fun value ->
+            calls.Add "ordinary"
+            ordinaryTargets.Add (box (unbox<Event> value).currentTarget))
+
+    let event = clickEvent ()
+    let target = button innerHost 0u
+
+    try
+        target.dispatchEvent event |> ignore
+        equal true (isNull (box event.currentTarget))
+#if FABLE_COMPILER
+        equal false (JsInterop.emitJsExpr event "Object.hasOwn($0, 'currentTarget')")
+        let hasOriginalDescriptor = installCurrentTarget event
+#endif
+        target.dispatchEvent event |> ignore
+        equal true (isNull (box event.currentTarget))
+#if FABLE_COMPILER
+        equal true (hasOriginalDescriptor ())
+#endif
+
+        equal (if throwFirst then [ "delegated click" ] else []) ((Conformance.harness ()).ListenerErrors())
+        equal 2 ordinaryTargets.Count
+
+        equal
+            true
+            (ordinaryTargets
+             |> Seq.forall (fun seen -> obj.ReferenceEquals (seen, innerHost)))
+
+        equal [ "inner"; "ordinary"; "outer"; "inner"; "ordinary"; "outer" ] (List.ofSeq calls)
+    finally
+        remove ()
+        inner.Dispose ()
+        outer.Dispose ()
+
+let private moveDuringDispatch stopFirst =
+    use graph = new Graph ()
+    let host, elsewhere = element "main", element "main"
+    let calls = ResizeArray<string>()
+
+    let outer =
+        mount
+            graph
+            host
+            (H.Program.div
+                [| H.Events.onClick (fun _ -> calls.Add "outer") |]
+                [|
+                    H.Program.section [||] [||]
+                    H.Program.button [| H.Events.onClick (fun _ -> calls.Add "sibling") |] [||]
+                |])
+
+    let innerHost = host.querySelector "section" |> unbox<HTMLElement>
+    let mutable inner: Mounting.Mounted = Unchecked.defaultof<_>
+
+    inner <-
+        mount
+            graph
+            innerHost
+            (H.Program.button
+                [|
+                    H.Events.onClick (fun _ ->
+                        calls.Add "inner"
+                        inner.MoveBefore (elsewhere, None))
+                |]
+                [||])
+
+    let remove =
+        DomEvents.listenDirect innerHost "click" (fun value ->
+            if stopFirst then
+                (unbox<Event> value).stopPropagation())
+
+    try
+        let event = clickEvent ()
+
+        (button innerHost 0u).dispatchEvent event
+        |> ignore
+
+        equal (if stopFirst then [ "inner" ] else [ "inner"; "outer" ]) (List.ofSeq calls)
+        calls.Clear ()
+        (button host 0u).dispatchEvent event |> ignore
+        equal [ "sibling"; "outer" ] (List.ofSeq calls)
+    finally
+        remove ()
+        inner.Dispose ()
+        outer.Dispose ()
+
 let private directOnlyMove () =
     use graph = new Graph ()
     let first, second = element "main", element "main"
@@ -411,6 +539,10 @@ let cases: Conformance.Case array =
             "a handler mounting a fresh view on its host leaves later clicks dispatching once", remountDuringDispatch
             "an inner host's handler resumes dispatch in the outer mount", fun () -> nestedHosts false
             "stopPropagation in an inner host's handler stops the outer mount's handler", fun () -> nestedHosts true
+            "a re-dispatched event visits each nested host once and restores currentTarget", fun () -> redispatch false
+            "a throwing delegated handler restores currentTarget before ordinary listeners and re-dispatch", fun () -> redispatch true
+            "moving the inner mount during its handler preserves the outer dispatch", fun () -> moveDuringDispatch false
+            "re-dispatch after a native stop starts at the new target", fun () -> moveDuringDispatch true
             "moving and disposing a mount with only direct listeners leaves the host's delegated dispatch once", directOnlyMove
             "rows of a top-level keyed list dispatch clicks after attach, an update and a move", topLevelList
             "a native listener that stops propagation between target and host keeps the delegated handler from running", nativeStopBetween

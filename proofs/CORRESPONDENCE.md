@@ -31,6 +31,7 @@ Playwright, and NativeAOT suites rather than Rocq axioms.
 |---|---|---|
 | `ssr_token`, `scan_matching_end`, `logical_next` | `TemplateDom.isStartMarker`, `TemplateDom.matchingEnd`, `TemplateDom.logicalNext` (`TemplateDom.fs:207-246`) | Models `<!--[...-->` (`TokStart`), `<!--]-->` (`TokEnd`), and element/text siblings (`TokNode`). Matches `logicalNext` returning `matchingEnd` (`TokEnd :: rest`) on start markers. |
 | `cursor_entry`, `restore_entries`, `held_entries`, `commit_entries` | `TemplateDom.HydrationCursor` (`Undo`, `Nest`, `Restore`, `Commit`, `HydrationCounters.held`) (`TemplateDom.fs:101-170`) | Models arbitrary state `St` (server DOM + `DocumentHead` snapshot) with nested child cursors restored in LIFO order. |
+| `hydration_throwing_setter_rollback` | `TemplateDom.writeHydratingProperty` enrolls `keepElement` with `cursor.Undo` before `property.Write.Invoke`. | An arbitrary partial write to the captured children, attributes and form state rolls back to the pre-setter snapshot, then earlier entries unwind. |
 | `bstate`, `bs_expect`, `binding_step`, `binding_dispose` | `BindingState` (`started`, `rejected`, `report`, `recovered`, `released`, `ready`) (`Scope.fs:24-80`) | Models the 2-bit state word (`ReadFailed = 1`, `Waiting = 2`). |
 | `boundary_model`, `bm_wait`, `bm_ready`, `bm_fail`, `bm_retry` | `ViewBoundary` (`ViewScope` implementation & retry generation fence) (`Mounting.fs:2083-2101, 2482-2565`) | Models `waiting`, `settingUp`, `revealed`, `failed`, `pending`, `wake`, and `generation`. |
 

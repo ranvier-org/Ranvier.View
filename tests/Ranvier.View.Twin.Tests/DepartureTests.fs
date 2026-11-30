@@ -42,4 +42,37 @@ let tests =
                 Expect.stringContains (session.Html ()) "leaving-row" "held before the safety timeout"
                 session.AdvanceBy 1.0
                 Expect.isFalse ((session.Html ()).Contains "leaving-row") "finished at 10 s"
+
+            testCase "finishing an exit with another host current clears only the allocating clock"
+            <| fun () ->
+                let outer = TwinHost.Create ()
+                use _ = outer.Document
+                let node = outer.Document.CreateElement "li"
+                outer.Document.Body.AppendChild node |> ignore
+                let root = node.Native
+                let mutable finish = ignore
+
+                let cleanup =
+                    Departures.register
+                        root
+                        (System.Func<_, _>(fun complete ->
+                            finish <- complete
+                            ignore))
+
+                cleanup ()
+                let held = ResizeArray<unit -> unit>()
+                Expect.isTrue (Departures.seam.Retire.Invoke (root, held)) "the exit holds the root"
+                Expect.equal outer.Clock.Pending.Timers 1 "the allocating host owns the safety timer"
+
+                let inner = TwinHost.Create ()
+                use _ = inner.Document
+                let mutable fired = false
+
+                inner.Clock.SetTimeout ((fun () -> fired <- true), 1.0)
+                |> ignore
+
+                finish ()
+                Expect.equal outer.Clock.Pending.Timers 0 "the safety timer was cancelled"
+                inner.Clock.AdvanceBy 1.0
+                Expect.isTrue fired "the other host's first timer still runs"
         ]
