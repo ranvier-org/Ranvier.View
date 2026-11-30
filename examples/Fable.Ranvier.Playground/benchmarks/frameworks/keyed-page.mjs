@@ -1,4 +1,3 @@
-import { mountLeaves, eventTargets, eventRows } from "../../generated-tests/LoopBench.js";
 import { mountKeyed as ranvierKeyed, mountArms as ranvierArmsMount } from "../../generated-tests/KeyedRowsPerf.js";
 import { mountKeyed as sugarKeyed, mountArms as sugarArmsMount } from "../../generated-tests/KeyedRowsSugarPerf.js";
 import { mountArms as armsMatchMount } from "../../generated-tests/KeyedRowsArmsMatchPerf.js";
@@ -46,7 +45,6 @@ export const operations = {
   replace1k: { setup: list => list.create(1000), run: list => list.create(1000), rows: 1000 },
   update10th1k: { setup: list => list.create(1000), run: list => list.updateEvery10th(), rows: 1000 },
   swap1k: { setup: list => list.create(1000), run: list => list.swap(), rows: 1000 },
-  swap10k: { setup: list => list.create(10000), run: list => list.swap(), rows: 10000 },
   remove1k: { setup: list => list.create(1000), run: list => list.remove(3), rows: 999 },
   remove10k: { setup: list => list.create(10000), run: list => list.remove(3), rows: 9999 },
   clear1k: { setup: list => list.create(1000), run: list => list.clear(), rows: 0 },
@@ -75,29 +73,7 @@ function measuredRun(operation, list) {
   operation.run(list);
 }
 
-const eventFixtures = new Map();
-
 window.keyedPerf = {
-  leafBatch() {
-    const node = host(), keys = Int32Array.from({length: 10000}, (_, i) => i);
-    return () => { try { mountLeaves(node, keys); } finally { node.remove(); } };
-  },
-  retainEventRows(count, rows) {
-    if (!eventFixtures.has(count)) eventFixtures.set(count, eventRows(count));
-    const parent = host();
-    const release = eventFixtures.get(count)([parent, Int32Array.from({length: rows}, (_, i) => i)]);
-    return () => { release(); parent.remove(); };
-  },
-  eventBatch(count) {
-    const node = host(), [calls, release] = eventTargets(count)(node);
-    const target = node.querySelector("button:last-child");
-    const event = new MouseEvent("click", { bubbles: true });
-    return { run() {
-      const start = calls();
-      for (let i = 0; i < 10000; i++) target.dispatchEvent(event);
-      if (calls() !== start + 10000) throw Error("Lost delegated event");
-    }, release() { release(); node.remove(); } };
-  },
   modes: Object.keys(adapters),
   /// Modes with an arm adapter only; selectable with --modes.
   armModes: Object.keys(armAdapters).filter(mode => !(mode in adapters)),

@@ -35,7 +35,7 @@ let tests =
 
             test "Signal.update in Parallel.For" {
                 Expect.equal
-                    (codes "let f (s: Signal<int>) = Parallel.For (0, 4, fun _ -> Signal.update s ((+) 1)) |> ignore\n")
+                    (codes "let f (s: Signal<int>) = Parallel.For (0, 4, fun _ -> Signal.update ((+) 1) s) |> ignore\n")
                     [ "RAN013" ]
                     "update"
             }
@@ -97,7 +97,7 @@ let tests =
             test "Signal.update of each signal in Parallel.ForEach" {
                 Expect.equal
                     (codes
-                        "let f (signals: Signal<int> list) = Parallel.ForEach (signals, fun s -> Signal.update s ((+) 1)) |> ignore
+                        "let f (signals: Signal<int> list) = Parallel.ForEach (signals, fun s -> Signal.update ((+) 1) s) |> ignore
 ")
                     [ "RAN013" ]
                     "update target"

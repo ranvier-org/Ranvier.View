@@ -27,9 +27,7 @@ const outDir = argument("dist") ?? (pooled ? `generated-keyed-pooled/${label}` :
 const env = { ...process.env, RanvierCounters: "false", RANVIER_PERF_OUTPUT: outDir, ...(profile ? { RANVIER_PERF_PROFILE: "true" } : {}) };
 const port = Number(argument("port", 5187));
 
-const files = process.argv.includes("--template-parts")
-  ? [...new Set([...hashedSources, "tests/LoopBench.fs"])]
-  : hashedSources;
+const files = hashedSources;
 const sha = async path => createHash("sha256").update(await readFile(new URL(path, new URL("../../", import.meta.url)))).digest("hex");
 const hashes = async () => Object.fromEntries(await Promise.all(files.map(async path => [path, await sha(path)])));
 const sourcesAtStart = await hashes();
@@ -91,125 +89,11 @@ try {
   }
   if (!ready) throw Error(serverOutput);
 
-  const samples = [], heaps = [], domCalls = [], profiles = [], allocations = [], templateParts = [], walks = [];
+  const samples = [], heaps = [], domCalls = [], profiles = [], allocations = [];
   let chromiumVersion, modes, names;
   for (let replicate = 0; replicate < processes; replicate++) {
     const { page, cdp, errors, chromium } = await open();
     chromiumVersion = chromium;
-    if (argument("compare-dist")) {
-      const baseline = await browser.newPage();
-      const baselineRoot = resolve(cwd, argument("compare-dist"));
-      await baseline.route("**/*", async route => {
-        const path = new URL(route.request().url()).pathname;
-        if (path === "/benchmarks/frameworks/index.html" || /^\/assets\/[\w.-]+\.js$/.test(path))
-          await route.fulfill({path: resolve(baselineRoot, path.slice(1)), headers: { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", "content-type": path.endsWith(".js") ? "application/javascript" : "text/html" }});
-        else await route.abort();
-      });
-      await baseline.goto(page.url());
-      await baseline.waitForFunction(() => window.keyedPerf);
-      for (const operation of ["swap1k", "swap10k", "leaf10000"]) {
-        const paired = [[], []];
-        for (let round = 0; round < rounds + warmups; round++) {
-          for (const side of (round + replicate) % 2 ? [1, 0] : [0, 1]) {
-            const target = side ? page : baseline;
-            const ms = await target.evaluate(op => {
-              if (op !== "leaf10000") return window.keyedPerf.sample("ranvier", op);
-              const run = window.keyedPerf.leafBatch();
-              const start = performance.now(); run(); return performance.now() - start;
-            }, operation);
-            if (round >= warmups) paired[side].push(ms);
-          }
-        }
-        const result = { replicate, operation, baselineMs: median(paired[0]), candidateMs: median(paired[1]), paired };
-        templateParts.push(result);
-        console.log(JSON.stringify({ replicate, operation, baselineMs: result.baselineMs, candidateMs: result.candidateMs }));
-      }
-      await baseline.close();
-    }
-    if (process.argv.includes("--walk-probe")) {
-      const walkSamples = await page.evaluate(() => {
-        function general(root, walk, state) {
-          let node = root, at = 4;
-          for (let i = 0; i < walk.length; i++) {
-            const op = walk[i];
-            if (op === 0) node = node.firstChild;
-            else if (op === 1) node = node.nextSibling;
-            else if (op === 2) node = node.parentNode;
-            else state[at++] = node;
-          }
-        }
-        function flat(root, walk, state) {
-          let node = root.firstChild;
-          for (let at = 4; at < state.length; at++) {
-            state[at] = node;
-            node = node.nextSibling;
-          }
-        }
-        const samples = [];
-        for (const count of [1, 8, 32]) {
-          const root = document.createElement("div"), walk = [];
-          for (let i = 0; i < count; i++) {
-            root.append(document.createElement("button"));
-            walk.push(i ? 1 : 0, 3);
-          }
-          for (let round = 0; round < 12; round++) {
-            for (const collect of round % 2 ? [flat, general] : [general, flat]) {
-              const start = performance.now();
-              for (let i = 0; i < 5000; i++) {
-                const clone = root.cloneNode(true), state = new Array(4 + count);
-                collect(clone, walk, state);
-                if (state[count + 3] !== clone.lastChild) throw Error("Wrong collected target");
-              }
-              if (round >= 3) samples.push({count, flat: collect === flat, ms: performance.now() - start});
-            }
-          }
-        }
-        return samples;
-      });
-      for (const count of [1, 8, 32]) {
-        const times = flat => walkSamples.filter(s => s.count === count && s.flat === flat).map(s => s.ms);
-        const result = { replicate, walkTargets: count, generalMs: median(times(false)), flatMs: median(times(true)) };
-        walks.push(result);
-        console.log(JSON.stringify(result));
-      }
-    }
-    if (process.argv.includes("--template-parts")) {
-      const retainedRows = Number(argument("event-rows", 500));
-      const eventBatches = Number(argument("event-batches", 1));
-      for (const count of [0, 1, 8, 32]) {
-        await page.evaluate(count => { window.batch = count ? window.keyedPerf.eventBatch(count) : null; }, count);
-        const times = [];
-        for (let i = 0; i < rounds + warmups; i++) {
-          await page.evaluate(count => { window.runBatch = count ? window.batch.run : window.keyedPerf.leafBatch(); }, count);
-          const ms = await page.evaluate(batches => {
-            const start = performance.now();
-            for (let j = 0; j < batches; j++) window.runBatch();
-            return (performance.now() - start) / batches;
-          }, count ? eventBatches : 1);
-          if (i >= warmups) times.push(ms);
-        }
-        const result = { replicate, count, medianMs: median(times) };
-        if (count) {
-          await page.evaluate(n => window.keyedPerf.retainEventRows(n, 10)(), count);
-          await cdp.send("HeapProfiler.collectGarbage");
-          const before = await cdp.send("Runtime.getHeapUsage");
-          await page.evaluate(([n, rows]) => { window.releaseRows = window.keyedPerf.retainEventRows(n, rows); }, [count, retainedRows]);
-          await cdp.send("HeapProfiler.collectGarbage");
-          result.retainedBytesPerRow = ((await cdp.send("Runtime.getHeapUsage")).usedSize - before.usedSize) / retainedRows;
-          await page.evaluate(() => { window.releaseRows(); window.releaseRows = null; });
-        } else {
-          await page.evaluate(() => { window.runBatch = window.keyedPerf.leafBatch(); });
-          await cdp.send("HeapProfiler.collectGarbage");
-          await cdp.send("HeapProfiler.startSampling", { samplingInterval: 1024, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
-          await page.evaluate(() => window.runBatch());
-          const {profile} = await cdp.send("HeapProfiler.stopSampling");
-          result.sampledBytes = profile.samples.reduce((total, sample) => total + sample.size, 0);
-        }
-        console.log(JSON.stringify(result));
-        templateParts.push({ ...result, retainedRows, eventBatches });
-        await page.evaluate(() => window.batch?.release());
-      }
-    }
     let armModes;
     ({ modes, armModes, names } = await page.evaluate(() => ({ modes: window.keyedPerf.modes, armModes: window.keyedPerf.armModes, names: window.keyedPerf.operations })));
     modes = argument("modes") ? only([...modes, ...armModes], "modes") : modes; names = only(names, "ops");
@@ -280,7 +164,7 @@ try {
         profiles.push({ mode, operation: name, repeats, ...summarizeCpu(cpu) });
         console.log(`Profiled ${mode}/${name}`);
       }
-      for (const name of process.argv.includes("--no-alloc") ? [] : only(["create1k", "clear1k", "swap1k", "swap10k", "remove1k", "remove10k"], "ops")) for (const mode of modes) {
+      for (const name of process.argv.includes("--no-alloc") ? [] : only(["create1k", "clear1k", "swap1k", "remove1k", "remove10k"], "ops")) for (const mode of modes) {
         const runs = 10;
         await page.evaluate(({ mode, name, runs }) => { window.keyedSteps = Array.from({ length: runs }, () => window.keyedPerf.prepared(mode, name)); }, { mode, name, runs });
         await cdp.send("HeapProfiler.collectGarbage");
@@ -346,7 +230,7 @@ try {
       ...(argument("note") ? [argument("note")] : [])
     ],
     sourceHashes, built: build, bundleHash: servedBundle,
-    modes, operations: names, summaries, ratios, pairRatios, heaps, domCalls, samples, profiles, allocations, templateParts, walks
+    modes, operations: names, summaries, ratios, pairRatios, heaps, domCalls, samples, profiles, allocations
   };
   await mkdir(output, { recursive: true });
   await writeFile(`${output}/${label}.json`, JSON.stringify(result, null, 2) + "\n");

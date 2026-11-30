@@ -336,6 +336,7 @@ module Core =
         set
             [
                 "Ranvier.Signal`1"
+                "Ranvier.ReadOnlySignal`1"
                 "Ranvier.AsyncSource`1"
                 "Ranvier.Memo`1"
                 "Ranvier.AsyncMemo`1"
@@ -348,8 +349,9 @@ module Core =
     let private keyedTypes = set [ "Ranvier.Projection`2"; "Ranvier.Lookup`2" ]
 
     /// Whether `m` is a tracked read: `Value`, `TryValue` or `Status` of a node, `IsEdited` or `Upstream` of an
-    /// `Editable`, `Get`, `TryGet` or `Keys` of a projection or lookup, or `Get`, `TryGet` or `TryGetExisting`
-    /// (`MemoTable.get` / `MemoTable.tryGet`) of a memo table. `Peek` and `PeekResident` are untracked.
+    /// `Editable`, `Get`, `TryGet`, `TryRead` or `Keys` of a projection or lookup, or `Get`, `TryGet`, `TryRead` or
+    /// `TryGetExisting` (`MemoTable.get` / `MemoTable.tryGet` / `MemoTable.tryRead`) of a memo table. `Peek` and
+    /// `PeekResident` are untracked.
     let isReactiveRead (m: FSharpMemberOrFunctionOrValue) : bool =
         let entity = enclosing m
 
@@ -363,13 +365,19 @@ module Core =
         || (keyedTypes.Contains entity
             && (m.LogicalName = "Get"
                 || m.LogicalName = "TryGet"
+                || m.LogicalName = "TryRead"
                 || m.LogicalName = "get_Keys"))
         || (entity = "Ranvier.MemoTable`2"
             && (m.LogicalName = "Get"
                 || m.LogicalName = "TryGet"
+                || m.LogicalName = "TryRead"
                 || m.LogicalName = "TryGetExisting"))
         || (entity = "Ranvier.MemoTable"
-            && (m.LogicalName = "get" || m.LogicalName = "tryGet"))
+            && (m.LogicalName = "get"
+                || m.LogicalName = "tryGet"
+                || m.LogicalName = "tryRead"))
+        || (entity = "Ranvier.ReadOnlySignalModule"
+            && (m.LogicalName = "get" || m.LogicalName = "tryRead"))
 
     /// The `Ranvier.CE` computation-expression builder kind that declares or extends `m`.
     [<RequireQualifiedAccess>]
@@ -615,10 +623,14 @@ module Core =
                 "bindMemoTo"
                 "createAsync"
                 "createAsyncWith"
+                "createAsyncWithComparer"
+                "createOwningAsyncWithComparer"
                 "createAsyncWithPolicy"
                 "createOwningAsyncWithPolicy"
                 "createAsyncOn"
                 "createAsyncWithOn"
+                "createAsyncOnWithComparer"
+                "createOwningAsyncOnWithComparer"
                 "createAsyncOnWithPolicy"
                 "createOwningAsyncOnWithPolicy"
                 "createAsyncSource"
@@ -684,6 +696,7 @@ module Core =
                         "throttledLastWith"
                     ]
                 "Ranvier.SignalModule", combinators
+                "Ranvier.ReadOnlySignalModule", combinators
                 "Ranvier.MemoModule", combinators
                 "Ranvier.AsyncMemoModule", Set.add "bindWithPolicy" combinators
                 "Ranvier.AsyncSourceModule", combinators
@@ -826,12 +839,16 @@ module Core =
                 (Api, "createMemoWithOn", 0), context Pure.MemoRead 1 None
                 (Api, "createOwningMemoOnWithComparer", 1), context Pure.MemoRead 1 None
                 (Api, "createAsync", 0), context Pure.Async 2 (Some "createAsyncWith")
+                (Api, "createAsyncWithComparer", 1), context Pure.Async 2 (Some "createOwningAsyncWithComparer")
                 (Api, "createAsyncWithPolicy", 1), context Pure.Async 2 (Some "createOwningAsyncWithPolicy")
                 (Api, "createAsyncOn", 0), context Pure.AsyncRead 1 None
                 (Api, "createAsyncOn", 1), context Pure.Async 3 (Some "createAsyncWithOn")
+                (Api, "createAsyncOnWithComparer", 1), context Pure.AsyncRead 1 None
+                (Api, "createAsyncOnWithComparer", 2), context Pure.Async 3 (Some "createOwningAsyncOnWithComparer")
                 (Api, "createAsyncOnWithPolicy", 1), context Pure.AsyncRead 1 None
                 (Api, "createAsyncOnWithPolicy", 2), context Pure.Async 3 (Some "createOwningAsyncOnWithPolicy")
                 (Api, "createAsyncWithOn", 0), context Pure.AsyncRead 1 None
+                (Api, "createOwningAsyncOnWithComparer", 1), context Pure.AsyncRead 1 None
                 (Api, "createOwningAsyncOnWithPolicy", 1), context Pure.AsyncRead 1 None
                 (Api, "createEffectOn", 0), context Pure.EffectOn 1 None
                 (Api, "createEffectOnWithComparer", 1), context Pure.EffectOn 1 None
@@ -877,6 +894,8 @@ module Core =
                 ("Ranvier.TimedCombinators", "throttleLastWith", 2), context Pure.Timed 1 None
                 ("Ranvier.SignalModule", "map", 0), context Pure.Mapping 1 None
                 ("Ranvier.SignalModule", "map2", 0), context Pure.Mapping 2 None
+                ("Ranvier.ReadOnlySignalModule", "map", 0), context Pure.Mapping 1 None
+                ("Ranvier.ReadOnlySignalModule", "map2", 0), context Pure.Mapping 2 None
                 ("Ranvier.MemoModule", "map", 0), context Pure.Mapping 1 None
                 ("Ranvier.MemoModule", "map2", 0), context Pure.Mapping 2 None
                 ("Ranvier.AsyncMemoModule", "map", 0), context Pure.Mapping 1 None
@@ -941,8 +960,11 @@ module Core =
         else
             match enclosing m, m.LogicalName with
             | Api, ("createAsync" | "createAsyncWith") -> Some 0
-            | Api, ("createAsyncWithPolicy" | "createOwningAsyncWithPolicy" | "createAsyncOn" | "createAsyncWithOn") -> Some 1
-            | Api, ("createAsyncOnWithPolicy" | "createOwningAsyncOnWithPolicy") -> Some 2
+            | Api,
+              ("createAsyncWithPolicy" | "createOwningAsyncWithPolicy" | "createAsyncWithComparer" | "createOwningAsyncWithComparer" | "createAsyncOn" | "createAsyncWithOn") ->
+                Some 1
+            | Api, ("createAsyncOnWithPolicy" | "createOwningAsyncOnWithPolicy" | "createAsyncOnWithComparer" | "createOwningAsyncOnWithComparer") ->
+                Some 2
             | "Ranvier.AsyncMemoModule", "bind" -> Some 0
             | "Ranvier.AsyncMemoModule", "bindWithPolicy" -> Some 1
             | "Ranvier.AsyncSourceModule", "bind" -> Some 0
@@ -965,9 +987,12 @@ module Core =
                 (Api, "createEffectNode", 0), 1
                 (Api, "createAsyncWith", 0), 2
                 (Api, "createAsyncWithOn", 1), 3
+                (Api, "createOwningAsyncWithComparer", 1), 2
+                (Api, "createOwningAsyncOnWithComparer", 2), 3
                 (Api, "createOwningAsyncWithPolicy", 1), 2
                 (Api, "createOwningAsyncOnWithPolicy", 2), 3
                 ("Ranvier.SignalModule", "bind", 0), 1
+                ("Ranvier.ReadOnlySignalModule", "bind", 0), 1
                 ("Ranvier.MemoModule", "bind", 0), 1
             ]
 
@@ -991,6 +1016,8 @@ module Core =
         || (enclosing m = Api
             && (m.LogicalName.StartsWith ("createAsync", StringComparison.Ordinal)
                 || m.LogicalName.StartsWith ("createStream", StringComparison.Ordinal)
+                || m.LogicalName = "createOwningAsyncWithComparer"
+                || m.LogicalName = "createOwningAsyncOnWithComparer"
                 || m.LogicalName = "createOwningAsyncWithPolicy"
                 || m.LogicalName = "createOwningAsyncOnWithPolicy"))
         || (enclosing m = "Ranvier.AsyncMemoModule"
@@ -1134,6 +1161,8 @@ module Core =
                 (Api, "createEffectOnWithComparer", 2), 1
                 (Api, "createAsyncOn", 1), 3
                 (Api, "createAsyncWithOn", 1), 3
+                (Api, "createAsyncOnWithComparer", 2), 3
+                (Api, "createOwningAsyncOnWithComparer", 2), 3
                 (Api, "createAsyncOnWithPolicy", 2), 3
                 (Api, "createOwningAsyncOnWithPolicy", 2), 3
                 (Api, "createStreamOn", 1), 2
@@ -1141,6 +1170,9 @@ module Core =
                 ("Ranvier.SignalModule", "map", 0), 1
                 ("Ranvier.SignalModule", "map2", 0), 2
                 ("Ranvier.SignalModule", "bind", 0), 1
+                ("Ranvier.ReadOnlySignalModule", "map", 0), 1
+                ("Ranvier.ReadOnlySignalModule", "map2", 0), 2
+                ("Ranvier.ReadOnlySignalModule", "bind", 0), 1
                 ("Ranvier.MemoModule", "map", 0), 1
                 ("Ranvier.MemoModule", "map2", 0), 2
                 ("Ranvier.MemoModule", "bind", 0), 1
