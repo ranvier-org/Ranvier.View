@@ -16,7 +16,7 @@
     <!--
     `RanvierViewInspect=true` compiles the view's inspection registry and `Debug` into Fable builds
     (`RANVIER_VIEW_INSPECT`). Debug defaults to on; any other configuration defaults to off. .NET builds of
-    Ranvier.View.Dom always hold the registry.
+    Ranvier.View.Dom always hold the registry, and mounts register in it once `Debug.enable` runs.
     -->
     <PropertyGroup>
         <RanvierViewInspect Condition="'$(RanvierViewInspect)' == '' and '$(Configuration)' == 'Debug'">true</RanvierViewInspect>

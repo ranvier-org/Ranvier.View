@@ -270,4 +270,34 @@ let tests =
                 (session :> System.IDisposable).Dispose()
                 Expect.isEmpty (Inspect.instancesOf (unbox shared.Native)) "all instance cleanups ran"
                 Expect.isNone (Inspect.probeOf (unbox shared.Native)) "no fallback instance survives"
+
+            // Sequenced: the switch is process-wide, and the parallel tests read it.
+            testSequenced
+            <| testCase "a view mounted with inspection off registers nothing and refuses a dump" (fun () ->
+                try
+                    use session =
+                        Twin.mountView TwinMount.defaults (fun context ->
+                            Inspect.enabled <- false
+                            Program.run (Component.render childAfterList [| 1; 2 |]) context.Backend)
+
+                    let rec natives (node: TwinNode) : Ranvier.Dom.Node list =
+                        [
+                            yield unbox node.Native
+
+                            for child in node.Children do
+                                yield! natives child
+                        ]
+
+                    let nodes = natives (Bridge.nodeOf session.Host)
+                    Expect.isEmpty (probes session) "region, mount and instance probes"
+                    Expect.isFalse (nodes |> List.exists Inspect.isBound) "bound text marks"
+
+                    Expect.isTrue
+                        (nodes
+                         |> List.forall (fun node -> Inspect.rowKeyOf node = None))
+                        "row keys"
+
+                    Expect.throwsT<System.InvalidOperationException> (fun () -> session.Dump () |> ignore) "dump"
+                finally
+                    Debug.enable ())
         ]

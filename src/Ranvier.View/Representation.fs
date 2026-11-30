@@ -133,12 +133,17 @@ type KeyedItems =
 
 /// <summary>Constructors and accessors of <c>KeyedItems</c>.</summary>
 module KeyedItems =
-    /// <summary>The items as an <c>obj</c> array; an item of a reference type keeps its reference, and Fable returns the array itself.</summary>
+    /// <summary>
+    /// The items as an <c>obj</c> array. Fable, and .NET for an array of a reference type, return the array itself; an
+    /// array of a value type is copied with each item boxed.
+    /// </summary>
     let inline internal boxAll (items: 'item array) : obj array =
 #if FABLE_COMPILER
         unbox items
 #else
-        Array.map box items
+        match box items with
+        | :? (obj array) as shared -> shared
+        | _ -> Array.map box items
 #endif
 
     /// <summary>The key of a boxed <c>(key, value)</c> pair.</summary>

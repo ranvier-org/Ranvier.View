@@ -143,6 +143,19 @@ let private nonBubbling () =
     dispatchFocus input
     equal 1 focused
 
+let private directRemoval () =
+    let input = element "input"
+    let mutable focused = 0
+
+    let remove =
+        DomEvents.listenDirect (box input) "focus" (fun _ -> focused <- focused + 1)
+
+    dispatchFocus input
+    equal 1 focused
+    remove ()
+    dispatchFocus input
+    equal 1 focused
+
 let private moved () =
     use graph = new Graph ()
     let first, second = element "main", element "main"
@@ -390,6 +403,7 @@ let cases: Conformance.Case array =
             "nested keyed mounts dispatch a click once per handler", fun () -> nested false
             "stopPropagation stops delegated ancestors", fun () -> nested true
             "non-bubbling events use direct listeners removed on disposal", nonBubbling
+            "a direct listener's removal detaches the listener it added", directRemoval
             "moved mounts dispatch from their new host", moved
             "a shared host keeps one listener until its last mount is disposed", sharedHost
             "disposing a mount on one host leaves another host's dispatch and listener unchanged", independentHosts

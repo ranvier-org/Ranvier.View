@@ -1634,7 +1634,9 @@ and [<Sealed; AllowNullLiteral>] private Row(first: Node, last: Node) =
 /// While <c>hydration</c> returns a cursor, a row adopts the server nodes at the cursor instead, and they stay in place.
 /// </summary>
 and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.HydrationCursor) =
+    // The roots of the row being built: `roots[0 .. rootCount - 1]`. The list keeps its capacity from row to row.
     let roots = ResizeArray<Node>()
+    let mutable rootCount = 0
     let mutable staging: DocumentFragment = Unchecked.defaultof<_>
     let mutable settingUp = false
     let mutable setupFailure: exn option = None
@@ -1642,6 +1644,21 @@ and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.Hydrati
     let mutable placement: PlacementPass = null
     // The cursor of the row being built; null outside Build and for a row created fresh.
     let mutable cursor: TemplateDom.HydrationCursor = null
+
+    let addRoot (node: Node) =
+        if rootCount < roots.Count then
+            roots[rootCount] <- node
+        else
+            roots.Add node
+
+        rootCount <- rootCount + 1
+
+    // Releases the references to the built row's roots, so a removed row's nodes become collectable.
+    let clearRoots () =
+        for index in 0 .. rootCount - 1 do
+            roots[index] <- Unchecked.defaultof<_>
+
+        rootCount <- 0
 
     // Removes the `<!--!-->` separator at the cursor, recording its reinsertion.
     let removeSeparator () =
@@ -1663,7 +1680,7 @@ and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.Hydrati
             raise (TemplateDom.mismatch "#0" "<!--ranvier:row-->" (TemplateDom.describe marker))
 
         cursor.Next <- nextOrNull marker
-        roots.Add marker
+        addRoot marker
 
     let setup: Setup =
         {
@@ -1700,28 +1717,27 @@ and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.Hydrati
 
                 materialise.Invoke (current, this :> TemplateDom.MountServices, row)
 
-                if roots.Count = 0 && not (isNull cursor) then
+                if rootCount = 0 && not (isNull cursor) then
                     adoptRowMarker ()
             with _ ->
                 if not adopted then
-                    for index in 0 .. roots.Count - 1 do
+                    for index in 0 .. rootCount - 1 do
                         remove roots[index]
 
-                roots.Clear ()
+                clearRoots ()
                 reraise ()
         finally
             settingUp <- false
             placement <- null
             cursor <- null
 
-        if roots.Count = 0 then
+        if rootCount = 0 then
             let marker = comment "ranvier:row"
             this.Staging.appendChild marker |> ignore
-            roots.Add marker
+            addRoot marker
 
-        let built = Row (roots[0], roots[roots.Count - 1], Adopted = adopted)
-        // Cleared once the row is built, so a removed row's nodes become collectable.
-        roots.Clear ()
+        let built = Row (roots[0], roots[rootCount - 1], Adopted = adopted)
+        clearRoots ()
         built
 
     interface TemplateDom.MountServices with
@@ -1729,7 +1745,7 @@ and private RowBuilder(state: MountState, hydration: unit -> TemplateDom.Hydrati
             if isNull cursor then
                 this.Staging.appendChild node |> ignore
 
-            roots.Add node
+            addRoot node
 
         member _.Setup = setup
 
@@ -2595,20 +2611,21 @@ and [<Sealed>] private ViewBoundary
     /// </summary>
     member this.Start() =
 #if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
-        Api.onCleanup (
-            Inspect.register
-                regionStart
-                (Inspect.BoundaryProbe (
-                    parentPath.Row (region, -1),
-                    fun () ->
-                        if failed then
-                            Inspect.Failed (failure, generation)
-                        elif waiting > 0 || not revealed then
-                            Inspect.Pending (waiting, revealed)
-                        else
-                            Inspect.Ready
-                ))
-        )
+        if Inspect.enabled then
+            Api.onCleanup (
+                Inspect.register
+                    regionStart
+                    (Inspect.BoundaryProbe (
+                        parentPath.Row (region, -1),
+                        fun () ->
+                            if failed then
+                                Inspect.Failed (failure, generation)
+                            elif waiting > 0 || not revealed then
+                                Inspect.Pending (waiting, revealed)
+                            else
+                                Inspect.Ready
+                    ))
+            )
 #endif
         wake <- Api.createSignal 0
         pending <- Api.createSignal false
@@ -3272,12 +3289,15 @@ and internal MountState
 
                 root.MarkAttached ()
 #if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
-                let queued, flushing =
-                    match scheduling with
-                    | Queued queue -> true, (fun () -> this.PassDepth > 0 || queue.Flushing)
-                    | Synchronous -> false, (fun () -> this.PassDepth > 0)
+                if Inspect.enabled then
+                    let queued, flushing =
+                        match scheduling with
+                        | Queued queue -> true, (fun () -> this.PassDepth > 0 || queue.Flushing)
+                        | Synchronous -> false, (fun () -> this.PassDepth > 0)
 
-                root.OnCleanup (Inspect.register range.First (Inspect.MountProbe ((fun () -> root.Phase), queued, flushing, identity.Prefix, graph)))
+                    root.OnCleanup (
+                        Inspect.register range.First (Inspect.MountProbe ((fun () -> root.Phase), queued, flushing, identity.Prefix, graph))
+                    )
 #endif
                 delegateAt host
 
@@ -4282,23 +4302,24 @@ and internal MountState
                                     previousRows <- next
 
 #if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
-                                    let keyLimit = min previousKeys.Length next.Length
+                                    if Inspect.enabled then
+                                        let keyLimit = min previousKeys.Length next.Length
 
-                                    if keyMovedOnly then
-                                        for k = 0 to moved.Count - 1 do
-                                            let index = at moved k
+                                        if keyMovedOnly then
+                                            for k = 0 to moved.Count - 1 do
+                                                let index = at moved k
 
-                                            if index < keyLimit then
+                                                if index < keyLimit then
+                                                    let row = item next index
+
+                                                    if not (isNull row) then
+                                                        Inspect.rememberRowKey row.First (item previousKeys index)
+                                        else
+                                            for index = keyLeading to keyLimit - 1 - keyTrailing do
                                                 let row = item next index
 
                                                 if not (isNull row) then
                                                     Inspect.rememberRowKey row.First (item previousKeys index)
-                                    else
-                                        for index = keyLeading to keyLimit - 1 - keyTrailing do
-                                            let row = item next index
-
-                                            if not (isNull row) then
-                                                Inspect.rememberRowKey row.First (item previousKeys index)
 #endif
 
                                     if authored then
@@ -4325,25 +4346,26 @@ and internal MountState
             // The reconcile effect's node: stale once the region's source changed after its last pass.
             let reconcileNode = ref Unchecked.defaultof<INode>
 
-            Api.onCleanup (
-                Inspect.register
-                    regionStart
-                    (Inspect.ListProbe (
-                        parentPath.Row (region, -1)
-                        , fun () ->
-                            if isNull previousKeys then
-                                [||]
-                            else
-                                [|
-                                    for index in 0 .. min previousKeys.Length previousRows.Length - 1 do
-                                        let row = item previousRows index
+            if Inspect.enabled then
+                Api.onCleanup (
+                    Inspect.register
+                        regionStart
+                        (Inspect.ListProbe (
+                            parentPath.Row (region, -1)
+                            , fun () ->
+                                if isNull previousKeys then
+                                    [||]
+                                else
+                                    [|
+                                        for index in 0 .. min previousKeys.Length previousRows.Length - 1 do
+                                            let row = item previousRows index
 
-                                        if not (isNull row) then
-                                            item previousKeys index, row.First
-                                |]
-                        , fun () -> Inspect.isStale reconcileNode.Value
-                    ))
-            )
+                                            if not (isNull row) then
+                                                item previousKeys index, row.First
+                                    |]
+                            , fun () -> Inspect.isStale reconcileNode.Value
+                        ))
+                )
 #endif
             version <- Api.createSignal 0
 
@@ -4575,24 +4597,25 @@ and internal MountState
 
         site.Own (fun () ->
 #if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
-            Api.onCleanup (
-                Inspect.register
-                    regionStart
-                    (Inspect.ArmProbe (
-                        parentPath.Row (region, -1)
-                        , fun () ->
-                            let definition =
-                                if isNull (box armItem) then
-                                    Unchecked.defaultof<_>
-                                else
-                                    match armItem.Peek with
-                                    | :? Template.Arm as arm -> arm.Definition
-                                    | _ -> Unchecked.defaultof<_>
+            if Inspect.enabled then
+                Api.onCleanup (
+                    Inspect.register
+                        regionStart
+                        (Inspect.ArmProbe (
+                            parentPath.Row (region, -1)
+                            , fun () ->
+                                let definition =
+                                    if isNull (box armItem) then
+                                        Unchecked.defaultof<_>
+                                    else
+                                        match armItem.Peek with
+                                        | :? Template.Arm as arm -> arm.Definition
+                                        | _ -> Unchecked.defaultof<_>
 
-                            struct (armKey, definition)
-                        , fun () -> Inspect.isStale (box selection :?> INode)
-                    ))
-            )
+                                struct (armKey, definition)
+                            , fun () -> Inspect.isStale (box selection :?> INode)
+                        ))
+                )
 #endif
             items <- Api.createMemo (fun _ -> read ())
 
@@ -4640,7 +4663,8 @@ and internal MountState
         site.LaidOut.Add row
         holeContainer.Place ()
 #if RANVIER_VIEW_INSPECT || !FABLE_COMPILER
-        Api.onCleanup (Inspect.register regionStart (Inspect.HoleProbe (parentPath.Row (region, -1))))
+        if Inspect.enabled then
+            Api.onCleanup (Inspect.register regionStart (Inspect.HoleProbe (parentPath.Row (region, -1))))
 #endif
 
     /// <summary>Mounts a boundary between the markers. Its content's bindings report to the boundary, and its pending view's bindings to this mount's boundary, or to the view's own mount outside every boundary.</summary>

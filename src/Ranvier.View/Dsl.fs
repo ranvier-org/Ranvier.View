@@ -79,11 +79,11 @@ module Builders =
             // Reads shared without the lock; null re-checks under the lock.
             if isNull (box EmptyArm.shared) then
 #if FABLE_COMPILER
-                EmptyArm.shared <- DslParts.defineView (fun _ (_: unit -> unit) -> ()) (DslParts.fragment [||])
+                EmptyArm.shared <- DslParts.definePropsOnly (fun (_: unit -> unit) -> ()) (DslParts.fragment [||])
 #else
                 lock typeof<EmptyArm> (fun () ->
                     if isNull (box EmptyArm.shared) then
-                        EmptyArm.shared <- DslParts.defineView (fun _ (_: unit -> unit) -> ()) (DslParts.fragment [||]))
+                        EmptyArm.shared <- DslParts.definePropsOnly (fun (_: unit -> unit) -> ()) (DslParts.fragment [||]))
 #endif
             EmptyArm.shared
 
@@ -322,7 +322,7 @@ module Builders =
 
     /// <summary>An arm definition whose instance is its props.</summary>
     let armOf (view: TemplateView<unit -> 'payload>) : Component<unit -> 'payload> =
-        DslParts.defineView (fun _ payload -> payload) view
+        DslParts.definePropsOnly (fun payload -> payload) view
 
     /// <summary>An arm that renders <c>definition</c>; its props read the payload of the arm currently selected.</summary>
     let arm (definition: Component<unit -> 'payload>) (payload: 'payload) : Arm =
@@ -356,7 +356,7 @@ module Builders =
         (items: 'inst -> 'item array)
         (row: TemplateView<unit -> 'item>)
         : TemplateView<'inst> =
-        each key items (DslParts.defineView (fun _ (current: unit -> 'item) -> current) row)
+        each key items (DslParts.definePropsOnly (fun (current: unit -> 'item) -> current) row)
 
     /// <summary>One row per item; a row's instance is the item it was created for, and items with equal keys keep their row.</summary>
     let forEachFixed<'inst, 'item, 'key when 'key: equality>
@@ -364,12 +364,12 @@ module Builders =
         (items: 'inst -> 'item array)
         (row: TemplateView<'item>)
         : TemplateView<'inst> =
-        each key items (DslParts.defineView (fun _ (current: unit -> 'item) -> current ()) row)
+        each key items (DslParts.definePropsOnly (fun (current: unit -> 'item) -> current ()) row)
 
     /// <summary>Renders <c>content</c> while <c>condition</c> holds; a change to false runs its cleanups and removes its nodes.</summary>
     let show (condition: 'inst -> bool) (content: TemplateView<'inst>) : TemplateView<'inst> =
         let shown =
-            DslParts.defineView (fun _ (current: unit -> 'inst) -> current ()) content
+            DslParts.definePropsOnly (fun (current: unit -> 'inst) -> current ()) content
 
         let hidden = emptyArm ()
 
@@ -380,10 +380,10 @@ module Builders =
     /// <summary>Renders <c>content</c> while <c>condition</c> holds and <c>fallback</c> otherwise; each change of the condition remounts.</summary>
     let showElse (condition: 'inst -> bool) (content: TemplateView<'inst>) (fallback: TemplateView<'inst>) : TemplateView<'inst> =
         let shown =
-            DslParts.defineView (fun _ (current: unit -> 'inst) -> current ()) content
+            DslParts.definePropsOnly (fun (current: unit -> 'inst) -> current ()) content
 
         let other =
-            DslParts.defineView (fun _ (current: unit -> 'inst) -> current ()) fallback
+            DslParts.definePropsOnly (fun (current: unit -> 'inst) -> current ()) fallback
 
         matchWith
             (fun instance ->

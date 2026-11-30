@@ -5,6 +5,9 @@ open Expecto
 
 [<EntryPoint>]
 let main argv =
+    // The conformance cases include the dump checks.
+    Ranvier.View.Dom.Debug.enable ()
+
     let run () =
         if argv = [| "--cleanup-egl" |] then
             let checks = Support.onHostThread CleanupFaultChecks.runEgl

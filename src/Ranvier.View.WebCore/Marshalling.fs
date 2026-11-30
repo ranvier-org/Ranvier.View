@@ -6,15 +6,20 @@ open System.Runtime.InteropServices
 open RanvierWebCoreAbi
 
 /// <summary>Keeps pinned container arrays and UTF-8 buffers alive until the native call returns.</summary>
+/// <remarks>Each list is created with its first entry.</remarks>
 [<Sealed>]
 type internal InputScope() =
-    let pins = List<GCHandle>()
-    let strings = List<nativeint>()
-    let transitionCallbacks = List<nativeint>()
+    let mutable pins: List<GCHandle> = null
+    let mutable strings: List<nativeint> = null
+    let mutable transitionCallbacks: List<nativeint> = null
 
     /// <summary>Keeps a native update callback reference through the call; a started transition retains its own.</summary>
     member _.ViewTransitionCallback(session: Session, update: unit -> unit) =
         let callback = ViewTransitionCallbacks.create session update
+
+        if isNull transitionCallbacks then
+            transitionCallbacks <- List<nativeint>()
+
         transitionCallbacks.Add callback
         callback
 
@@ -23,6 +28,10 @@ type internal InputScope() =
             0n
         else
             let pin = GCHandle.Alloc (values, GCHandleType.Pinned)
+
+            if isNull pins then
+                pins <- List<GCHandle>()
+
             pins.Add pin
             pin.AddrOfPinnedObject ()
 
@@ -31,6 +40,10 @@ type internal InputScope() =
             0n
         else
             let pointer = Marshal.StringToCoTaskMemUTF8 value
+
+            if isNull strings then
+                strings <- List<nativeint>()
+
             strings.Add pointer
             pointer
 
@@ -62,16 +75,20 @@ type internal InputScope() =
 
     interface IDisposable with
         member _.Dispose() =
-            for pin in pins do
-                pin.Free ()
+            if not (isNull pins) then
+                for index in 0 .. pins.Count - 1 do
+                    pins[index].Free()
 
-            for pointer in strings do
-                Marshal.FreeCoTaskMem pointer
+                pins.Clear ()
 
-            pins.Clear ()
-            strings.Clear ()
+            if not (isNull strings) then
+                for index in 0 .. strings.Count - 1 do
+                    Marshal.FreeCoTaskMem strings[index]
 
-            for callback in transitionCallbacks do
-                NativeDom.rv_dom_view_transition_update_callback_release callback
+                strings.Clear ()
 
-            transitionCallbacks.Clear ()
+            if not (isNull transitionCallbacks) then
+                for index in 0 .. transitionCallbacks.Count - 1 do
+                    NativeDom.rv_dom_view_transition_update_callback_release transitionCallbacks[index]
+
+                transitionCallbacks.Clear ()

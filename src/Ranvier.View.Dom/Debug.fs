@@ -1027,8 +1027,28 @@ let private captureHead (options: DumpOptions) (root: Node) =
     else
         [||]
 
-/// <summary>The dump of the nodes under <c>root</c>, with the probes registered on them.</summary>
+/// <summary>
+/// Turns on inspection for the process: views mounted after the call register the probes that <c>capture</c>,
+/// <c>nodeAt</c> and <c>excerpt</c> read. A build compiled with <c>RANVIER_VIEW_INSPECT</c> registers them from the start.
+/// </summary>
+let enable () =
+#if FABLE_COMPILER
+    ()
+#else
+    Inspect.enabled <- true
+#endif
+
+let private requireInspection () =
+    if not Inspect.enabled then
+        raise (InvalidOperationException "Debug.dump requires inspection: call Debug.enable () before the view mounts")
+
+/// <summary>
+/// The dump of the nodes under <c>root</c>, with the probes registered on them; raises <c>InvalidOperationException</c>
+/// off the graph's thread or before <c>enable</c>.
+/// </summary>
 let captureNode (options: DumpOptions) (graph: Graph) (root: Node) : Dump =
+    requireInspection ()
+
     if not graph.IsOnGraphThread then
         raise (InvalidOperationException "Debug.dump ran off the graph's thread")
 
@@ -1049,8 +1069,12 @@ let captureNode (options: DumpOptions) (graph: Graph) (root: Node) : Dump =
             Head = captureHead options root
         })
 
-/// <summary>The dump of <c>mounted</c>; raises <c>InvalidOperationException</c> during a flush or off the graph's thread.</summary>
+/// <summary>
+/// The dump of <c>mounted</c>; raises <c>InvalidOperationException</c> during a flush, off the graph's thread or before
+/// <c>enable</c>.
+/// </summary>
 let capture (options: DumpOptions) (mounted: Mounting.Mounted) : Dump =
+    requireInspection ()
     let graph = mounted.Graph
 
     if not graph.IsOnGraphThread then

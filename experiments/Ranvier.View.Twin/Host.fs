@@ -4,13 +4,17 @@ open System
 open Ranvier.View
 open Ranvier.View.Testing
 
-/// <summary>A twin document with its clock, installed as the thread's DOM host until the document is disposed.</summary>
+/// <summary>
+/// A twin document with its clock, installed as the thread's DOM host until the document is disposed. Creating one turns on
+/// inspection for the process (<c>Debug.enable</c>).
+/// </summary>
 [<Sealed>]
 type TwinHost private (document: TwinDocument, clock: TwinClock) =
     member _.Document = document
     member _.Clock = clock
 
     static member Create() : TwinHost =
+        Ranvier.View.Dom.Debug.enable ()
         Events.ensure ()
         SelectorMembers.ensure ()
         let document = new TwinDocument ()
