@@ -14,8 +14,14 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parent
 SDK = '10.0.403'
-PATCHED_SOURCE_SHA256 = 'fdd4a841175a87f2ec4ea4e849a79f333f97fb155af1e76ecde7a9229fe407f2'
-EXPRESSION_SOURCE = 'src/Compiler/Symbols/Exprs.fs'
+# SHA-256 of each source file after compiler.patch: Exprs.fs carries the expression-conversion guard,
+# Caches.fs/Caches.fsi carry the dotnet/fsharp#20758 port that removes the Cache finalizer.
+PATCHED_SOURCES = {
+    'src/Compiler/Symbols/Exprs.fs': 'fdd4a841175a87f2ec4ea4e849a79f333f97fb155af1e76ecde7a9229fe407f2',
+    'src/Compiler/Utilities/Caches.fs': '5194d70d7b535e94c38c981d4fe8416d707f7f8886c64ec1816502f38635308e',
+    'src/Compiler/Utilities/Caches.fsi': '33cc2a99a3fcb2f8ed5b19dc88f4334d86a72615ea95d73798affbe5b4657a78',
+}
+HUNK_HEADER = re.compile(r'@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@\n')
 
 
 def sha256(content):
@@ -42,7 +48,7 @@ def fetch_source(source, manifest):
         target = destination(source, name)
         if target.is_file():
             content = target.read_bytes()
-            if git_blob(content) == expected or (name == EXPRESSION_SOURCE and sha256(content) == PATCHED_SOURCE_SHA256):
+            if git_blob(content) == expected or sha256(content) == PATCHED_SOURCES.get(name):
                 return
             raise ValueError(f'Existing source differs from its pin: {name}')
         url = f'https://raw.githubusercontent.com/dotnet/dotnet/{manifest["pin"]}/src/fsharp/{name}'
@@ -58,29 +64,63 @@ def fetch_source(source, manifest):
         list(pool.map(fetch, manifest['gitBlobs'].items()))
 
 
-def apply_guard(source, spec, manifest):
+def parse_patch(patch):
+    """Maps each path in a unified diff to its hunks, as (original, patched) byte pairs in file order."""
+    lines = patch.decode().splitlines(keepends=True)
+    files = {}
+    hunks = None
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if line.startswith('--- a/'):
+            name = line[len('--- a/'):].rstrip('\n')
+            if index + 1 == len(lines) or lines[index + 1] != f'+++ b/{name}\n' or name in files:
+                raise ValueError(f'Unexpected compiler patch file header at line {index + 1}.')
+            hunks = files[name] = []
+            index += 2
+            continue
+        header = HUNK_HEADER.fullmatch(line)
+        if hunks is None or not header:
+            raise ValueError(f'Unexpected compiler patch line {index + 1}.')
+        old_count, new_count = (int(count or 1) for count in header.groups())
+        old, new = [], []
+        index += 1
+        while len(old) < old_count or len(new) < new_count:
+            if index == len(lines) or lines[index][:1] not in (' ', '-', '+'):
+                raise ValueError(f'Truncated compiler patch hunk at line {index + 1}.')
+            tag, text = lines[index][0], lines[index][1:]
+            if tag != '+':
+                old.append(text)
+            if tag != '-':
+                new.append(text)
+            index += 1
+        if len(old) != old_count or len(new) != new_count:
+            raise ValueError(f'Compiler patch hunk ending at line {index} differs from its header counts.')
+        hunks.append((''.join(old).encode(), ''.join(new).encode()))
+    return files
+
+
+def apply_patch(source, spec, manifest):
     patch = (ROOT / 'compiler.patch').read_bytes()
     if sha256(patch) != spec['sourceGuardSha256']:
         raise ValueError('Compiler patch differs from its reviewed pin.')
-    target = destination(source, EXPRESSION_SOURCE)
-    content = target.read_bytes()
-    if sha256(content) == PATCHED_SOURCE_SHA256:
-        return
-    if git_blob(content) != manifest['gitBlobs'][EXPRESSION_SOURCE]:
-        raise ValueError('Compiler expression source differs from its original Git blob.')
-    lines = patch.decode().splitlines(keepends=True)
-    hunks = [index for index, line in enumerate(lines) if line.startswith('@@ ')]
-    if len(hunks) != 1:
-        raise ValueError('Expected the reviewed single source-guard hunk.')
-    body = lines[hunks[0] + 1:]
-    old = ''.join(line[1:] for line in body if line.startswith((' ', '-'))).encode()
-    new = ''.join(line[1:] for line in body if line.startswith((' ', '+'))).encode()
-    if content.count(old) != 1:
-        raise ValueError('Source-guard context is not unique.')
-    patched = content.replace(old, new, 1)
-    if sha256(patched) != PATCHED_SOURCE_SHA256:
-        raise ValueError('Patched expression source differs from its reviewed bytes.')
-    target.write_bytes(patched)
+    files = parse_patch(patch)
+    if set(files) != set(PATCHED_SOURCES):
+        raise ValueError('Compiler patch files differ from the reviewed patched sources.')
+    for name, hunks in files.items():
+        target = destination(source, name)
+        content = target.read_bytes()
+        if sha256(content) == PATCHED_SOURCES[name]:
+            continue
+        if git_blob(content) != manifest['gitBlobs'][name]:
+            raise ValueError(f'Compiler source differs from its original Git blob: {name}')
+        for old, new in hunks:
+            if content.count(old) != 1:
+                raise ValueError(f'Compiler patch context is not unique: {name}')
+            content = content.replace(old, new, 1)
+        if sha256(content) != PATCHED_SOURCES[name]:
+            raise ValueError(f'Patched compiler source differs from its reviewed bytes: {name}')
+        target.write_bytes(content)
 
 
 def sdk_path(dotnet):
@@ -119,7 +159,7 @@ def build(source, work, dotnet, spec):
                *['-p:' + value for value in properties]]
     started = time.monotonic()
     receipt = {'command': command, 'sdk': SDK, 'sourceCommit': spec['compilerSourceCommit'],
-               'patchSha256': spec['sourceGuardSha256'], 'sourceSha256': PATCHED_SOURCE_SHA256,
+               'patchSha256': spec['sourceGuardSha256'], 'patchedSources': PATCHED_SOURCES,
                'restoreConfigSha256': sha256(restore_config.read_bytes()),
                'packageCache': str(work / 'packages')}
     process = None
@@ -176,11 +216,11 @@ def main():
     source = work / 'source'
     source.mkdir(parents=True, exist_ok=True)
     fetch_source(source, manifest)
-    apply_guard(source, spec, manifest)
+    apply_patch(source, spec, manifest)
     (work / 'compiler-source-receipt.json').write_text(json.dumps({
         'sourceCommit': manifest['pin'], 'sourceManifestSha256': sha256((ROOT / 'compiler-sources.json').read_bytes()),
         'files': len(manifest['gitBlobs']), 'sourceBytes': manifest['sourceBytes'],
-        'patchSha256': spec['sourceGuardSha256'], 'patchedSourceSha256': PATCHED_SOURCE_SHA256,
+        'patchSha256': spec['sourceGuardSha256'], 'patchedSources': PATCHED_SOURCES,
     }, indent=2) + '\n')
     if not arguments.prepare_only:
         dotnet = shutil.which(arguments.dotnet)

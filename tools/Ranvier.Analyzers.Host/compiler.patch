@@ -11,3 +11,133 @@
  
              | TOp.ILAsm ([ ILConvertOp convertOp1; ILConvertOp convertOp2 ], _), _, [arg] -> 
                  let ty1 = tyOfExpr g arg
+--- a/src/Compiler/Utilities/Caches.fs
++++ b/src/Compiler/Utilities/Caches.fs
+@@ -20,7 +20,6 @@
+     let allCounters = [ adds; updates; hits; misses; evictions; evictionFails ]
+ 
+     let creations = Meter.CreateCounter<int64>("creations", "count")
+-    let disposals = Meter.CreateCounter<int64>("disposals", "count")
+ 
+     let mutable private nextCacheId = 0
+ 
+@@ -39,7 +38,6 @@
+     let Eviction (tags: inref<TagList>) = evictions.Add(1L, &tags)
+     let EvictionFail (tags: inref<TagList>) = evictionFails.Add(1L, &tags)
+     let Created (tags: inref<TagList>) = creations.Add(1L, &tags)
+-    let Disposed (tags: inref<TagList>) = disposals.Add(1L, &tags)
+ 
+     type Stats() =
+         let totals = Map [ for counter in allCounters -> counter.Name, ref 0L ]
+@@ -249,6 +247,24 @@
+     | Add of 'Entity * 'Target
+     | Update of 'Entity
+ 
++module EvictionProcessor =
++    // Shared work queue for all caches running in EvictionMode.MailboxProcessor.
++    let private agent =
++        MailboxProcessor.Start(
++            (fun inbox ->
++                let rec loop () =
++                    async {
++                        let! work = inbox.Receive()
++                        work ()
++                        return! loop ()
++                    }
++
++                loop ()),
++            cancellationToken = CancellationToken.None
++        )
++
++    let post = agent.Post
++
+ [<Sealed; NoComparison; NoEquality>]
+ [<DebuggerDisplay("{DebugDisplay()}")>]
+ type Cache<'Key, 'Value when 'Key: not null> internal (options: CacheOptions<'Key>, ?name) =
+@@ -279,9 +295,6 @@
+ 
+     let tags = CacheMetrics.mkTags name
+ 
+-    // Track disposal state (0 = not disposed, 1 = disposed)
+-    let mutable disposed = 0
+-
+     let mutable deadKeysCount = 0
+ 
+     // Keys with unreliable identity can prevent eviction, taking up space in the cache.
+@@ -328,38 +341,17 @@
+         // Store updates are not synchronized with evictionQueue. It is possible the entity is no longer in the queue or already added.
+         | _ -> ()
+ 
+-    let startEvictionProcessor ct =
+-        MailboxProcessor.Start(
+-            (fun mb ->
+-                let rec processNext () =
+-                    async {
+-                        let! message = mb.Receive()
+-                        processEvictionMessage message
+-                        return! processNext ()
+-                    }
+-
+-                processNext ()),
+-            ct
+-        )
+-
+     let immediate msg =
+         lock evictionQueue <| fun () -> processEvictionMessage msg
+ 
+-    let post, disposeEvictionProcessor =
+-        match options.EvictionMode with
+-        | EvictionMode.NoEviction -> ignore, ignore
+-        | EvictionMode.Immediate -> immediate, ignore
+-        | EvictionMode.MailboxProcessor ->
+-            let cts = new CancellationTokenSource()
+-            let evictionProcessor = startEvictionProcessor cts.Token
+-            let post = evictionProcessor.Post
+-
+-            let dispose () =
+-                cts.Cancel()
+-                cts.Dispose()
+-                evictionProcessor.Dispose()
++    let queued msg =
++        EvictionProcessor.post <| fun () -> processEvictionMessage msg
+ 
+-            post, dispose
++    let post =
++        match options.EvictionMode with
++        | EvictionMode.NoEviction -> ignore
++        | EvictionMode.Immediate -> immediate
++        | EvictionMode.MailboxProcessor -> queued
+ 
+ #if DEBUG
+     let debugListener = new CacheMetrics.CacheMetricsListener(tags)
+@@ -433,19 +425,6 @@
+     member _.CreateMetricsListener() =
+         new CacheMetrics.CacheMetricsListener(tags)
+ 
+-    member _.Dispose() =
+-        if Interlocked.Exchange(&disposed, 1) = 0 then
+-            disposeEvictionProcessor ()
+-            CacheMetrics.Disposed &tags
+-
+-    interface IDisposable with
+-        member this.Dispose() =
+-            this.Dispose()
+-            GC.SuppressFinalize(this)
+-
+-    // Finalizer to ensure eviction loop is cancelled if Dispose wasn't called.
+-    override this.Finalize() = this.Dispose()
+-
+ #if DEBUG
+     member _.DebugDisplay() = debugListener.ToString()
+ #endif
+--- a/src/Compiler/Utilities/Caches.fsi
++++ b/src/Compiler/Utilities/Caches.fsi
+@@ -68,8 +68,6 @@
+     member GetOrAdd: key: 'Key * valueFactory: ('Key -> 'Value) -> 'Value
+     member AddOrUpdate: key: 'Key * value: 'Value -> unit
+ 
+-    interface IDisposable
+-
+     /// For testing only.
+     member Evicted: IEvent<unit>
+     /// For testing only.

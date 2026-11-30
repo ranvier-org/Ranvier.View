@@ -7,6 +7,6 @@
   "compilerVersion": "43.12.402.0",
   "compilerPublicKeyToken": "",
   "compilerSha256": "7fd7d2eb612f03a75bafe1fec971d1caad3352fcaa876eabde81db62111e8031",
-  "sourceGuardSha256": "f18c28c6eb1005157de326be2f122e054ec1f8f4ee63c23345fe8a62f2fb98d5",
+  "sourceGuardSha256": "7fc16455178d69efa5f3e55f5ae7a21b3a916a0f3889f7c814a03f7e4dedc986",
   "qualification": "Unsigned experimental vendor build. Not an official Microsoft compiler package or identity."
 }

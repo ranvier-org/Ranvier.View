@@ -2,7 +2,9 @@
 
 This package isolates Ranvier's compiler expression-conversion fix with the pinned FSharp.Analyzers.Cli 0.41.0 host.
 The compiler retains lowered byref-to-nativeint IL conversions as typed IL-assembly expressions so analysis keeps the surrounding calls and diagnostics.
-It does not skip files or analyzer rules.
+It does not skip files or analyzer rules. The compiler also carries a port of
+[dotnet/fsharp#20758](https://github.com/dotnet/fsharp/pull/20758): its caches post eviction work to one shared agent
+and have no finalizer, so a cache finalizer cannot terminate the analyzer process.
 
 The package uses its own ID and records vendor source, patch and payload hashes. The current experimental compiler is unsigned;
 its assembly version does not make it an official Microsoft compiler distribution. Upstream MIT licenses and notices ship with the payload.
@@ -22,7 +24,9 @@ only recognizes 32-bit integers and would emit the 4 GiB value as a string.
 To reproduce the compiler producer, install .NET SDK 10.0.403 and run
 `python build_compiler.py --work <empty-work-directory>` from this directory. The producer fetches the
 754 Git blobs in `compiler-sources.json` (24,333,291 bytes), verifies every original blob, and applies
-only the reviewed guard. It uses an isolated source/output directory and never replaces an SDK or
+only the reviewed `compiler.patch`: the expression-conversion guard in `Exprs.fs` and the #20758 port in
+`Caches.fs`/`Caches.fsi`. Each patched file must match its reviewed hash in `build_compiler.py`.
+It uses an isolated source/output directory and never replaces an SDK or
 global tool assembly. `--prepare-only` verifies and patches the source without invoking .NET.
 Restore uses a work-local NuGet.org configuration, package cache and HTTP cache, so the upstream
 VMR source mapping and the developer's cache do not select the producer's dependencies.

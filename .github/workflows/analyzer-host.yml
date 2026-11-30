@@ -35,6 +35,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.403'
+      - name: Verify the compiler patch applier
+        run: python3 tools/Ranvier.Analyzers.Host/tests/test_build_compiler_patch.py
       - name: Build the bounded pinned compiler source
         run: python3 tools/Ranvier.Analyzers.Host/build_compiler.py --work artifacts/analyzer-compiler
       - name: Retain the actual compiler output for identity review
