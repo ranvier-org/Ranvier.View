@@ -215,6 +215,10 @@ let reach
 
     entries, dropped, revived
 
+/// <summary>The detail of a remount that resets the state of a function's result.</summary>
+[<Literal>]
+let FunctionReset = "state reset: a function's result"
+
 let private scalarKinds = set [ "string"; "int"; "float"; "bool"; "char" ]
 
 /// <summary>

@@ -161,8 +161,20 @@ let tests =
             testCase "a remount that throws mounts the last good view again with its state, and reports the error"
             <| fun () -> expectPreview "preview-mount-fails" Counter
 
+            testCase "a remount that throws under a redefined props type mounts the last good view with the props it ran on"
+            <| fun () -> expectPreview "preview-recover-props" "PreviewLib.Later.pair"
+
+            testCase "an open that fails after a remount that failed keeps the last good view, with fresh knobs"
+            <| fun () -> expectPreview "preview-open-after-failed-mount" Counter
+
             testCase "a function's argument that is not a scalar remounts the component fresh, and says so"
             <| fun () -> expectPreview "preview-function-option" "PreviewLib.Cards.tagged"
+
+            testCase "after a fresh remount, a child mounted later starts from its setup"
+            <| fun () -> expectPreview "preview-fresh-later" "PreviewLib.Cards.framed"
+
+            testCase "an argument that is not a scalar, set while a remount is pending, makes that remount fresh"
+            <| fun () -> expectPreview "preview-arg-pending" "PreviewLib.Cards.framed"
 
             testCase "another component's props file that fails is logged, and the report follows the open component"
             <| fun () ->

@@ -273,6 +273,15 @@ type PatchResult =
     | Structural of reason: string
     | NotMounted
 
+/// The state of an engine's mount, as <c>Engine.Save</c> returns it.
+type Saved =
+    internal
+        {
+            Cells: Dictionary<string, Cells>
+            Instrumented: Dictionary<string, TemplateComponent>
+            Seeds: Dictionary<string, obj array>
+        }
+
 type Engine(registry: Remount.Registry) =
     let cells = Dictionary<string, Cells>()
     let instrumented = Dictionary<string, TemplateComponent>()
@@ -305,10 +314,25 @@ type Engine(registry: Remount.Registry) =
         i.Scope <- scope
         i.Props <- props
 
+    // The current instances of each key, in setup order.
+    let currentInstances () =
+        let seeds = Dictionary<string, obj array>()
+
+        for c in cells.Values do
+            seeds[c.Key] <-
+                c.Order
+                |> Seq.map (fun i -> c.Live[i].Current)
+                |> Seq.toArray
+
+        seeds
+
     member _.Outcome = outcome
 
-    /// Whether a mount carries the state of the instances that <c>Reset</c> kept into the new ones; false mounts fresh.
-    member val Transplanting = true with get, set
+    /// The props that the first live instance of <c>key</c> last ran its setup with.
+    member _.Props(key: string) : obj voption =
+        match cells.TryGetValue key with
+        | true, c when c.Order.Count > 0 -> ValueSome c.Live[c.Order[0]].Props
+        | _ -> ValueNone
 
     member _.CellCount =
         cells.Values
@@ -372,8 +396,7 @@ type Engine(registry: Remount.Registry) =
 
                     let transplant inst =
                         match previous.TryGetValue key with
-                        | true, olds when this.Transplanting && c.Order.Count < olds.Length ->
-                            Transplant.copyInto outcome olds[c.Order.Count] inst
+                        | true, olds when c.Order.Count < olds.Length -> Transplant.copyInto outcome olds[c.Order.Count] inst
                         | _ -> ()
 
                     let inst, scope = runScoped c.Setup context props transplant
@@ -603,32 +626,41 @@ type Engine(registry: Remount.Registry) =
     member _.Reset() =
         previous.Clear ()
 
-        for c in cells.Values do
-            previous[c.Key] <-
-                c.Order
-                |> Seq.map (fun i -> c.Live[i].Current)
-                |> Seq.toArray
+        for KeyValue (k, seeds) in currentInstances () do
+            previous[k] <- seeds
 
         cells.Clear ()
         instrumented.Clear ()
         outcome <- Transplant.Outcome.Create ()
 
-    /// The cells and instrumented definitions of the current mount, for <c>Restore</c>.
-    member _.Save() : Dictionary<string, Cells> * Dictionary<string, TemplateComponent> =
-        Dictionary<string, Cells>(cells), Dictionary<string, TemplateComponent>(instrumented)
+    /// Drops the instances <c>Reset</c> kept: each setup of the next mount, and of every instance mounted after it,
+    /// starts fresh.
+    member _.Forget() =
+        previous.Clear ()
 
-    /// Brings back the cells and instrumented definitions that <c>Save</c> returned, so the definitions mounted then can
-    /// mount again after a remount that failed; the instances <c>Reset</c> kept still seed the transplant.
-    member _.Restore(saved: Dictionary<string, Cells> * Dictionary<string, TemplateComponent>) =
-        let savedCells, savedInstrumented = saved
+    /// The cells, instrumented definitions and current instances of the mount, for <c>Restore</c>.
+    member _.Save() : Saved =
+        {
+            Cells = Dictionary<string, Cells>(cells)
+            Instrumented = Dictionary<string, TemplateComponent>(instrumented)
+            Seeds = currentInstances ()
+        }
+
+    /// Brings back what <c>Save</c> returned, so the definitions mounted then can mount again after a remount that
+    /// failed, fresh or not: the saved instances seed the transplant.
+    member _.Restore(saved: Saved) =
         cells.Clear ()
         instrumented.Clear ()
+        previous.Clear ()
 
-        for KeyValue (k, c) in savedCells do
+        for KeyValue (k, c) in saved.Cells do
             cells[k] <- c
 
-        for KeyValue (k, d) in savedInstrumented do
+        for KeyValue (k, d) in saved.Instrumented do
             instrumented[k] <- d
+
+        for KeyValue (k, seeds) in saved.Seeds do
+            previous[k] <- seeds
 
     /// Replaces a key's code fingerprints with those of the same source compiled by FSI, without swapping
     /// anything. fsc and FSI number closures and emit IL differently, so only FSI-to-FSI comparisons are exact.

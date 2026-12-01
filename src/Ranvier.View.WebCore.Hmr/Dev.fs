@@ -233,8 +233,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let mutable unkeyedRoot: TemplateComponent = Unchecked.defaultof<_>
     let mutable rootBehind = false
     let mutable remountPending = false
-    /// Preview mode, window thread: the instrumented root of the last mount that succeeded.
+    /// Preview mode, window thread: the instrumented root of the last mount that succeeded, the key of its cells and
+    /// the props it mounted with, and whether the next mount owes a state reset to a function's argument set while a
+    /// remount was pending.
     let mutable mountedRoot: TemplateComponent = Unchecked.defaultof<_>
+    let mutable mountedCells = ""
+    let mutable mountedProps: obj = null
+    let mutable resetOwed = false
     let mutable exitCode = 0
     /// Preview mode, worker thread: the props files that wait for the next applied reload, the props file of each key,
     /// the files left stale after the open component's file, and each source's text with the names it declares.
@@ -337,51 +342,69 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             keyRoot view.Definition |> ignore
             view.Definition, view.Props
 
-    /// Mounts `root` with `rootProps` in place of the mounted tree, carrying its state over unless `fresh`. alc and fsi
-    /// mount the registry's latest root. In preview mode, a mount that throws leaves the window on the last good mount,
-    /// mounted again with its state, and the exception goes on to the caller, which reports it.
+    /// Mounts `root` with `rootProps` in place of the mounted tree, carrying its state over unless `fresh`, or unless a
+    /// reset is owed. alc and fsi mount the registry's latest root. In preview mode, a mount that throws leaves the
+    /// window on the last good mount, mounted again with its state and the props its root last ran on, and the exception
+    /// goes on to the caller, which reports it; the exception says so when the last good mount fails as well.
     let remountAs (fresh: bool) (root: TemplateComponent) (rootProps: obj) =
         let sw = Stopwatch.StartNew ()
-        let lastProps = props
+        let owed = resetOwed && not fresh
 
+        // Read while the root's instance is live: a patch since the mount may have given it newer props.
         let saved =
-            if isPreview && strategy = Fine then
-                Some (engine.Save ())
+            if
+                isPreview
+                && strategy = Fine
+                && not (isNull (box mountedRoot))
+            then
+                let lastProps =
+                    engine.Props mountedCells
+                    |> ValueOption.defaultValue mountedProps
+
+                Some (engine.Save (), lastProps)
             else
                 None
 
         props <- rootProps
 
-        let definition =
-            match strategy with
-            | Fine ->
-                engine.Reset ()
-                engine.Transplanting <- not fresh
-                graph.Run (fun () -> engine.Instrument (root, rootKey))
-            | _ -> remounter.Prepare rootKey
-
-        unmount ()
-
         try
-            try
-                mountDefinition definition
-            with _ when saved.IsSome && not (isNull (box mountedRoot)) ->
-                engine.Restore saved.Value
-                engine.Transplanting <- true
-                props <- lastProps
+            let definition =
+                match strategy with
+                | Fine ->
+                    engine.Reset ()
 
+                    if fresh || owed then
+                        engine.Forget ()
+
+                    graph.Run (fun () -> engine.Instrument (root, rootKey))
+                | _ -> remounter.Prepare rootKey
+
+            unmount ()
+            mountDefinition definition
+            mountedRoot <- definition
+        with e when saved.IsSome ->
+            let state, lastProps = saved.Value
+            engine.Restore state
+            props <- lastProps
+            rootCells <- mountedCells
+
+            if mounted.IsNone then
                 try
                     mountDefinition mountedRoot
                 with again ->
-                    log $"the last good mount failed to mount again: {again.Message}"
+                    let failure =
+                        $"the last good view failed to mount again, so the window is empty: {again.Message}"
 
-                reraise ()
-        finally
-            engine.Transplanting <- true
+                    log failure
+                    raise (InvalidOperationException ($"{e.Message}; {failure}", e))
 
-        mountedRoot <- definition
+            reraise ()
+
+        mountedCells <- rootCells
+        mountedProps <- rootProps
         rootBehind <- false
         remountPending <- false
+        resetOwed <- false
 
         let outcome =
             if strategy = Fine then
@@ -389,7 +412,14 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             else
                 remounter.Outcome
 
-        sw.Elapsed.TotalMilliseconds, $"state: {outcome.Copied} signals kept ({outcome.Converted} via JSON, {outcome.Skipped.Count} lost)"
+        let state =
+            $"state: {outcome.Copied} signals kept ({outcome.Converted} via JSON, {outcome.Skipped.Count} lost)"
+
+        sw.Elapsed.TotalMilliseconds,
+        (if owed then
+             $"{PreviewMode.FunctionReset}; {state}"
+         else
+             state)
 
     let remountWith (root: TemplateComponent) (rootProps: obj) =
         remountAs false root rootProps
@@ -403,24 +433,28 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// new scalar argument reaches the setup and the readers. A root behind a reload keeps the setup its instances run. A
     /// root with no live instance, or a new template structure, mounts again instead; any other argument of a function
     /// mounts it fresh, with its state reset. While a structural change waits for the root's props file, the value is
-    /// stored and the outcome is the waiting detail.
+    /// stored and the outcome is the waiting detail; the pending remount then mounts fresh when the value is such an
+    /// argument.
     let rebuild (path: string) : string =
+        let kind =
+            session.Knobs
+            |> Array.tryFind (fun knob -> knob.path = path)
+            |> Option.map _.kind
+            |> Option.defaultValue ""
+
         if remountPending then
             // The root waits for its props file; the pending remount runs with the value the session stored.
+            if PreviewMode.argumentResets path kind then
+                resetOwed <- true
+
             PreviewMode.WaitingDetail
         else
-            let kind =
-                session.Knobs
-                |> Array.tryFind (fun knob -> knob.path = path)
-                |> Option.map _.kind
-                |> Option.defaultValue ""
-
             let root, rootProps = rootView ()
             props <- rootProps
 
             if PreviewMode.argumentResets path kind then
                 let ms, state = remountAs true root rootProps
-                $"rebuilt, remounted fresh in {ms:F1} ms; state reset: a function's result; {state}"
+                $"rebuilt, remounted fresh in {ms:F1} ms; {PreviewMode.FunctionReset}; {state}"
             else
                 let outcome =
                     graph.Run (fun () ->
@@ -453,12 +487,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 Error $"rebuild failed: {e.Message}"
 
     /// Mounts the preview of `key` in place of the open one. Its knobs start over. When `key` fails to build or mount,
-    /// the previous component mounts again, with fresh knobs, and the error reports both outcomes.
+    /// the previous component stays mounted, its knobs start over, and the error reports both outcomes.
     let openPreview (key: string) : Result<string, string> =
         if not (previews.ContainsKey key) then
             Error $"no props file defines {key}"
         else
             let previous = rootKey
+            let previousCells = rootCells
             rootKey <- key
 
             try
@@ -467,19 +502,32 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 window.Title <- title
                 Ok $"opened {key} in {ms:F1} ms"
             with e ->
-                // The session started over for `key`, so the previous component's knobs are gone with it.
                 rootKey <- previous
+                rootCells <- previousCells
 
                 let restored =
                     if previous = "" then
                         "no component is open"
+                    elif mounted.IsSome then
+                        // The session started over for `key`: the mounted view takes the props of a new run of its own
+                        // preview, and with them its knobs.
+                        try
+                            if remountPending then
+                                session.Run previews[previous] |> ignore
+                            else
+                                rebuild "" |> ignore
+
+                            $"{previous} stays mounted, with fresh knobs"
+                        with again ->
+                            $"{previous} stays mounted; its knobs failed to start over: {again.Message}"
                     else
                         try
                             remount () |> ignore
                             $"{previous} mounted again with fresh knobs"
                         with again ->
-                            rootKey <- ""
-                            unmount ()
+                            if mounted.IsNone then
+                                rootKey <- ""
+
                             $"{previous} failed to mount again: {again.Message}"
 
                 Error $"{key}: {e.Message}; {restored}"
@@ -1421,7 +1469,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                     not o.IsType
                                     && not (componentKeys.Contains openKey)
                                 then
-                                    Some "state reset: a function's result"
+                                    Some PreviewMode.FunctionReset
                                 else
                                     None
                             | _ -> None
@@ -1651,7 +1699,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     Refused
 
             match delivered with
-            | Restarting -> Error $"{key}: reloading {names} needs a restart; the preview host exits with code 3"
+            | Restarting -> Error $"{key}: reloading {names} needs a restart; the preview host exits with code {PreviewMode.RestartExitCode}"
             | Refused -> Error $"{key}: {names} did not reload; {kept}"
             | Applied (Some outcome) when outcome.OpenFailed -> Error $"{key}: its props file failed; {kept}"
             | Applied _ ->

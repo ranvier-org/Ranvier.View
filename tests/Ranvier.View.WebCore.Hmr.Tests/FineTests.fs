@@ -59,6 +59,23 @@ let private mount (definition: TemplateComponent) (props: obj) =
     let context = { OnCleanup = ignore; CreateId = fun () -> "test" }
     Api.createRoot (fun _ -> definition.Setup.Invoke (context, props))
 
+/// Runs the instrumented setup as `mount` does; the second result unmounts the instance.
+let private mountOwned (definition: TemplateComponent) (props: obj) =
+    let cleanups = ResizeArray<unit -> unit>()
+
+    let context =
+        {
+            OnCleanup = cleanups.Add
+            CreateId = fun () -> "test"
+        }
+
+    let inst = Api.createRoot (fun _ -> definition.Setup.Invoke (context, props))
+
+    inst,
+    fun () ->
+        for cleanup in cleanups do
+            cleanup ()
+
 /// The text the template shows for `inst`, read through the engine's bridge.
 let private shown (definition: TemplateComponent) (inst: obj) =
     match definition.Root with
@@ -214,4 +231,43 @@ let tests =
                 Expect.equal (engine.Patch (key, flaky, false, ValueSome props)) (Fine.Patched (0, 0, 0, 0, 2)) "the retry bridges both"
                 Expect.equal (shown d a) "5:0" "the instance whose bridge failed took the props"
                 Expect.equal (shown d b) "5:0" "the instance after it took the props")
+
+            testCase "Props is the props the first live instance last ran its setup with"
+            <| inGraph (fun () ->
+                let engine, d = instrument ()
+                Expect.equal (engine.Props key) ValueNone "nothing mounted"
+
+                let mounted = box { Props.Start = 1 }
+                mount d mounted |> ignore
+                Expect.isTrue (obj.ReferenceEquals ((engine.Props key).Value, mounted)) "the props of the mount"
+
+                let patched = box { Props.Start = 2 }
+                engine.Patch (key, counter, false, ValueSome patched) |> ignore
+                Expect.isTrue (obj.ReferenceEquals ((engine.Props key).Value, patched)) "the props of the patch")
+
+            testCase "after Reset and Forget every later instance starts from its setup, and Restore brings the saved state back"
+            <| inGraph (fun () ->
+                let engine, d = instrument ()
+                let first, unmountFirst = mountOwned d (box { Props.Start = 1 })
+                (unbox<Counter> first).Count.Value <- 4
+
+                let saved = engine.Save ()
+                engine.Reset ()
+                engine.Forget ()
+                unmountFirst ()
+
+                let fresh = engine.Instrument (counter, key)
+                let second, unmountSecond = mountOwned fresh (box { Props.Start = 2 })
+                Expect.equal (shown fresh second) "2:0" "the fresh mount's instance"
+                unmountSecond ()
+
+                let later, unmountLater = mountOwned fresh (box { Props.Start = 3 })
+                Expect.equal (shown fresh later) "3:0" "an instance mounted after the fresh mount"
+                unmountLater ()
+
+                engine.Restore saved
+                let restored = engine.Instrument (counter, key)
+                Expect.isTrue (obj.ReferenceEquals (restored, d)) "the saved instrumented definition"
+                let back, _ = mountOwned restored (box { Props.Start = 5 })
+                Expect.equal (shown restored back) "5:4" "the saved instance's Count")
         ]
