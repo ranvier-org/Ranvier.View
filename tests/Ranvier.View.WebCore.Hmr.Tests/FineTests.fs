@@ -25,6 +25,20 @@ let private counter: Component<Props> =
 let private redefined: Component<RedefinedProps> =
     Component.template (fun _ (p: RedefinedProps) -> counterOf p.Start) face
 
+// `__hmr<n>` is the suffix of a declaration-scoped reload's shadow module, and fingerprints drop it: the two
+// `counter`s share a setup fingerprint, as one source evaluated twice does, while their `Props` are distinct types.
+module Shadow__hmr1 =
+    type Props = { Start: int }
+
+    let counter: Component<Props> =
+        Component.template (fun _ (p: Props) -> counterOf p.Start) face
+
+module Shadow__hmr2 =
+    type Props = { Start: int }
+
+    let counter: Component<Props> =
+        Component.template (fun _ (p: Props) -> counterOf p.Start) face
+
 let private key = "Tests.counter"
 
 let private inGraph (body: unit -> unit) () =
@@ -32,11 +46,13 @@ let private inGraph (body: unit -> unit) () =
     use _ = graph.Activate ()
     body ()
 
-let private instrument () =
+let private instrumentOf (definition: Component<'props>) =
     let registry = Remount.Registry ()
-    registry.Register (key, counter)
+    registry.Register (key, definition)
     let engine = Fine.Engine registry
-    engine, engine.Instrument (counter, key)
+    engine, engine.Instrument (definition, key)
+
+let private instrument () = instrumentOf counter
 
 /// Runs the instrumented setup in a root, as a backend does when it mounts the definition.
 let private mount (definition: TemplateComponent) (props: obj) =
@@ -108,4 +124,94 @@ let tests =
 
                 Expect.equal (engine.Patch (key, counter, false, ValueSome props)) Fine.Unchanged "same reference"
                 Expect.equal (shown d first) "1:0" "the first setup run is still current")
+
+            testCase "a reader edit under the three-argument Patch re-runs that reader and leaves the other slot alone"
+            <| inGraph (fun () ->
+                let otherRuns = ref 0
+
+                let make (first: Counter -> string) : Component<Props> =
+                    Component.template
+                        (fun _ (p: Props) -> counterOf p.Start)
+                        (fragment
+                            [|
+                                text first
+                                text (fun (c: Counter) ->
+                                    otherRuns.Value <- otherRuns.Value + 1
+                                    string c.Count.Value)
+                            |])
+
+                let before = make (fun _ -> "a")
+                let after = make (fun _ -> "b")
+                let engine, d = instrumentOf before
+                let inst = mount d (box { Props.Start = 1 })
+
+                let edited, other =
+                    match d.Root with
+                    | FragmentNode [| TextSlotNode a; TextSlotNode b |] -> a, b
+                    | root -> failtest $"unexpected root %A{root}"
+
+                // One effect per slot, as an isolated slot gets in a mounted template.
+                let editedText = ref ""
+
+                Api.createRoot (fun _ ->
+                    Api.createEffect (fun () -> editedText.Value <- unbox<string> (edited.Read.Invoke inst))
+                    Api.createEffect (fun () -> other.Read.Invoke inst |> ignore))
+
+                let runsBefore = otherRuns.Value
+                let result = engine.Patch (key, after, false)
+                Api.flush ()
+
+                Expect.equal result (Fine.Patched (0, 1, 0, 1, 0)) "one reader rebound, nothing bridged"
+                Expect.equal editedText.Value "b" "the edited reader re-ran"
+                Expect.equal otherRuns.Value runsBefore "the other slot's reader did not re-run")
+
+            testCase "after new props of a same-named redefined type, Rebridge and a new mount run the new setup"
+            <| inGraph (fun () ->
+                Expect.equal
+                    (Fingerprint.ofObject Shadow__hmr2.counter.Setup)
+                    (Fingerprint.ofObject Shadow__hmr1.counter.Setup)
+                    "the setups share a fingerprint"
+
+                let engine, d = instrumentOf Shadow__hmr1.counter
+                let first = mount d (box { Shadow__hmr1.Props.Start = 1 })
+                (unbox<Counter> first).Count.Value <- 4
+
+                let patched =
+                    engine.Patch (key, Shadow__hmr2.counter, false, ValueSome (box { Shadow__hmr2.Props.Start = 20 }))
+
+                Expect.equal patched (Fine.Patched (0, 0, 0, 0, 1)) "the new props bridge the instance"
+                Expect.equal (shown d first) "20:4" "the instance runs the new setup"
+
+                let rebridged = engine.Rebridge (key, box { Shadow__hmr2.Props.Start = 30 })
+                Expect.equal rebridged (Fine.Patched (0, 0, 0, 0, 1)) "Rebridge runs the setup the instance runs"
+                Expect.equal (shown d first) "30:4" "Rebridge took the new props"
+
+                let second = mount d (box { Shadow__hmr2.Props.Start = 40 })
+                Expect.equal (shown d second) "40:0" "a new instance runs the new setup")
+
+            testCase "a Patch whose bridge failed bridges every instance when retried with the same props"
+            <| inGraph (fun () ->
+                let failures = ref 0
+
+                let flaky: Component<Props> =
+                    Component.template
+                        (fun _ (p: Props) ->
+                            if failures.Value > 0 then
+                                failures.Value <- failures.Value - 1
+                                failwith "setup failed"
+
+                            counterOf p.Start)
+                        face
+
+                let engine, d = instrumentOf flaky
+                let a = mount d (box { Props.Start = 1 })
+                let b = mount d (box { Props.Start = 2 })
+                let props = box { Props.Start = 5 }
+
+                failures.Value <- 1
+                Expect.throws (fun () -> engine.Patch (key, flaky, false, ValueSome props) |> ignore) "the first bridge fails"
+
+                Expect.equal (engine.Patch (key, flaky, false, ValueSome props)) (Fine.Patched (0, 0, 0, 0, 2)) "the retry bridges both"
+                Expect.equal (shown d a) "5:0" "the instance whose bridge failed took the props"
+                Expect.equal (shown d b) "5:0" "the instance after it took the props")
         ]

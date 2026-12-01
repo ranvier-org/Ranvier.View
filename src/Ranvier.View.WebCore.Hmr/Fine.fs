@@ -284,8 +284,9 @@ type Engine(registry: Remount.Registry) =
     let reloaded = HashSet<string>()
 
     // Replaces an instance's setup run: the old run's scope goes first (its effects, memos, cleanups), then
-    // `setup` runs in the instance's owner with the instance's props and receives the old run's signal values.
-    let bridge (setup: Func<Setup, obj, obj>) (i: Instance) =
+    // `setup` runs in the instance's owner with `props` and receives the old run's signal values. The instance
+    // takes `props` only once the run returns, so a run that throws leaves it eligible for a retry with the same props.
+    let bridge (setup: Func<Setup, obj, obj>) (props: obj) (i: Instance) =
         if not (obj.ReferenceEquals (i.Scope, null)) then
             i.Scope.Dispose ()
 
@@ -293,7 +294,7 @@ type Engine(registry: Remount.Registry) =
 
         let run () =
             Api.untrack (fun () ->
-                runScoped setup i.Original i.Props (fun fresh -> Transplant.copyInto outcome previousInst fresh))
+                runScoped setup i.Original props (fun fresh -> Transplant.copyInto outcome previousInst fresh))
 
         let fresh, scope =
             match i.Owner with
@@ -302,6 +303,7 @@ type Engine(registry: Remount.Registry) =
 
         i.Current <- fresh
         i.Scope <- scope
+        i.Props <- props
 
     member _.Outcome = outcome
 
@@ -413,7 +415,7 @@ type Engine(registry: Remount.Registry) =
 
     /// <summary>
     /// Diffs a new definition for <c>key</c> against its mounted cells and writes what changed; with
-    /// <c>ValueSome props</c>, every live instance of <c>key</c> takes <c>props</c> first.
+    /// <c>ValueSome props</c>, every live instance of <c>key</c> takes <c>props</c>.
     /// </summary>
     /// <remarks>
     /// An instance re-runs its setup when the definition's setup or a type changed, or when <c>props</c> differs by
@@ -527,12 +529,6 @@ type Engine(registry: Remount.Registry) =
                     let mutable rebound = 0
 
                     Api.batch (fun () ->
-                        match props with
-                        | ValueSome p ->
-                            for i in live do
-                                i.Props <- p
-                        | ValueNone -> ()
-
                         // New setup logic or a new instance type (whole-file eval) re-runs every live instance's setup;
                         // new props re-run the setup of each instance whose props object they replace.
                         let typeChanged = typesChanged
@@ -541,16 +537,20 @@ type Engine(registry: Remount.Registry) =
                             if setupChanged || typeChanged then live else reprops
 
                         for i in rerun do
-                            bridge definition.Setup i
+                            bridge definition.Setup (ValueOption.defaultValue i.Props props) i
                             bridged <- bridged + 1
 
-                        if codeChanged || rerun.Length > 0 then
+                        // The epoch re-runs every reader of the key, for a new instance; an edited reader or handler
+                        // re-runs through its own cell.
+                        if setupChanged || typeChanged || rerun.Length > 0 then
                             c.Epoch.Value <- c.Epoch.Value + 1
 
-                        if codeChanged then
+                        // Instances mounted later, and Rebridge, run the setup the live instances run.
+                        if codeChanged || rerun.Length > 0 then
                             c.Setup <- definition.Setup
                             c.SetupPrint <- setupPrint
 
+                        if codeChanged then
                             // All of a component's code swaps together: old and new closures disagree on the
                             // instance type once it has changed.
                             for i in 0 .. funcs.Count - 1 do
@@ -588,8 +588,7 @@ type Engine(registry: Remount.Registry) =
 
             Api.batch (fun () ->
                 for i in live do
-                    i.Props <- props
-                    bridge c.Setup i
+                    bridge c.Setup props i
 
                 c.Epoch.Value <- c.Epoch.Value + 1)
 
