@@ -10,6 +10,7 @@
         <Compile Include="ProtocolTests.fs" />
         <Compile Include="SessionChecks.fs" />
         <Compile Include="SessionTests.fs" />
+        <Compile Include="ReflectedTests.fs" />
         <Compile Include="Main.fs" />
     </ItemGroup>
     <ItemGroup>
