@@ -813,7 +813,7 @@ let usesOf (r: FSharp.Compiler.Declarations.DeclarationResult) : (string * strin
 /// key has None.
 /// </param>
 [<Sealed>]
-type DependentsIndex internal (entries: (struct (string * string) * (string * string option) seq) seq) =
+type internal DependentsIndex(entries: (struct (string * string) * (string * string option) seq) seq) =
     let declarations = ResizeArray<struct (string * string)>()
     let users = Dictionary<struct (string * string), ResizeArray<int>>()
     let keyless = Dictionary<string, ResizeArray<int>>()
@@ -839,13 +839,13 @@ type DependentsIndex internal (entries: (struct (string * string) * (string * st
                 | None -> add keyless used index
 
     /// (file name, stamp key) of each declaration.
-    member internal _.Declarations = declarations
+    member _.Declarations = declarations
 
     /// The indexes of the declarations that use a declaration.
-    member internal _.Users = users
+    member _.Users = users
 
     /// The indexes of the declarations with a use into a file (by name) that has no declaration key.
-    member internal _.Keyless = keyless
+    member _.Keyless = keyless
 
     /// <summary>
     /// A walk from the declarations <c>changed</c>, which the caller may add to between two calls of
@@ -858,8 +858,8 @@ type DependentsIndex internal (entries: (struct (string * string) * (string * st
         DependentsWalk (this, changed, stops, wholeFiles)
 
 /// The declarations that use a growing set of changed declarations, to a fixpoint.
-and [<Sealed>] DependentsWalk
-    internal (index: DependentsIndex, changed: HashSet<struct (string * string)>, stops: string -> bool, wholeFiles: HashSet<string>) =
+and [<Sealed>] internal DependentsWalk
+    (index: DependentsIndex, changed: HashSet<struct (string * string)>, stops: string -> bool, wholeFiles: HashSet<string>) =
     let found = HashSet<struct (string * string)>()
     let frontier = HashSet<struct (string * string)>()
     let seenChanged = HashSet<struct (string * string)>()
@@ -947,7 +947,7 @@ type CheckerGate(project: Project) =
 
     /// The declarations of every source with their uses, once the checker has built them again after an edit.
     /// `unread` receives each file checked whole, whose uses are unknown.
-    member _.Index(unread: HashSet<string>) : DependentsIndex =
+    member internal _.Index(unread: HashSet<string>) : DependentsIndex =
         let byFile =
             project.Sources
             |> List.map (fun f ->

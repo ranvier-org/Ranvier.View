@@ -24,7 +24,7 @@ let prefix = "hmr:"
 let compilerKey = "hmr-compiler"
 
 /// The name of a declaration kind's union case, which is the text its `ToString` formats.
-let kindText (kind: DeclarationKind) =
+let internal kindText (kind: DeclarationKind) =
     match kind with
     | DeclarationKind.Value -> "Value"
     | DeclarationKind.Type -> "Type"
