@@ -151,6 +151,16 @@ let tests =
                 expectPath run "H3" [ "fallback-remount" ]
                 Host.expectAllPassed run
 
+            testCase "a knob change waits while a structural change waits for the props file, and applies with it"
+            <| fun () ->
+                let run = Host.runPreview "preview-knob-pending" "PreviewLib.Later.pair"
+                Host.expectExit 0 run
+                expectPath run "K4" [ "fallback-remount" ]
+                Host.expectAllPassed run
+
+            testCase "a remount that throws mounts the last good view again with its state, and reports the error"
+            <| fun () -> expectPreview "preview-mount-fails" Counter
+
             testCase "a function's argument that is not a scalar remounts the component fresh, and says so"
             <| fun () -> expectPreview "preview-function-option" "PreviewLib.Cards.tagged"
 

@@ -307,6 +307,9 @@ type Engine(registry: Remount.Registry) =
 
     member _.Outcome = outcome
 
+    /// Whether a mount carries the state of the instances that <c>Reset</c> kept into the new ones; false mounts fresh.
+    member val Transplanting = true with get, set
+
     member _.CellCount =
         cells.Values
         |> Seq.sumBy (fun c -> c.Statics.Count + c.Funcs.Count + c.Handlers.Count)
@@ -369,7 +372,8 @@ type Engine(registry: Remount.Registry) =
 
                     let transplant inst =
                         match previous.TryGetValue key with
-                        | true, olds when c.Order.Count < olds.Length -> Transplant.copyInto outcome olds[c.Order.Count] inst
+                        | true, olds when this.Transplanting && c.Order.Count < olds.Length ->
+                            Transplant.copyInto outcome olds[c.Order.Count] inst
                         | _ -> ()
 
                     let inst, scope = runScoped c.Setup context props transplant
@@ -609,11 +613,22 @@ type Engine(registry: Remount.Registry) =
         instrumented.Clear ()
         outcome <- Transplant.Outcome.Create ()
 
-    /// Drops every cell, and the instances a remount carries state from: the next mount runs each setup fresh.
-    member _.Forget() =
-        previous.Clear ()
+    /// The cells and instrumented definitions of the current mount, for <c>Restore</c>.
+    member _.Save() : Dictionary<string, Cells> * Dictionary<string, TemplateComponent> =
+        Dictionary<string, Cells>(cells), Dictionary<string, TemplateComponent>(instrumented)
+
+    /// Brings back the cells and instrumented definitions that <c>Save</c> returned, so the definitions mounted then can
+    /// mount again after a remount that failed; the instances <c>Reset</c> kept still seed the transplant.
+    member _.Restore(saved: Dictionary<string, Cells> * Dictionary<string, TemplateComponent>) =
+        let savedCells, savedInstrumented = saved
         cells.Clear ()
         instrumented.Clear ()
+
+        for KeyValue (k, c) in savedCells do
+            cells[k] <- c
+
+        for KeyValue (k, d) in savedInstrumented do
+            instrumented[k] <- d
 
     /// Replaces a key's code fingerprints with those of the same source compiled by FSI, without swapping
     /// anything. fsc and FSI number closures and emit IL differently, so only FSI-to-FSI comparisons are exact.

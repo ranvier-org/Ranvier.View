@@ -219,10 +219,12 @@ let private scalarKinds = set [ "string"; "int"; "float"; "bool"; "char" ]
 
 /// <summary>
 /// Whether a new value of the knob at <c>path</c>, of the kind <c>kind</c>, remounts a function's result fresh: an
-/// argument of the function (<c>arg:</c>) that is not a string or a primitive, or a part of such an argument. A code
-/// fingerprint holds the value of a string or a primitive that a reader closes over, and only the type of any other
-/// value.
+/// argument of the function (<c>arg:</c>) that is not a string or a primitive, or a part of such an argument.
 /// </summary>
+/// <remarks>
+/// A code fingerprint holds the value of a string, a primitive or an enum that a reader closes over, and only the type
+/// of any other value. A <c>choice</c> knob serves an enum and a union case alike, so a <c>choice</c> argument remounts.
+/// </remarks>
 let argumentResets (path: string) (kind: string) : bool =
     path.StartsWith "arg:"
     && (path.IndexOfAny [| '.'; '/' |] >= 0
