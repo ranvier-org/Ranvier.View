@@ -230,18 +230,23 @@ module internal PreviewWindow =
 /// The host's end of the editor's pipe, created with <c>PipeOptions.CurrentUserOnly</c>. It serves one client at a time,
 /// each on a server stream of its own, and accepts the next client after a disconnect. A client first receives the
 /// frames of <c>greet</c>; <c>onMessage</c> receives each frame the client sends, in order, on the pipe's reading thread.
+/// A test passes <c>serverOf</c> in place of the function that creates each server stream.
 /// </summary>
 /// <exception cref="T:System.IO.IOException">Another server holds the pipe <c>name</c>.</exception>
-type internal PreviewPipe(name: string, greet: unit -> Protocol.Frame list, onMessage: Protocol.Frame -> unit) =
+type internal PreviewPipe
+    (name: string, greet: unit -> Protocol.Frame list, onMessage: Protocol.Frame -> unit, ?serverOf: string -> NamedPipeServerStream) =
     let create () =
-        new NamedPipeServerStream (
-            name,
-            PipeDirection.InOut,
-            1,
-            PipeTransmissionMode.Byte,
-            PipeOptions.CurrentUserOnly
-            ||| PipeOptions.Asynchronous
-        )
+        match serverOf with
+        | Some serverOf -> serverOf name
+        | None ->
+            new NamedPipeServerStream (
+                name,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.CurrentUserOnly
+                ||| PipeOptions.Asynchronous
+            )
 
     let stopping = new CancellationTokenSource ()
     let gate = obj ()
@@ -254,8 +259,12 @@ type internal PreviewPipe(name: string, greet: unit -> Protocol.Frame list, onMe
     let mutable stopped = false
     let mutable disposed = false
 
+    // The pipe's threads log from their exception handlers, so a log line that fails is dropped.
     let log (s: string) =
-        Console.WriteLine ("[hmr] pipe: " + s)
+        try
+            Console.WriteLine ("[hmr] pipe: " + s)
+        with _ ->
+            ()
 
     let writeLoop () =
         let mutable running = true
@@ -327,7 +336,10 @@ type internal PreviewPipe(name: string, greet: unit -> Protocol.Frame list, onMe
             connected <- false
             outgoing.Clear ())
 
-        stream.Dispose ()
+        try
+            stream.Dispose ()
+        with e ->
+            log $"the last client's stream failed to close: {e.Message}"
 
         lock gate (fun () ->
             let waited = Stopwatch.StartNew ()
@@ -341,17 +353,33 @@ type internal PreviewPipe(name: string, greet: unit -> Protocol.Frame list, onMe
     let serveLoop () =
         let buffer: byte[] = Array.zeroCreate 65536
         let mutable stream = lock gate (fun () -> current)
+        // The attempts in a row that failed to create the next stream.
+        let mutable failures = 0
 
         while not stopping.IsCancellationRequested do
             if isNull stream then
                 // Each client gets a new stream: a stream whose wait or disconnect failed never accepts another client.
-                try
-                    let fresh = create ()
+                // While the last instance is still open, Windows refuses the next one, as IOException or as
+                // UnauthorizedAccessException, so every failure is retried, at most a second apart.
+                match
+                    (try
+                        Ok (create ())
+                     with e ->
+                         Error e)
+                with
+                | Ok fresh ->
+                    if failures > 0 then
+                        log $"the pipe is created again after {failures} failed attempts"
+
+                    failures <- 0
                     lock gate (fun () -> current <- fresh)
                     stream <- fresh
-                with :? IOException as e ->
-                    log $"the pipe waits to be created again: {e.Message}"
-                    Thread.Sleep 100
+                | Error e ->
+                    if failures = 0 then
+                        log $"the pipe waits to be created again: {e.GetType().Name}: {e.Message}"
+
+                    failures <- failures + 1
+                    Thread.Sleep (min 1000 (100 * failures))
 
             if not (isNull stream) then
                 try
@@ -371,11 +399,21 @@ type internal PreviewPipe(name: string, greet: unit -> Protocol.Frame list, onMe
                     hangUp stream
                     stream <- null
 
-    let writer =
-        Thread ((fun () -> writeLoop ()), IsBackground = true, Name = "preview-pipe-writer")
+    /// Runs `loop` on its own thread. The loops handle their own failures; an exception that still escapes ends the
+    /// thread with a log line, where it would otherwise end the process.
+    let thread (threadName: string) (loop: unit -> unit) =
+        Thread (
+            (fun () ->
+                try
+                    loop ()
+                with e ->
+                    log $"{threadName} stopped: {e}"),
+            IsBackground = true,
+            Name = threadName
+        )
 
-    let reader =
-        Thread ((fun () -> serveLoop ()), IsBackground = true, Name = "preview-pipe-reader")
+    let writer = thread "preview-pipe-writer" writeLoop
+    let reader = thread "preview-pipe-reader" serveLoop
 
     do
         writer.Start ()

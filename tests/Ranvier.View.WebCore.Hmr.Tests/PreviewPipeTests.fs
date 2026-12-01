@@ -562,6 +562,51 @@ let tests =
                 let hello = editor.Next "the greeting" 10.0 (fun _ -> true)
                 Expect.equal (text hello "t") "hello" "the next client is greeted"
 
+            testCase "a pipe that cannot be created again for a while keeps serving, and logs the failures once"
+            <| fun () ->
+                let name = pipeName ()
+                let created = ref 0
+
+                // The constructor's stream comes first. The next three attempts fail, as Windows fails the creation
+                // while the last instance of a one-instance pipe is still open.
+                let serverOf (pipe: string) =
+                    created.Value <- created.Value + 1
+
+                    if created.Value >= 2 && created.Value <= 4 then
+                        raise (UnauthorizedAccessException $"Access to the path '{pipe}' is denied.")
+
+                    new NamedPipeServerStream (
+                        pipe,
+                        PipeDirection.InOut,
+                        1,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.CurrentUserOnly
+                        ||| PipeOptions.Asynchronous
+                    )
+
+                let output = new StringWriter ()
+                let console = Console.Out
+                Console.SetOut output
+
+                try
+                    use server =
+                        new PreviewPipe (name, (fun () -> [ Protocol.Json """{"t":"hello"}""" ]), ignore, serverOf)
+
+                    for client in 1..2 do
+                        use editor = new Editor (name)
+                        let hello = editor.Next $"the greeting of client {client}" 10.0 (fun _ -> true)
+                        Expect.equal (text hello "t") "hello" "each client is greeted"
+                finally
+                    Console.SetOut console
+
+                let lines (phrase: string) =
+                    output.ToString().Split '\n'
+                    |> Array.filter (fun line -> line.Contains phrase)
+                    |> Array.length
+
+                Expect.equal (lines "waits to be created again") 1 $"one line for the failures:{Environment.NewLine}{output}"
+                Expect.equal (lines "created again after 3 failed attempts") 1 $"one line for the recovery:{Environment.NewLine}{output}"
+
             testCase "a client that never reads leaves the host to exit with 0 on close"
             <| fun () ->
                 withSilentClient Counter (fun host client ->
