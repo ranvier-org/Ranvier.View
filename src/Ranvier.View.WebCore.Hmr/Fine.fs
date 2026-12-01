@@ -295,19 +295,35 @@ type Engine(registry: Remount.Registry) =
     // Replaces an instance's setup run: the old run's scope goes first (its effects, memos, cleanups), then
     // `setup` runs in the instance's owner with `props` and receives the old run's signal values. The instance
     // takes `props` only once the run returns, so a run that throws leaves it eligible for a retry with the same props.
-    let bridge (setup: Func<Setup, obj, obj>) (props: obj) (i: Instance) =
+    // After a run that throws, `current`, the setup the instance ran, runs again with the props it had, so the instance
+    // is left with live effects; the exception of the first run goes on to the caller either way.
+    let bridge (current: Func<Setup, obj, obj>) (setup: Func<Setup, obj, obj>) (props: obj) (i: Instance) =
         if not (obj.ReferenceEquals (i.Scope, null)) then
             i.Scope.Dispose ()
+            i.Scope <- Unchecked.defaultof<_>
 
         let previousInst = i.Current
 
-        let run () =
+        let run (setup: Func<Setup, obj, obj>) (props: obj) () =
             Api.untrack (fun () -> runScoped setup i.Original props (fun fresh -> Transplant.copyInto outcome previousInst fresh))
 
-        let fresh, scope =
+        let owned (run: unit -> obj * Owner) =
             match i.Owner with
             | ValueSome o -> Api.runWithOwner o run
             | ValueNone -> run ()
+
+        let fresh, scope =
+            try
+                owned (run setup props)
+            with _ ->
+                try
+                    let again, scope = owned (run current i.Props)
+                    i.Current <- again
+                    i.Scope <- scope
+                with _ ->
+                    ()
+
+                reraise ()
 
         i.Current <- fresh
         i.Scope <- scope
@@ -562,7 +578,7 @@ type Engine(registry: Remount.Registry) =
                         let rerun = if setupChanged || typeChanged then live else reprops
 
                         for i in rerun do
-                            bridge definition.Setup (ValueOption.defaultValue i.Props props) i
+                            bridge c.Setup definition.Setup (ValueOption.defaultValue i.Props props) i
                             bridged <- bridged + 1
 
                         // The epoch re-runs every reader of the key, for a new instance; an edited reader or handler
@@ -612,10 +628,12 @@ type Engine(registry: Remount.Registry) =
             let live = Seq.toArray c.Live.Values
 
             Api.batch (fun () ->
-                for i in live do
-                    bridge c.Setup props i
-
-                c.Epoch.Value <- c.Epoch.Value + 1)
+                // The readers run again for the instances bridged before one whose setup throws, too.
+                try
+                    for i in live do
+                        bridge c.Setup c.Setup props i
+                finally
+                    c.Epoch.Value <- c.Epoch.Value + 1)
 
             Patched (0, 0, 0, 0, live.Length)
         | _ -> Patched (0, 0, 0, 0, 0)
