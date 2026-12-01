@@ -1,0 +1,13 @@
+[
+  { "op": "expect", "selector": "#tag", "text": "Tag: none" },
+
+  { "op": "edit", "name": "D1 the argument's knob starts from a value", "file": "../props/PreviewLib.Cards.tagged.fs",
+    "find": "Knob.option Knob.string, None)", "replace": "Knob.option Knob.string, Some \"base\")" },
+  { "op": "expect", "selector": "#tag", "text": "Tag: base" },
+
+  { "op": "knob", "path": "arg:tag", "value": "\"red\"", "contains": "state reset: a function's result" },
+  { "op": "expect", "selector": "#tag", "text": "Tag: red" },
+
+  { "op": "open", "key": "PreviewLib.Broken.broken", "error": true, "contains": "PreviewLib.Cards.tagged stays mounted, with fresh knobs" },
+  { "op": "expect", "selector": "#tag", "text": "Tag: base" }
+]

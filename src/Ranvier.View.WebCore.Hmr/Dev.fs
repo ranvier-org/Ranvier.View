@@ -234,12 +234,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let mutable rootBehind = false
     let mutable remountPending = false
     /// Preview mode, window thread: the instrumented root of the last mount that succeeded, the key of its cells and
-    /// the props it mounted with, and whether the next mount owes a state reset to a function's argument set while a
-    /// remount was pending.
+    /// the props it mounted with, and the reason the next mount owes a state reset: a function's argument set while a
+    /// remount was pending, or a reload's reset that came while the root had no props to mount with.
     let mutable mountedRoot: TemplateComponent = Unchecked.defaultof<_>
     let mutable mountedCells = ""
     let mutable mountedProps: obj = null
-    let mutable resetOwed = false
+    let mutable resetOwed: string option = None
     let mutable exitCode = 0
     /// Preview mode, worker thread: the props files that wait for the next applied reload, the props file of each key,
     /// the files left stale after the open component's file, and each source's text with the names it declares.
@@ -348,7 +348,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// goes on to the caller, which reports it; the exception says so when the last good mount fails as well.
     let remountAs (fresh: bool) (root: TemplateComponent) (rootProps: obj) =
         let sw = Stopwatch.StartNew ()
-        let owed = resetOwed && not fresh
+        let owed = if fresh then None else resetOwed
 
         // Read while the root's instance is live: a patch since the mount may have given it newer props.
         let saved =
@@ -373,7 +373,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 | Fine ->
                     engine.Reset ()
 
-                    if fresh || owed then
+                    if fresh || owed.IsSome then
                         engine.Forget ()
 
                     graph.Run (fun () -> engine.Instrument (root, rootKey))
@@ -404,7 +404,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         mountedProps <- rootProps
         rootBehind <- false
         remountPending <- false
-        resetOwed <- false
+        resetOwed <- None
 
         let outcome =
             if strategy = Fine then
@@ -416,10 +416,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             $"state: {outcome.Copied} signals kept ({outcome.Converted} via JSON, {outcome.Skipped.Count} lost)"
 
         sw.Elapsed.TotalMilliseconds,
-        (if owed then
-             $"{PreviewMode.FunctionReset}; {state}"
-         else
-             state)
+        (match owed with
+         | Some why -> $"{why}; {state}"
+         | None -> state)
 
     let remountWith (root: TemplateComponent) (rootProps: obj) =
         remountAs false root rootProps
@@ -427,6 +426,32 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let remount () =
         let root, rootProps = rootView ()
         remountWith root rootProps
+
+    /// Gives the open root new props of its preview: a patch with the newest definition of its key, a rebridge for a root
+    /// behind a reload, a remount when no instance was bridged, and a fresh mount when `fresh`.
+    let applyProps (fresh: bool) (root: TemplateComponent) (rootProps: obj) : string =
+        props <- rootProps
+
+        if fresh then
+            let ms, state = remountAs true root rootProps
+            $"rebuilt, remounted fresh in {ms:F1} ms; {PreviewMode.FunctionReset}; {state}"
+        else
+            let outcome =
+                graph.Run (fun () ->
+                    if rootBehind then
+                        engine.Rebridge (rootCells, rootProps)
+                    else
+                        let definition =
+                            registry.Latest rootCells
+                            |> ValueOption.defaultValue root
+
+                        engine.Patch (rootCells, definition, false, ValueSome rootProps))
+
+            match outcome with
+            | Fine.Patched (_, _, _, _, bridged) when bridged > 0 -> $"rebuilt, {bridged} bridged"
+            | _ ->
+                let ms, state = remountWith root rootProps
+                $"rebuilt, remounted in {ms:F1} ms; {state}"
 
     /// Runs the open preview again with the knob values stored after a change to the knob at `path`, and patches its root
     /// with the new props and the newest definition of its key: each live instance keeps its signals, and a function's
@@ -444,34 +469,16 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         if remountPending then
             // The root waits for its props file; the pending remount runs with the value the session stored.
-            if PreviewMode.argumentResets path kind then
-                resetOwed <- true
+            if
+                resetOwed.IsNone
+                && PreviewMode.argumentResets path kind
+            then
+                resetOwed <- Some PreviewMode.FunctionReset
 
             PreviewMode.WaitingDetail
         else
             let root, rootProps = rootView ()
-            props <- rootProps
-
-            if PreviewMode.argumentResets path kind then
-                let ms, state = remountAs true root rootProps
-                $"rebuilt, remounted fresh in {ms:F1} ms; {PreviewMode.FunctionReset}; {state}"
-            else
-                let outcome =
-                    graph.Run (fun () ->
-                        if rootBehind then
-                            engine.Rebridge (rootCells, rootProps)
-                        else
-                            let definition =
-                                registry.Latest rootCells
-                                |> ValueOption.defaultValue root
-
-                            engine.Patch (rootCells, definition, false, ValueSome rootProps))
-
-                match outcome with
-                | Fine.Patched (_, _, _, _, bridged) when bridged > 0 -> $"rebuilt, {bridged} bridged"
-                | _ ->
-                    let ms, state = remountWith root rootProps
-                    $"rebuilt, remounted in {ms:F1} ms; {state}"
+            applyProps (PreviewMode.argumentResets path kind) root rootProps
 
     /// Sets a knob of the open preview: the bench's `knob` step and the pipe's `set` both come here. A failure comes
     /// back as the error; a props build that throws leaves the mounted tree as it was.
@@ -510,16 +517,27 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         "no component is open"
                     elif mounted.IsSome then
                         // The session started over for `key`: the mounted view takes the props of a new run of its own
-                        // preview, and with them its knobs.
+                        // preview, and with them its knobs. A patch cannot tell that an argument of a function went back
+                        // to its first value unless the argument is a scalar, so such an argument mounts fresh.
+                        let argumentKnob () =
+                            session.Knobs
+                            |> Array.exists (fun knob -> PreviewMode.argumentResets knob.path knob.kind)
+
                         try
                             if remountPending then
                                 session.Run previews[previous] |> ignore
+
+                                if resetOwed.IsNone && argumentKnob () then
+                                    resetOwed <- Some PreviewMode.FunctionReset
                             else
-                                rebuild "" |> ignore
+                                let root, rootProps = rootView ()
+
+                                applyProps (argumentKnob ()) root rootProps
+                                |> ignore
 
                             $"{previous} stays mounted, with fresh knobs"
                         with again ->
-                            $"{previous} stays mounted; its knobs failed to start over: {again.Message}"
+                            $"{previous} stays mounted on its earlier props; its knobs started over, and the view failed to take them: {again.Message}"
                     else
                         try
                             remount () |> ignore
@@ -1516,9 +1534,14 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                 // throws, or a props file that fails, leaves it so, and the next reload rebinds all of it.
                                 let behind = rootBehind
                                 let pending = remountPending
+                                let held = pending || resetOwed.IsSome
 
                                 if rootOpen then
                                     rootBehind <- true
+
+                                    // A root with no props to mount with keeps its state for now: its next mount resets it.
+                                    if reset.IsSome then
+                                        resetOwed <- reset
 
                                 // Preview mode: the open root is patched apart from the others, with its new props.
                                 // While its props file fails, the root keeps its last render.
@@ -1542,7 +1565,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                                     yield k, engine.Patch (k, d, whole || rebind f k)
 
                                             match root with
-                                            | Some (key, definition, rootProps) when reset.IsNone && not pending ->
+                                            | Some (key, definition, rootProps) when reset.IsNone && not held ->
                                                 let types =
                                                     anyWhole
                                                     || behind
@@ -1586,7 +1609,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                     | Some (_, definition, rootProps), Some why, _ ->
                                         let _, state = remountAs true definition rootProps
                                         "remount", $"{why}; {state}"
-                                    | Some (_, definition, rootProps), None, why when pending || why.IsSome ->
+                                    | Some (_, definition, rootProps), None, why when held || why.IsSome ->
                                         let reasons =
                                             [
                                                 if pending then
@@ -1595,7 +1618,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                             ]
 
                                         let _, state = remountWith definition rootProps
-                                        "fallback-remount", String.Join ("; ", reasons @ [ state ])
+
+                                        (if pending || why.IsSome then
+                                             "fallback-remount"
+                                         else
+                                             "remount"),
+                                        String.Join ("; ", reasons @ [ state ])
                                     | None, _, Some why when rootOpen || opening ->
                                         // A remount would run the root on the props of its last good render, which the
                                         // reload's types can refuse: the root keeps that render, behind, and remounts

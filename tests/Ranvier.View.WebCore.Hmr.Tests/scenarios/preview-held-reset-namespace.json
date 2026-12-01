@@ -1,0 +1,18 @@
+[
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "N1 the open props file sets a field that the props type does not have",
+    "file": "../props/PreviewLib.Spaced.Badges.badge.fs", "contains": "waiting for the project to reload",
+    "find": "Start = p.Value(\"start\", Knob.int, 0) }", "replace": "Start = p.Value(\"start\", Knob.int, 0)\n              Extra = 1 }" },
+
+  { "op": "edit", "name": "N2 template text of a component in a namespace file while the props file fails", "file": "Spaced.fs",
+    "error": true, "find": "{ \"+\" }", "replace": "{ \"Add\" }" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "N3 the props file drops the field", "file": "../props/PreviewLib.Spaced.Badges.badge.fs",
+    "contains": "state reset: Spaced.fs starts with a namespace",
+    "find": "\n              Extra = 1 }", "replace": " }" },
+  { "op": "expect", "selector": "#inc", "text": "Add" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" }
+]

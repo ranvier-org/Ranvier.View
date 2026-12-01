@@ -176,6 +176,15 @@ let tests =
             testCase "an argument that is not a scalar, set while a remount is pending, makes that remount fresh"
             <| fun () -> expectPreview "preview-arg-pending" "PreviewLib.Cards.framed"
 
+            testCase "a failed open mounts a function's result fresh when its knobs hold an argument that is not a scalar"
+            <| fun () -> expectPreview "preview-open-arg-default" "PreviewLib.Cards.tagged"
+
+            testCase "a state reset held while the props file fails applies when a function's result mounts again"
+            <| fun () -> expectPreview "preview-held-reset" "PreviewLib.Cards.tagged"
+
+            testCase "a state reset held while the props file fails keeps the reason of a namespace file"
+            <| fun () -> expectPreview "preview-held-reset-namespace" "PreviewLib.Spaced.Badges.badge"
+
             testCase "another component's props file that fails is logged, and the report follows the open component"
             <| fun () ->
                 let run = Host.runPreview "preview-other-props" Counter
