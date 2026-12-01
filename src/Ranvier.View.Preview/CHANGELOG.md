@@ -8,7 +8,6 @@ updaters:
   - regex:
       file: Ranvier.View.Preview.fsproj
       pattern: (?<=<Version>)[^<]+(?=</Version>)
-pre_release: alpha
 ---
 
 # Changelog
