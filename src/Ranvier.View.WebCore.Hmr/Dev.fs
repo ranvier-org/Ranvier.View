@@ -1079,6 +1079,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         ui.Enqueue (fun () -> presenting.Add r)
 
+    /// The folder of the shadow modules.
+    let shadowDir = Path.Combine (project.Dir, "obj", "hmr", "fine")
+
     /// Evaluates a file's lets and nested modules in a shadow module that opens the module already in use.
     let shadowLoad
         (f: string)
@@ -1090,7 +1093,6 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         (live: bool)
         =
         generation <- generation + 1
-        let shadowDir = Path.Combine (project.Dir, "obj", "hmr", "fine")
         Directory.CreateDirectory shadowDir |> ignore
 
         let shadow =
@@ -2743,6 +2745,16 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         "-nobaseline"
 
                 parts.Add $"no FSI baseline ({why}, {embedded.Count} stamped files)"
+            elif
+                strategy = Fine
+                && isPreview
+                && not (Array.contains "-baseline" argv)
+            then
+                // The preview mounts later in the warm-up, so a baseline taken now finds no cell. Each file is baselined
+                // at its first edit, against the cells of the mounted preview. The folder the reloads write to is made
+                // now, as the baseline made it: a host that cannot make it fails its warm-up, not its first reload.
+                Directory.CreateDirectory shadowDir |> ignore
+                parts.Add "no FSI baseline (a preview's files are baselined at their first edit)"
             elif strategy = Fine then
                 // FSI baseline: fingerprints of the mounted code as FSI compiles it, so the first edit of each
                 // file compares FSI output with FSI output.
