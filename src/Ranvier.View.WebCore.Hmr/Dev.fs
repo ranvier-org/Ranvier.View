@@ -64,6 +64,8 @@ type private Step =
         text: string
         contains: string
         attr: string
+        /// The CSS property whose computed value an `expect` reads.
+        style: string
         file: string
         find: string
         replace: string
@@ -262,6 +264,27 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let faultsSent = HashSet<exn>(HashIdentity.Reference)
     let mutable errorsRead = 0
     let mutable restoredFor: string option = None
+    /// Preview mode, window thread: the page's style elements, the text of the named stylesheets last set, and the
+    /// pending notes on the styles: a stylesheet that threw, an extraction that failed.
+    let mutable namedStyle: Element = Unchecked.defaultof<_>
+    let mutable extractedStyle: Element = Unchecked.defaultof<_>
+    let mutable namedText = ""
+    let styleNotes = ResizeArray<string>()
+
+    /// Preview mode: whether the host extracts the project's CSS (`-css`), and whether a mount has asked for it yet.
+    /// Under `cssGate`: whether an extraction runs, whether another is due after it, the tool's process, and whether
+    /// the host stopped extracting.
+    let cssEnabled =
+        match mode with
+        | DevMode.Preview args -> args.Css
+        | DevMode.App _ -> false
+
+    let mutable cssAsked = false
+    let cssGate = obj ()
+    let mutable extracting = false
+    let mutable extractAgain = false
+    let mutable extractor: Process = null
+    let mutable cssStopped = false
 
     let alc = lazy (Delivery.AlcDelivery project)
     let fsi = lazy (Delivery.FsiDelivery project)
@@ -316,6 +339,159 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             send (PreviewMessage.frame (PreviewMessage.fault error))
 
     // -----------------------------------------------------------------------------------------------------------
+    // Styles (preview mode)
+
+    /// Window thread: puts the CSS text of the session's stylesheets, in order, in the named style element. A
+    /// stylesheet that throws is left out, with a note.
+    let applyNamed () =
+        if not (isNull (box namedStyle)) then
+            let texts = ResizeArray<string>()
+
+            for name, css in session.Stylesheets do
+                try
+                    texts.Add (css ())
+                with e ->
+                    let e =
+                        match e with
+                        | :? Reflection.TargetInvocationException as t when not (isNull t.InnerException) -> t.InnerException
+                        | _ -> e
+
+                    styleNotes.Add $"stylesheet {name}: {e.Message}"
+
+            let text = String.Join ("\n", texts)
+
+            if text <> namedText then
+                namedText <- text
+                namedStyle.textContent <- text
+
+    /// Window thread: logs the pending notes on the styles, and sends them to the editor as a status.
+    let publishStyleNotes () =
+        if styleNotes.Count > 0 then
+            let notes = String.Join ("; ", styleNotes)
+            styleNotes.Clear ()
+            log $"styles: {notes}"
+
+            if pipe.IsSome then
+                sendStatus (PreviewMessage.styles notes)
+
+    /// Runs ranvier-css-compile on the project, in its folder, and reads the stylesheet it writes. None when the host
+    /// stopped extracting before the tool started.
+    let extractCss () : Result<string, string> option =
+        let output = PreviewMode.cssOutput ()
+
+        let program, arguments =
+            PreviewMode.cssCommand (Environment.GetEnvironmentVariable PreviewMode.CssToolVariable) project.Fsproj output
+
+        let info =
+            ProcessStartInfo (
+                program,
+                WorkingDirectory = project.Dir,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            )
+
+        for argument in arguments do
+            info.ArgumentList.Add argument
+
+        Directory.CreateDirectory output |> ignore
+
+        let started =
+            lock cssGate (fun () ->
+                if cssStopped then
+                    None
+                else
+                    let tool = Process.Start info
+                    extractor <- tool
+                    Some tool)
+
+        match started with
+        | None -> None
+        | Some tool ->
+            use tool = tool
+            let printed = tool.StandardOutput.ReadToEndAsync ()
+            let errors = tool.StandardError.ReadToEndAsync ()
+            tool.WaitForExit ()
+            lock cssGate (fun () -> extractor <- null)
+
+            if tool.ExitCode = 0 then
+                let file = Path.Combine (output, PreviewMode.CssFile)
+
+                if File.Exists file then
+                    Some (Ok (File.ReadAllText file))
+                else
+                    Some (Error $"ranvier-css-compile wrote no {file}")
+            else
+                // A process the tool started, such as a build node, can hold its output open after it exits.
+                let text (read: Tasks.Task<string>) =
+                    if read.Wait (TimeSpan.FromSeconds 2.0) then
+                        read.Result
+                    else
+                        ""
+
+                log $"ranvier-css-compile exited with {tool.ExitCode}: {text errors}{text printed}"
+                Some (Error $"ranvier-css-compile exited with {tool.ExitCode}")
+
+    /// Window thread: puts extracted CSS in the extracted style element, or notes why the extraction failed.
+    let applyExtracted (outcome: Result<string, string>) (ms: float) =
+        match outcome with
+        | Ok css ->
+            extractedStyle.textContent <- css
+            log $"styles: extracted the project's CSS in {ms:F0} ms"
+        | Error why -> styleNotes.Add why
+
+    /// Any thread: extracts the project's CSS in the background when the host runs with `-css`, and applies it on the
+    /// window thread. A request while an extraction runs is served by one more extraction after it.
+    let requestCss () =
+        if cssEnabled then
+            let start =
+                lock cssGate (fun () ->
+                    if cssStopped then
+                        false
+                    elif extracting then
+                        extractAgain <- true
+                        false
+                    else
+                        extracting <- true
+                        true)
+
+            if start then
+                Tasks.Task.Run (fun () ->
+                    let mutable more = true
+
+                    while more do
+                        let sw = Stopwatch.StartNew ()
+
+                        let outcome =
+                            try
+                                extractCss ()
+                            with
+                            | :? ComponentModel.Win32Exception as e -> Some (Error $"ranvier-css-compile did not start: {e.Message}")
+                            | e -> Some (Error $"ranvier-css-compile failed: {e.Message}")
+
+                        match outcome with
+                        | Some outcome -> ui.Enqueue (fun () -> applyExtracted outcome sw.Elapsed.TotalMilliseconds)
+                        | None -> ()
+
+                        lock cssGate (fun () ->
+                            more <- extractAgain && not cssStopped
+                            extractAgain <- false
+                            extracting <- more))
+                |> ignore
+
+    /// Any thread: stops extracting, and kills a running tool with the processes it started.
+    let stopCss () =
+        lock cssGate (fun () ->
+            cssStopped <- true
+
+            if not (isNull extractor) then
+                try
+                    extractor.Kill true
+                with _ ->
+                    ())
+
+    // -----------------------------------------------------------------------------------------------------------
     // Mounting
 
     let unmount () =
@@ -365,8 +541,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         rootCells <- key
         key
 
-    /// Preview mode, window thread: runs `preview` in the session, after which its knobs are due to the editor. A
-    /// restore that came before the first mount for another key than `preview`'s is dropped first.
+    /// Preview mode, window thread: runs `preview` in the session, then its stylesheets, after which its knobs are due to
+    /// the editor. A restore that came before the first mount for another key than `preview`'s is dropped first.
     let runPreview (preview: Preview) : PreviewView =
         match restoredFor with
         | Some key when key <> preview.Key && session.Key = "" ->
@@ -376,7 +552,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         restoredFor <- None
         knobsDue <- true
-        session.Run preview
+        let view = session.Run preview
+        applyNamed ()
+        view
 
     /// The root to mount and its props: the app's latest root, or what the open preview renders, run again with the
     /// knob values the session holds.
@@ -554,6 +732,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 let ms, _ = remount ()
                 title <- PreviewMode.title key
                 window.Title <- title
+
+                // The project's CSS is extracted after the first mount, and then after reloads of files with styles.
+                if not cssAsked then
+                    cssAsked <- true
+                    requestCss ()
+
                 Ok $"opened {key} in {ms:F1} ms"
             with e ->
                 faulted e
@@ -629,6 +813,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let post (report: Report) (apply: unit -> string * string) =
         ui.Enqueue (fun () ->
             let sw = Stopwatch.StartNew ()
+            let noted = styleNotes.Count
 
             let path, detail =
                 try
@@ -638,6 +823,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     "error", e.ToString ()
 
             report.ApplyMs <- sw.Elapsed.TotalMilliseconds
+
+            // The report carries the notes on the styles of the runs it made; a waiting report keeps its exact detail.
+            let detail =
+                if styleNotes.Count > noted && path <> "waiting" then
+                    let notes =
+                        String.Join ("; ", styleNotes.GetRange (noted, styleNotes.Count - noted))
+
+                    styleNotes.RemoveRange (noted, styleNotes.Count - noted)
+                    if detail = "" then notes else $"{detail}; {notes}"
+                else
+                    detail
 
             presenting.Add
                 { report with
@@ -1062,6 +1258,31 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                  |> List.filter ((<>) project.Entry))
                 key
 
+    /// Preview mode, worker thread: the files that declare the stylesheets the props file of `key` registers.
+    let sheetFilesOf (key: string) : string list =
+        match propsFileFor key with
+        | Some f when File.Exists f ->
+            PreviewMode.stylesheetNames (readText f)
+            |> List.choose declaredAt
+            |> List.map _.File
+            |> List.distinct
+        | _ -> []
+
+    /// Preview mode, worker thread: the files reached through the stylesheet files `sheets`: those files and the files
+    /// they use, by the checker's uses, with every file before one whose uses the checker does not give.
+    let sheetsReach (sheets: string list) : string list =
+        if sheets.IsEmpty then
+            []
+        else
+            let usesOf (f: string) =
+                if useChecker && gateReady then gate.Value.Uses f else None
+
+            PreviewMode.through
+                (project.Sources
+                 |> List.filter ((<>) project.Entry))
+                usesOf
+                sheets
+
     /// Window thread: stores the previews of props files evaluated after a reload, and runs the open one again. Returns
     /// the key its root's cells take, the newest definition of that key among `evaluated` and the registry's, and the
     /// new props; None while no preview is open, while its props file fails, and when a component other than the one
@@ -1205,14 +1426,34 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                && not (Delivery.isLetsOnly d)
                                && k.StartsWith $"{moduleName}.{d.Name}."))
 
+            // Preview mode: the top-level names an edit adds to a file. A props file reaches them under the module's own
+            // name, which a shadow module does not define, so the file is evaluated whole.
+            let added (f: string) =
+                if isPreview then
+                    PreviewMode.addedNames (appliedStamps[f] |> Seq.map _.Key) (fresh[f] |> Seq.map _.Key)
+                else
+                    []
+
             // A file evaluated whole redefines every declaration it holds, so each of them counts as changed.
             let whole = HashSet<string>()
 
             for f in files do
+                let adds = added f
+
+                if not adds.IsEmpty then
+                    let names =
+                        adds
+                        |> List.map (fun k ->
+                            let name = k.Substring (0, k.LastIndexOf ':')
+                            name.Substring (name.LastIndexOf '.' + 1))
+
+                    notes.Add $"{Path.GetFileName f}: new {String.Join (',', names)}, so evaluated whole"
+
                 if
                     not changedKeys[f].IsEmpty
                     && ((parse f).IsNone
-                        || not (structural f changedKeys[f]).IsEmpty)
+                        || not (structural f changedKeys[f]).IsEmpty
+                        || not adds.IsEmpty)
                 then
                     whole.Add f |> ignore
 
@@ -1280,9 +1521,11 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             let mutable dependents = walk ()
             let mutable plan = planOf dependents
 
-            // Preview mode: the open component reaches the files at or before its own, and these alone are evaluated.
-            // The others stay stale until a reload reaches them.
+            // Preview mode: the open component reaches the files at or before its own, and the open props file reaches
+            // the files of its stylesheets and the files they use. These alone are evaluated; the others stay stale until
+            // a reload reaches them.
             let opened = if isPreview then declaredAt openKey else None
+            let throughSheets = if isPreview then sheetsReach (sheetFilesOf openKey) else []
 
             if isPreview then
                 let dropped = HashSet<string>()
@@ -1294,7 +1537,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 // found again, until the files evaluated whole stop growing.
                 while not settled do
                     let kept, left, revived =
-                        PreviewMode.reach project.Sources (opened |> Option.map _.File) leftStale plan
+                        PreviewMode.reach project.Sources (opened |> Option.map _.File) throughSheets leftStale plan
 
                     for f in left do
                         dropped.Add f |> ignore
@@ -1302,12 +1545,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     for f in revived do
                         whole.Add f |> ignore
 
-                    // A reached dependent that a shadow module cannot evaluate again is evaluated whole. So is the
-                    // file of a function's result: the props file calls the function through its module's name.
+                    // A reached dependent that a shadow module cannot evaluate again is evaluated whole. So are the
+                    // file of a function's result and the files reached through the stylesheets: the props file calls
+                    // them through their modules' names, and a file evaluated whole refers to the files it uses through
+                    // theirs.
                     for (f, _, uses) in kept do
                         if
                             (parse f).IsNone
                             || not (structural f uses).IsEmpty
+                            || List.contains f throughSheets
                         then
                             whole.Add f |> ignore
 
@@ -1726,6 +1972,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                 |> Option.bind (fun outcome -> PreviewMode.verdict outcome.Status)
                                 |> Option.defaultValue (path, detail))
 
+                        // The extracted CSS follows the reloads of files that hold styles applications.
+                        if
+                            files
+                            |> List.exists (fun f -> PreviewMode.hasStyles (textOf f))
+                        then
+                            requestCss ()
+
                         Applied propsOutcome
 
     /// Evaluates every props file of the folder, after the project's baseline, and opens the component `-open` names.
@@ -1787,7 +2040,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         let stale =
             let entries, _, _ =
-                PreviewMode.reach project.Sources (declaredAt key |> Option.map _.File) leftStale []
+                PreviewMode.reach project.Sources (declaredAt key |> Option.map _.File) (sheetsReach (sheetFilesOf key)) leftStale []
 
             entries |> List.map (fun (f, _, _) -> f)
 
@@ -1925,8 +2178,25 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         deliverFine report deliver false propsChanged openKey false
                         |> ignore)
         elif not propsChanged.IsEmpty then
-            let report = newReport propsChanged
-            deliverOrFail report (fun () -> deliverProps openKey report propsChanged |> ignore)
+            // Preview mode: the open props file can now reach files through its stylesheets, which earlier reloads left
+            // stale; they reload as a batch with it, as for an open.
+            let stale =
+                match propsFileFor openKey with
+                | Some f when isPreview && List.contains f propsChanged ->
+                    let entries, _, _ =
+                        PreviewMode.reach project.Sources (declaredAt openKey |> Option.map _.File) (sheetsReach (sheetFilesOf openKey)) leftStale []
+
+                    entries |> List.map (fun (f, _, _) -> f)
+                | _ -> []
+
+            let report = newReport (stale @ propsChanged)
+
+            if stale.IsEmpty then
+                deliverOrFail report (fun () -> deliverProps openKey report propsChanged |> ignore)
+            else
+                deliverOrFail report (fun () ->
+                    deliverFine report stale false propsChanged openKey false
+                    |> ignore)
 
     let warm () =
         let sw = Stopwatch.StartNew ()
@@ -2278,6 +2548,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                             text = str "text"
                             contains = str "contains"
                             attr = str "attr"
+                            style = str "style"
                             file = str "file"
                             find = str "find"
                             replace = str "replace"
@@ -2316,6 +2587,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         let query (selector: string) =
             window.Host.Document.querySelector selector
+
+        // Created on the window thread, at the first `expect` of a style.
+        let computed = lazy (ComputedStyles.forHost window.Host)
 
         // A step with `error` passes when the host refuses it; `contains` is text the outcome or the refusal must carry.
         let outcomeOf (name: string) (step: Step) (outcome: Result<string, string>) =
@@ -2461,12 +2735,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     let deadline = Stopwatch.StartNew ()
                     let mutable ok = false
                     let mutable seen = ""
+                    let styled = not (String.IsNullOrEmpty step.style)
 
-                    while not ok && deadline.Elapsed.TotalSeconds < 3.0 do
+                    // A style can come from CSS that a tool extracts in the background.
+                    let limit = if styled then 15.0 else 3.0
+
+                    while not ok && deadline.Elapsed.TotalSeconds < limit do
                         seen <-
                             onUi (fun () ->
                                 match query step.selector with
                                 | null -> "<missing>"
+                                | e when styled -> computed.Value.Get(e, None).getPropertyValue step.style
                                 | e when not (String.IsNullOrEmpty step.attr) -> e.getAttribute step.attr
                                 | e -> e.textContent)
 
@@ -2485,7 +2764,11 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                     results.Add
                         {
-                            Name = $"expect {step.selector} {step.text}{step.contains}"
+                            Name =
+                                if styled then
+                                    $"expect {step.selector} {step.style} {step.text}{step.contains}"
+                                else
+                                    $"expect {step.selector} {step.text}{step.contains}"
                             Ok = ok
                             Detail = $"saw '{seen}'"
                             Report = None
@@ -2646,10 +2929,11 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     // -----------------------------------------------------------------------------------------------------------
 
     member _.Run() : int =
-        // A run that throws closes the pipe too; a second Dispose does nothing.
+        // A run that throws closes the pipe and stops the CSS extractor too; a second Dispose does nothing.
         use _ =
             { new IDisposable with
                 member _.Dispose() =
+                    stopCss ()
                     pipe |> Option.iter (fun p -> p.Dispose ())
             }
 
@@ -2712,6 +2996,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                 session.KnobChanged.Add (fun (path, value) -> send (PreviewMessage.frame (PreviewMessage.knob path value)))
 
+                // The named stylesheets come first: between rules of equal specificity, the extracted CSS wins.
+                let doc = window.Host.Document
+
+                let styleElement (id: string) =
+                    let element = doc.createElement "style"
+                    element.setAttribute ("id", id)
+                    doc.head.appendChild element |> ignore
+                    element
+
+                namedStyle <- styleElement "ranvier-preview-named"
+                extractedStyle <- styleElement "ranvier-preview-extracted"
                 0.0
 
         let mutable firstFrame = true
@@ -2803,6 +3098,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 item ()
                 beat.Value <- Time.now ()
 
+            if isPreview then
+                publishStyleNotes ()
+
             if pipe.IsSome then
                 phase.Value <- "pipe"
                 pipeStep ()
@@ -2810,6 +3108,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             phase.Value <- "step"
 
         running.Value <- false
+        stopCss ()
         unmount ()
         work.CompleteAdding ()
 

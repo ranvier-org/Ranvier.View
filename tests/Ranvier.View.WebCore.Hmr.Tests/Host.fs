@@ -42,9 +42,10 @@ let private copyScenario (scratch: string) (scenario: string) =
     File.Copy (Path.Combine (AppContext.BaseDirectory, "scenarios", scenario + ".json"), script)
     script
 
-/// Runs `dotnet <arguments>` in `scratch` and reads the results the bench writes under `scratch/results`. A host that
-/// prints no results within four minutes is killed and yields no steps.
-let private launch (scratch: string) (arguments: string list) : Run =
+/// Runs `dotnet <arguments>` in `scratch`, with the variables `env` added to its environment, and reads the results the
+/// bench writes under `scratch/results`. A host that prints no results within four minutes is killed and yields no
+/// steps.
+let private launch (scratch: string) (env: (string * string) list) (arguments: string list) : Run =
     let info =
         ProcessStartInfo (
             "dotnet",
@@ -57,6 +58,9 @@ let private launch (scratch: string) (arguments: string list) : Run =
 
     for argument in arguments do
         info.ArgumentList.Add argument
+
+    for name, value in env do
+        info.Environment[name] <- value
 
     use host = Process.Start info
     let output = host.StandardOutput.ReadToEndAsync ()
@@ -105,6 +109,7 @@ let run (scenario: string) : Run =
 
     launch
         scratch
+        []
         [
             Path.Combine (AppContext.BaseDirectory, "HmrFixture.dll")
             "dev"
@@ -117,17 +122,20 @@ let run (scenario: string) : Run =
         ]
 
 /// Plays `scenarios/<scenario>.json` against the preview harness with the component `key` open, over a scratch copy
-/// of `preview/lib` and `preview/props`, in a hidden window on the software renderer.
-let runPreview (scenario: string) (key: string) : Run =
+/// of `preview/lib` and `preview/props`, in a hidden window on the software renderer. The host also takes the
+/// arguments `extra` and the variables `env scratch`, for the scratch folder `scratch`, which `prepare` receives first.
+let runPreviewWith (extra: string list) (env: string -> (string * string) list) (prepare: string -> unit) (scenario: string) (key: string) : Run =
     let scratch = scratchFolder ()
     let lib = Path.Combine (scratch, "lib")
     let props = Path.Combine (scratch, "props")
     copyFiles (Path.Combine ("preview", "lib")) lib
     copyFiles (Path.Combine ("preview", "props")) props
     let script = copyScenario scratch scenario
+    prepare scratch
 
     launch
         scratch
+        (env scratch)
         [
             Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll")
             "-project"
@@ -140,7 +148,13 @@ let runPreview (scenario: string) (key: string) : Run =
             "-software"
             "-bench"
             script
+            yield! extra
         ]
+
+/// Plays `scenarios/<scenario>.json` against the preview harness with the component `key` open, over a scratch copy
+/// of `preview/lib` and `preview/props`, in a hidden window on the software renderer.
+let runPreview (scenario: string) (key: string) : Run =
+    runPreviewWith [] (fun _ -> []) ignore scenario key
 
 /// A preview harness running in the background over a scratch copy of `preview/lib` and `preview/props`.
 type Running =
@@ -160,8 +174,9 @@ type Running =
     member r.Log = lock r.Output (fun () -> r.Output.ToString ())
 
 /// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
-/// renderer, over a scratch copy of `preview/lib` and `preview/props`. The caller stops it with `stop`.
-let startPreview (key: string) (pipe: string) : Running =
+/// renderer, over a scratch copy of `preview/lib` and `preview/props`. The host also takes the arguments `extra` and
+/// the variables `env scratch`, for the scratch folder `scratch`. The caller stops it with `stop`.
+let startPreviewWith (extra: string list) (env: string -> (string * string) list) (key: string) (pipe: string) : Running =
     let scratch = scratchFolder ()
     let lib = Path.Combine (scratch, "lib")
     let props = Path.Combine (scratch, "props")
@@ -191,8 +206,12 @@ let startPreview (key: string) (pipe: string) : Running =
             pipe
             "-hidden"
             "-software"
+            yield! extra
         ] do
         info.ArgumentList.Add argument
+
+    for name, value in env scratch do
+        info.Environment[name] <- value
 
     let output = Text.StringBuilder ()
 
@@ -215,6 +234,11 @@ let startPreview (key: string) (pipe: string) : Running =
         Pipe = pipe
         Output = output
     }
+
+/// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
+/// renderer, over a scratch copy of `preview/lib` and `preview/props`. The caller stops it with `stop`.
+let startPreview (key: string) (pipe: string) : Running =
+    startPreviewWith [] (fun _ -> []) key pipe
 
 /// Kills the host when it still runs, and deletes the scratch copy when `passed`.
 let stop (passed: bool) (running: Running) =

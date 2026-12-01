@@ -172,11 +172,12 @@ type private Editor(name: string) =
         member _.Dispose() =
             stream.Dispose ()
 
-/// Starts the harness with `key` open and a new pipe, connects to it, and runs `body`. The host is killed when it still
-/// runs afterwards; a failure carries the host's log, and keeps the scratch copy.
-let private withHost (key: string) (body: Host.Running -> Editor -> unit) =
+/// Starts the harness with `key` open, a new pipe, the arguments `extra` and the variables `env scratch`, connects to
+/// it, and runs `body`. The host is killed when it still runs afterwards; a failure carries the host's log, and keeps
+/// the scratch copy.
+let private withHostUsing (extra: string list) (env: string -> (string * string) list) (key: string) (body: Host.Running -> Editor -> unit) =
     let name = pipeName ()
-    let host = Host.startPreview key name
+    let host = Host.startPreviewWith extra env key name
     let mutable passed = false
 
     try
@@ -193,6 +194,11 @@ let private withHost (key: string) (body: Host.Running -> Editor -> unit) =
             failwith $"{e.Message}{Environment.NewLine}Host log:{Environment.NewLine}{host.Log}{Environment.NewLine}Scratch copy: {host.Scratch}"
     finally
         Host.stop passed host
+
+/// Starts the harness with `key` open and a new pipe, connects to it, and runs `body`. The host is killed when it still
+/// runs afterwards; a failure carries the host's log, and keeps the scratch copy.
+let private withHost (key: string) (body: Host.Running -> Editor -> unit) =
+    withHostUsing [] (fun _ -> []) key body
 
 /// A client of the pipe `name` that never reads what the host sends.
 let private silentClient (name: string) =
@@ -658,5 +664,62 @@ let tests =
                         |> List.map (fun m -> m.GetRawText ())
 
                     Expect.isEmpty after "no status after the refused open's"
+                    exits host 0 5.0)
+
+            testCase "styles that fail reach the editor as status details, and the preview goes on"
+            <| fun () ->
+                let stub =
+                    $"""dotnet "{Path.Combine (AppContext.BaseDirectory, "CssStub.dll")}" """.TrimEnd()
+
+                // The stand-in for ranvier-css-compile exits with 3: the file it copies is missing.
+                let env (scratch: string) =
+                    [
+                        "RANVIER_PREVIEW_CSS_TOOL", stub
+                        "RANVIER_CSS_STUB_FROM", Path.Combine (scratch, "missing.css")
+                    ]
+
+                let detail (status: JsonElement) =
+                    text status "detail"
+
+                withHostUsing [ "-css" ] env Counter (fun host editor ->
+                    // The extraction starts after the first mount, so its status comes before or after the ready one.
+                    match
+                        editor.All
+                            90.0
+                            [
+                                "the ready status", (fun m -> isA "status" m && text m "state" = "ready")
+                                "the extractor's status",
+                                (fun m ->
+                                    isA "status" m
+                                    && detail m = "ranvier-css-compile exited with 3")
+                            ]
+                    with
+                    | [ _; extractor ] -> expectState "applied" extractor
+                    | _ -> failwith "All gives one message for each wanted message"
+
+                    edit
+                        host.Props
+                        "PreviewLib.Counter.counter.fs"
+                        [
+                            "(fun p ->\n", "(fun p ->\n        p.Stylesheet(\"Broken.sheet\", fun () -> failwith \"sheet broke\")\n\n"
+                        ]
+
+                    let reloaded =
+                        nextStatus editor "the status of the props file that registers a stylesheet that throws"
+
+                    expectState "applied" reloaded
+                    Expect.stringContains (detail reloaded) "stylesheet Broken.sheet: sheet broke" "the stylesheet's failure"
+
+                    editor.Send """{"t":"set","path":"label","value":"\"Taps\""}"""
+                    let rebuilt = nextStatus editor "the status of the knob's rebuild"
+                    expectState "applied" rebuilt
+                    Expect.equal (detail rebuilt) "stylesheet Broken.sheet: sheet broke" "the stylesheet's failure alone"
+
+                    edit host.Lib "Counter.fs" [ "{ \"+\" }", "{ \"Add\" }" ]
+                    let applied = nextStatus editor "the status of a template edit"
+                    expectState "applied" applied
+                    Expect.stringStarts (detail applied) "patch: " "the edit applies"
+
+                    editor.Send """{"t":"close"}"""
                     exits host 0 5.0)
         ]

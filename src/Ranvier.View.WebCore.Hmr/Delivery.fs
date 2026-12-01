@@ -799,6 +799,34 @@ type CheckerGate(project: Project) =
 
         found
 
+    /// <summary>
+    /// The other sources that declare what the declarations of <c>file</c> use, by their checked contents; None for a
+    /// file checked whole, whose uses are unknown.
+    /// </summary>
+    member _.Uses(file: string) : string list option =
+        try
+            graph.WhenPromoted(file, Threading.CancellationToken.None).Wait(TimeSpan.FromSeconds 10.0)
+            |> ignore
+
+            let results = graph.Results(file).GetAwaiter().GetResult()
+
+            let names =
+                HashSet<string>(
+                    seq {
+                        for KeyValue (_, r) in results do
+                            for (used, _) in usesOf r do
+                                if not (String.IsNullOrEmpty used) then
+                                    yield Path.GetFileName used
+                    }
+                )
+
+            Some (
+                project.Sources
+                |> List.filter (fun f -> f <> file && names.Contains (Path.GetFileName f))
+            )
+        with _ ->
+            None
+
     /// Gives the checker a file's text without waiting for its check.
     member _.SetText(file: string, text: string) : unit =
         graph.SetText (file, text) |> ignore

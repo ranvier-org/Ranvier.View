@@ -1,0 +1,24 @@
+[
+  { "op": "click", "selector": "#inc", "times": 2 },
+
+  { "op": "edit", "name": "T0 the theme's background, while no props file registers the theme", "file": "Theme.fs",
+    "contains": "left stale", "find": "rgb(10, 20, 30)", "replace": "rgb(1, 2, 3)" },
+
+  { "op": "edit", "name": "T1 the props file registers the theme, a stylesheet in a file after the counter's",
+    "file": "../props/PreviewLib.Counter.counter.fs", "contains": "Theme.fs",
+    "find": "(fun p ->\n", "replace": "(fun p ->\n        p.Stylesheet(\"PreviewLib.Theme.sheet\", fun () -> PreviewLib.Theme.sheet ())\n\n" },
+  { "op": "expect", "selector": "body", "style": "background-color", "text": "rgb(1, 2, 3)" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "T2 the theme's background", "file": "Theme.fs",
+    "find": "rgb(1, 2, 3)", "replace": "rgb(200, 100, 50)" },
+  { "op": "expect", "selector": "body", "style": "background-color", "text": "rgb(200, 100, 50)" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "T3 the theme throws", "file": "Theme.fs",
+    "contains": "stylesheet PreviewLib.Theme.sheet: theme broke",
+    "find": "\"body { background-color: \" + background + \"; }\"", "replace": "failwith \"theme broke\"" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" }
+]

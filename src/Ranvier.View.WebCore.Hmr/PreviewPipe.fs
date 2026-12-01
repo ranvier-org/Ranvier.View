@@ -102,6 +102,18 @@ module internal PreviewMessage =
                 else $"{path}: {detail}"
         |}
 
+    /// <summary>
+    /// The status of styles that failed while the preview goes on: <c>applied</c>, with <c>notes</c> as its detail.
+    /// </summary>
+    let styles (notes: string) : Protocol.Status =
+        {|
+            t = "status"
+            state = "applied"
+            ms = 0.0
+            diagnostics = [||]
+            detail = notes
+        |}
+
     /// <summary>The knobs of the open component <c>key</c>, and the names of its stylesheets.</summary>
     let knobs (key: string) (items: Protocol.KnobInfo[]) (stylesheets: string[]) : Protocol.Knobs =
         {|

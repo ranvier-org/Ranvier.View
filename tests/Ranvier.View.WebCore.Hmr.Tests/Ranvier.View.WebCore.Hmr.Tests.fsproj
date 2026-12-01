@@ -3,6 +3,7 @@
     Runs the fixture app under the hot reload host, in a hidden window on the software renderer, and plays a scenario
     of file edits against it. The preview harness runs the same way over the library in `preview/lib` and the props
     files in `preview/props`. The sources and the scenarios are copied beside the tests; each run edits a scratch copy.
+    `preview/csstool` stands in for ranvier-css-compile.
     -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
@@ -32,5 +33,6 @@
     <ItemGroup>
         <ProjectReference Include="fixture/HmrFixture.fsproj" />
         <ProjectReference Include="preview/harness/PreviewHarness.fsproj" />
+        <ProjectReference Include="preview/csstool/CssStub.fsproj" />
     </ItemGroup>
 </Project>

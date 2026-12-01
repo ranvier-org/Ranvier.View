@@ -1,0 +1,17 @@
+[
+  { "op": "expect", "selector": "#label", "style": "color", "text": "rgb(255, 0, 0)" },
+  { "op": "click", "selector": "#inc", "times": 2 },
+
+  { "op": "edit", "name": "C1 the stub's CSS turns green, with a template edit of a file that holds no styles application",
+    "file": "../stub.css", "find": "rgb(255, 0, 0)", "replace": "rgb(0, 128, 0)",
+    "more": [ { "file": "Counter.fs", "find": "{ \"+\" }", "replace": "{ \"Add\" }" } ] },
+  { "op": "expect", "selector": "#inc", "text": "Add" },
+  { "op": "expect", "selector": "#label", "style": "color", "text": "rgb(255, 0, 0)" },
+
+  { "op": "edit", "name": "C2 a template edit of a file whose text holds styles {", "file": "Counter.fs",
+    "find": "{ \"Add\" }", "replace": "{ \"More\" }",
+    "find2": "/// Shows", "replace2": "// The label's colour comes from a styles { } application.\n/// Shows" },
+  { "op": "expect", "selector": "#inc", "text": "More" },
+  { "op": "expect", "selector": "#label", "style": "color", "text": "rgb(0, 128, 0)" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" }
+]

@@ -37,6 +37,19 @@ let private expectPath (run: Host.Run) (step: string) (paths: string list) =
 
         failwith $"{step}: expected one of %A{paths}, got {detail}\nHost log:\n{run.Log}\nScratch copy: {run.Scratch}"
 
+/// The command line of the stand-in for ranvier-css-compile.
+let private cssStub =
+    $"""dotnet "{Path.Combine (AppContext.BaseDirectory, "CssStub.dll")}" """.TrimEnd()
+
+/// The variables that make the host run the stand-in, which copies `<scratch>/stub.css` and logs each run in
+/// `<scratch>/stub.log`.
+let private cssStubEnv (scratch: string) =
+    [
+        "RANVIER_PREVIEW_CSS_TOOL", cssStub
+        "RANVIER_CSS_STUB_FROM", Path.Combine (scratch, "stub.css")
+        "RANVIER_CSS_STUB_LOG", Path.Combine (scratch, "stub.log")
+    ]
+
 /// A type named `typeName` in a new dynamic assembly, as an FSI evaluation emits one.
 let private emitted (typeName: string) =
     let name = "Emitted" + Guid.NewGuid().ToString "N"
@@ -202,6 +215,54 @@ let tests =
                 Host.expectExit Dev.RestartExitCode run
                 expectPath run "R1" [ "restart" ]
                 Host.expectAllPassed run
+
+            testCase "with -css, the extracted CSS styles the first mount, and a reload of a file holding styles { } extracts it again"
+            <| fun () ->
+                let run =
+                    Host.runPreviewWith
+                        [ "-css" ]
+                        cssStubEnv
+                        (fun scratch -> File.WriteAllText (Path.Combine (scratch, "stub.css"), "#label { color: rgb(255, 0, 0); }\n"))
+                        "preview-css"
+                        Counter
+
+                let log = Path.Combine (run.Scratch, "stub.log")
+
+                let calls =
+                    if File.Exists log then
+                        File.ReadAllLines log |> List.ofArray
+                    else
+                        []
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+
+                let lib = Path.Combine (run.Scratch, "lib")
+
+                let expected =
+                    String.Join (
+                        "\t",
+                        [
+                            lib
+                            "--project"
+                            Path.Combine (lib, "PreviewLib.fsproj")
+                            "--output"
+                            Path.Combine (AppContext.BaseDirectory, "preview-css")
+                            "--single"
+                            "app.css"
+                            "--no-content-hash"
+                            "--configuration"
+                            "Debug"
+                        ]
+                    )
+
+                Expect.equal calls [ expected; expected ] "one run after the first mount, and one after the reload of a file holding styles {"
+
+            testCase "a named stylesheet in a file after the component's file applies, shows its edits, and one that throws is skipped"
+            <| fun () -> expectPreview "preview-named-css" Counter
+
+            testCase "a stylesheet function added to a reached file loads when the props file names it"
+            <| fun () -> expectPreview "preview-named-new" Counter
         ]
 
 [<Tests>]
@@ -353,7 +414,7 @@ let modeTests =
 
                 Expect.equal project.Name "PreviewLib" "the library's assembly"
                 Expect.equal project.Entry "" "no entry file"
-                Expect.equal project.Sources.Length 7 "every source"
+                Expect.equal project.Sources.Length 8 "every source"
                 Expect.equal (Path.GetFileName project.References.Head) "PreviewLib.dll" "its own assembly first"
 
             testCase "a component's key gives the file that declares it, and whether the key names a type"
@@ -402,21 +463,138 @@ let modeTests =
                 let plan = [ "A.fs", [ "A.T:Type" ], []; "C.fs", [], [ "C.U:Type" ] ]
 
                 Expect.equal
-                    (PreviewMode.reach sources (Some "B.fs") [] plan)
+                    (PreviewMode.reach sources (Some "B.fs") [] [] plan)
                     ([ "A.fs", [ "A.T:Type" ], [] ], [ "C.fs" ], [])
                     "C.fs comes after the component's file"
 
                 Expect.equal
-                    (PreviewMode.reach sources (Some "D.fs") [ "C.fs" ] [ "A.fs", [ "A.x:Value" ], [] ])
+                    (PreviewMode.reach sources (Some "D.fs") [] [ "C.fs" ] [ "A.fs", [ "A.x:Value" ], [] ])
                     ([ "A.fs", [ "A.x:Value" ], []; "C.fs", [], [] ], [], [ "C.fs" ])
                     "a stale file reached now joins the plan in compile order"
 
                 Expect.equal
-                    (PreviewMode.reach sources (Some "D.fs") [ "C.fs" ] plan)
+                    (PreviewMode.reach sources (Some "D.fs") [] [ "C.fs" ] plan)
                     (plan, [], [ "C.fs" ])
                     "a stale file in the plan keeps its entry"
 
-                Expect.equal (PreviewMode.reach sources None [] plan) (plan, [], []) "an unknown component file reaches every file"
+                Expect.equal (PreviewMode.reach sources None [] [] plan) (plan, [], []) "an unknown component file reaches every file"
+
+                Expect.equal
+                    (PreviewMode.reach sources (Some "A.fs") [ "C.fs" ] [ "D.fs"; "C.fs" ] plan)
+                    (plan, [], [ "C.fs" ])
+                    "a file reached through a stylesheet, as a planned and as a stale file"
+
+            testCase "the files a stylesheet reaches are its own and those it uses, or every earlier file when its uses are unknown"
+            <| fun () ->
+                let sources = [ "A.fs"; "B.fs"; "C.fs"; "D.fs"; "E.fs" ]
+
+                let usesOf =
+                    function
+                    | "E.fs" -> Some [ "C.fs" ]
+                    | "C.fs" -> Some [ "A.fs" ]
+                    | "D.fs" -> None
+                    | _ -> Some []
+
+                Expect.equal (PreviewMode.through sources usesOf [ "E.fs" ]) [ "A.fs"; "C.fs"; "E.fs" ] "the uses, transitively"
+                Expect.equal (PreviewMode.through sources usesOf [ "D.fs" ]) [ "A.fs"; "B.fs"; "C.fs"; "D.fs" ] "unknown uses"
+                Expect.equal (PreviewMode.through sources usesOf []) [] "no stylesheet"
+                Expect.equal (PreviewMode.through sources usesOf [ "Other.fs" ]) [] "a file outside the project"
+
+            testCase "a props file's stylesheet names come from its Stylesheet calls, in order"
+            <| fun () ->
+                let text =
+                    """let preview: Preview =
+    Preview.create "A.b" (fun p ->
+        p.Stylesheet("App.Styles.sheet", fun () -> App.Styles.sheet ())
+        p.Stylesheet ( "App.Theme.css" , fun () -> App.Theme.css)
+        p.Stylesheet("App.Styles.sheet", fun () -> App.Styles.sheet ())
+        Preview.render A.b ())"""
+
+                Expect.equal (PreviewMode.stylesheetNames text) [ "App.Styles.sheet"; "App.Theme.css" ] "each name once, in order"
+                Expect.equal (PreviewMode.stylesheetNames "let x = 1") [] "none"
+
+            testCase "an edit adds the keys its file did not have, opens left out"
+            <| fun () ->
+                let before = [ "M.a:Value"; "M.T:Type"; "M:Open" ]
+
+                Expect.equal (PreviewMode.addedNames before before) [] "nothing new"
+
+                Expect.equal
+                    (PreviewMode.addedNames before [ "M.a:Value"; "M.b:Value"; "M.Inner.c:Value"; "M.Other:Open" ])
+                    [ "M.b:Value"; "M.Inner.c:Value" ]
+                    "a value, a nested one, and an open left out"
+
+                Expect.equal (PreviewMode.addedNames before [ "M.T:Type" ]) [] "a removal adds nothing"
+
+            testCase "a file holds a styles application when its text holds styles { or styles{"
+            <| fun () ->
+                Expect.isTrue (PreviewMode.hasStyles "let card = div (styles { padding 4 })") "styles {"
+                Expect.isTrue (PreviewMode.hasStyles "styles{ x }") "styles{"
+                Expect.isFalse (PreviewMode.hasStyles "let stylesheet = 1") "another word"
+
+            testCase "a command line splits at white space outside double quotes"
+            <| fun () ->
+                Expect.equal
+                    (PreviewMode.commandLine "dotnet \"C:\\a b\\CssStub.dll\" --x  y")
+                    [ "dotnet"; "C:\\a b\\CssStub.dll"; "--x"; "y" ]
+                    "a quoted path with a space"
+
+                Expect.equal (PreviewMode.commandLine "  ") [] "blank"
+                Expect.equal (PreviewMode.commandLine null) [] "unset"
+
+            testCase "the CSS tool is the variable's command line, else the manifest's tool, else the global tool"
+            <| fun () ->
+                let root = Directory.CreateTempSubdirectory("ranvier-preview-css").FullName
+
+                try
+                    let project = Path.Combine (root, "src", "App", "App.fsproj")
+
+                    Directory.CreateDirectory (Path.GetDirectoryName project)
+                    |> ignore
+
+                    let output = Path.Combine (root, "out")
+
+                    let arguments =
+                        [
+                            "--project"
+                            project
+                            "--output"
+                            output
+                            "--single"
+                            "app.css"
+                            "--no-content-hash"
+                            "--configuration"
+                            "Debug"
+                        ]
+
+                    Expect.equal
+                        (PreviewMode.cssCommand "dotnet \"C:\\a b\\CssStub.dll\"" project output)
+                        ("dotnet", "C:\\a b\\CssStub.dll" :: arguments)
+                        "the variable's command line"
+
+                    let manifest (dir: string) (commands: string list) =
+                        let config = Path.Combine (dir, ".config")
+                        Directory.CreateDirectory config |> ignore
+                        let listed = String.Join (", ", commands |> List.map (fun c -> $"\"{c}\""))
+
+                        File.WriteAllText (
+                            Path.Combine (config, "dotnet-tools.json"),
+                            $$"""{ "version": 1, "isRoot": true, "tools": { "some.tool": { "version": "1.0.0", "commands": [ {{listed}} ] } } }"""
+                        )
+
+                    manifest root [ "other-tool" ]
+                    Expect.equal (PreviewMode.cssCommand null project output) ("ranvier-css-compile", arguments) "a root manifest without the tool"
+
+                    manifest (Path.Combine (root, "src")) [ "ranvier-css-compile" ]
+
+                    Expect.equal
+                        (PreviewMode.cssCommand "" project output)
+                        ("dotnet",
+                         [ "tool"; "run"; "ranvier-css-compile" ]
+                         @ arguments)
+                        "a manifest above the project's folder that lists the tool"
+                finally
+                    Directory.Delete (root, true)
 
             testCase "a props file that fails waits, and fails for good only after a reload with no pending edit"
             <| fun () ->

@@ -1,6 +1,7 @@
 /// <summary>
 /// The preview mode of the dev host, <c>Dev.Preview</c>: its arguments, its props files, the type resolver they reflect
-/// through, knob writes, and the rules that decide which files a reload of the open component evaluates.
+/// through, knob writes, the rules that decide which files a reload of the open component evaluates, and the command
+/// that extracts the project's CSS.
 /// </summary>
 module internal Ranvier.View.WebCore.Hmr.PreviewMode
 
@@ -164,18 +165,20 @@ let declaredAt (namesOf: string -> string list) (sources: string list) (key: str
             None)
 
 /// <summary>
-/// The part of a reload plan that the open component reaches: the entries of the files at or before its file, with an
-/// empty entry for each file of <c>stale</c> reached now, in compile order. Every file is reached while the component's
-/// file is unknown.
+/// The part of a reload plan that the open preview reaches: the entries of the files at or before its component's file
+/// and of the files <c>also</c> holds, with an empty entry for each file of <c>stale</c> reached now, in compile order.
+/// Every file is reached while the component's file is unknown.
 /// </summary>
 /// <param name="sources">The project's sources in compile order.</param>
 /// <param name="componentFile">The file that declares the open component.</param>
+/// <param name="also">The files reached through the open props file's stylesheets.</param>
 /// <param name="stale">The files that earlier reloads left stale.</param>
 /// <param name="plan">The reload plan: each file with its changed declarations and the declarations that use a change.</param>
 /// <returns>The entries kept, the files dropped from the plan, and the files of <c>stale</c> reached now.</returns>
 let reach
     (sources: string list)
     (componentFile: string option)
+    (also: string seq)
     (stale: string seq)
     (plan: (string * string list * string list) list)
     : (string * string list * string list) list * string list * string list =
@@ -187,8 +190,10 @@ let reach
         | Some f -> index f
         | None -> Int32.MaxValue
 
+    let alsoReached = HashSet<string>(also)
+
     let reached (f: string) =
-        index f <= last
+        index f <= last || alsoReached.Contains f
 
     let planned (f: string) =
         plan |> List.exists (fun (g, _, _) -> g = f)
@@ -214,6 +219,186 @@ let reach
         |> List.sortBy (fun (f, _, _) -> index f)
 
     entries, dropped, revived
+
+/// <summary>
+/// The files <c>roots</c> reach: the roots, and the sources their declarations use, transitively. A file whose uses are
+/// unknown reaches every source before it.
+/// </summary>
+/// <param name="sources">The project's sources in compile order.</param>
+/// <param name="usesOf">The sources a file's declarations use, or None when they are unknown.</param>
+/// <param name="roots">The files to start from.</param>
+/// <returns>The files reached, in compile order.</returns>
+let through (sources: string list) (usesOf: string -> string list option) (roots: string list) : string list =
+    let found = HashSet<string>()
+
+    let rec visit (f: string) =
+        if found.Add f then
+            match usesOf f with
+            | Some used ->
+                for g in used do
+                    visit g
+            | None ->
+                for g in sources |> List.takeWhile ((<>) f) do
+                    found.Add g |> ignore
+
+    for f in roots do
+        if List.contains f sources then
+            visit f
+
+    sources |> List.filter found.Contains
+
+let private stylesheetCall = Regex @"\.Stylesheet\s*\(\s*""((?:[^""\\]|\\.)*)"""
+
+/// <summary>The names of the stylesheets a props file registers, in order, from its text.</summary>
+let stylesheetNames (propsText: string) : string list =
+    [
+        for m in stylesheetCall.Matches propsText -> Regex.Unescape m.Groups[1].Value
+    ]
+    |> List.distinct
+
+/// <summary>
+/// The declaration keys of <c>after</c> missing from <c>before</c>, opens left out: the top-level names an edit of a
+/// file adds, from the file's stamps before and after the edit.
+/// </summary>
+let addedNames (before: string seq) (after: string seq) : string list =
+    let known = HashSet<string>(before)
+
+    [
+        for key in after do
+            if
+                not (known.Contains key)
+                && not (key.EndsWith ":Open")
+            then
+                yield key
+    ]
+
+/// <summary>The variable whose command line runs in place of ranvier-css-compile.</summary>
+[<Literal>]
+let CssToolVariable = "RANVIER_PREVIEW_CSS_TOOL"
+
+/// <summary>The name of the stylesheet ranvier-css-compile writes for the preview.</summary>
+[<Literal>]
+let CssFile = "app.css"
+
+/// <summary>The folder ranvier-css-compile writes the preview's stylesheet to: <c>preview-css</c> in the host's folder.</summary>
+let cssOutput () : string =
+    Path.Combine (AppContext.BaseDirectory, "preview-css")
+
+/// <summary>Whether the text of a source holds a Ranvier.Css <c>styles { }</c> application.</summary>
+let hasStyles (text: string) : bool =
+    text.Contains "styles {"
+    || text.Contains "styles{"
+
+/// <summary>The words of a command line: split at white space outside double quotes, with the quotes removed.</summary>
+let commandLine (line: string) : string list =
+    let words = ResizeArray<string>()
+    let word = Text.StringBuilder ()
+    let mutable quoted = false
+    let mutable started = false
+
+    for c in (if isNull line then "" else line) do
+        if c = '"' then
+            quoted <- not quoted
+            started <- true
+        elif Char.IsWhiteSpace c && not quoted then
+            if started then
+                words.Add (word.ToString ())
+                word.Clear () |> ignore
+                started <- false
+        else
+            word.Append c |> ignore
+            started <- true
+
+    if started then
+        words.Add (word.ToString ())
+
+    List.ofSeq words
+
+/// <summary>
+/// Whether a dotnet tool manifest at or above the folder <c>dir</c> lists the command <c>command</c>. The search goes up
+/// through <c>.config/dotnet-tools.json</c> and <c>dotnet-tools.json</c> of each folder, and ends at a manifest marked
+/// <c>isRoot</c>.
+/// </summary>
+let manifestLists (command: string) (dir: string) : bool =
+    let options =
+        JsonDocumentOptions (CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)
+
+    // Whether the manifest lists the command, and whether it is a root.
+    let read (manifest: string) =
+        try
+            use doc = JsonDocument.Parse (File.ReadAllText manifest, options)
+            let root = doc.RootElement
+
+            let lists =
+                match root.TryGetProperty "tools" with
+                | true, tools when tools.ValueKind = JsonValueKind.Object ->
+                    tools.EnumerateObject ()
+                    |> Seq.exists (fun tool ->
+                        match tool.Value.TryGetProperty "commands" with
+                        | true, commands when commands.ValueKind = JsonValueKind.Array ->
+                            commands.EnumerateArray ()
+                            |> Seq.exists (fun c ->
+                                c.ValueKind = JsonValueKind.String
+                                && c.GetString () = command)
+                        | _ -> false)
+                | _ -> false
+
+            let isRoot =
+                match root.TryGetProperty "isRoot" with
+                | true, value -> value.ValueKind = JsonValueKind.True
+                | _ -> false
+
+            Some (lists, isRoot)
+        with _ ->
+            None
+
+    let rec search (folder: DirectoryInfo) =
+        if isNull folder then
+            false
+        else
+            let found =
+                [
+                    Path.Combine (folder.FullName, ".config", "dotnet-tools.json")
+                    Path.Combine (folder.FullName, "dotnet-tools.json")
+                ]
+                |> List.filter File.Exists
+                |> List.choose read
+
+            if found |> List.exists fst then true
+            elif found |> List.exists snd then false
+            else search folder.Parent
+
+    search (DirectoryInfo dir)
+
+/// <summary>
+/// The program and arguments that extract the CSS of the project file <c>project</c> into the folder <c>output</c>:
+/// <c>tool</c>'s command line when it is set, <c>dotnet tool run ranvier-css-compile</c> when a tool manifest at or
+/// above the project's folder lists the tool, and the global tool <c>ranvier-css-compile</c> otherwise.
+/// </summary>
+/// <param name="tool">The command line of <c>RANVIER_PREVIEW_CSS_TOOL</c>, or null.</param>
+/// <param name="project">The project file, full path.</param>
+/// <param name="output">The folder the stylesheet goes to.</param>
+let cssCommand (tool: string) (project: string) (output: string) : string * string list =
+    let arguments =
+        [
+            "--project"
+            project
+            "--output"
+            output
+            "--single"
+            CssFile
+            "--no-content-hash"
+            "--configuration"
+            "Debug"
+        ]
+
+    match commandLine tool with
+    | program :: rest -> program, rest @ arguments
+    | [] when manifestLists "ranvier-css-compile" (Path.GetDirectoryName project) ->
+        "dotnet",
+        [ "tool"; "run"; "ranvier-css-compile" ]
+        @ arguments
+    | [] -> "ranvier-css-compile", arguments
 
 /// <summary>The detail of a remount that resets the state of a function's result.</summary>
 [<Literal>]
