@@ -37,6 +37,8 @@ type Report =
         /// How the change was applied: remount, patch, unchanged, fallback, error, skipped.
         Path: string
         Detail: string
+        /// Every error of the check, the evaluation or the props file that refused the change.
+        Diagnostics: string list
         DetectMs: float
         CheckMs: float
         DeliverMs: float
@@ -248,6 +250,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let leftStale = HashSet<string>()
     let declared = Dictionary<string, string * string list>()
     let benching = (arg "-bench").IsSome
+    /// Preview mode: the pipe to the editor, and the status that ends the warm-up once it ends. Window thread: whether the
+    /// open preview's knobs are due to the editor, the exceptions sent as faults, how many of the page's errors were read,
+    /// and the key of a restore that came before the first mount.
+    let mutable pipe: PreviewPipe option = None
+    let mutable readyStatus: Protocol.Frame option = None
+    let mutable knobsDue = false
+    let faultsSent = HashSet<exn>(HashIdentity.Reference)
+    let mutable errorsRead = 0
+    let mutable restoredFor: string option = None
 
     let alc = lazy (Delivery.AlcDelivery project)
     let fsi = lazy (Delivery.FsiDelivery project)
@@ -281,6 +292,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 result.Set (Error e))
 
         result.Wait ()
+
+    /// Sends `frame` to the editor; with no pipe or no editor connected, it is dropped. Thread-safe.
+    let send (frame: Protocol.Frame) =
+        match pipe with
+        | Some p -> p.Send frame
+        | None -> ()
+
+    /// Window thread: sends an exception of the previewed component's setup, mount or bindings to the editor, once.
+    let faulted (error: exn) =
+        if pipe.IsSome && faultsSent.Add error then
+            send (PreviewMessage.frame (PreviewMessage.fault error))
 
     // -----------------------------------------------------------------------------------------------------------
     // Mounting
@@ -332,13 +354,26 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         rootCells <- key
         key
 
+    /// Preview mode, window thread: runs `preview` in the session, after which its knobs are due to the editor. A
+    /// restore that came before the first mount for another key than `preview`'s is dropped first.
+    let runPreview (preview: Preview) : PreviewView =
+        match restoredFor with
+        | Some key when key <> preview.Key && session.Key = "" ->
+            log $"pipe: the restore for {key} is dropped, since {preview.Key} runs first"
+            session.Reset ()
+        | _ -> ()
+
+        restoredFor <- None
+        knobsDue <- true
+        session.Run preview
+
     /// The root to mount and its props: the app's latest root, or what the open preview renders, run again with the
     /// knob values the session holds.
     let rootView () : TemplateComponent * obj =
         match mode with
         | DevMode.App _ -> (registry.Latest rootKey).Value, props
         | DevMode.Preview _ ->
-            let view = session.Run previews[rootKey]
+            let view = runPreview previews[rootKey]
             keyRoot view.Definition |> ignore
             view.Definition, view.Props
 
@@ -491,6 +526,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             try
                 PreviewMode.setKnob session rebuild path value
             with e ->
+                faulted e
                 Error $"rebuild failed: {e.Message}"
 
     /// Mounts the preview of `key` in place of the open one. Its knobs start over. When `key` fails to build or mount,
@@ -509,6 +545,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 window.Title <- title
                 Ok $"opened {key} in {ms:F1} ms"
             with e ->
+                faulted e
                 rootKey <- previous
                 rootCells <- previousCells
 
@@ -525,7 +562,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                         try
                             if remountPending then
-                                session.Run previews[previous] |> ignore
+                                runPreview previews[previous] |> ignore
 
                                 if resetOwed.IsNone && argumentKnob () then
                                     resetOwed <- Some PreviewMode.FunctionReset
@@ -564,6 +601,20 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         window.Title <- $"{title} | HMR {report.Strategy}: {report.Path} in {report.TotalMs:F0} ms"
         reportArrived.Set () |> ignore
 
+        match pipe, mode with
+        | Some _, DevMode.Preview args ->
+            // The checker and FSI name a file without its folder.
+            let files =
+                project.Sources
+                @ PreviewMode.propsFiles args.Props
+
+            let diagnostics =
+                report.Diagnostics
+                |> List.map (PreviewMessage.fullPath files)
+
+            send (PreviewMessage.frame (PreviewMessage.status report.Path report.Detail report.TotalMs diagnostics))
+        | _ -> ()
+
     let post (report: Report) (apply: unit -> string * string) =
         ui.Enqueue (fun () ->
             let sw = Stopwatch.StartNew ()
@@ -572,6 +623,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 try
                     apply ()
                 with e ->
+                    faulted e
                     "error", e.ToString ()
 
             report.ApplyMs <- sw.Elapsed.TotalMilliseconds
@@ -591,6 +643,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             { report with
                 Path = "error"
                 Detail = String.Join (" | ", errors |> List.truncate 3)
+                Diagnostics = errors
+            }
+
+        ui.Enqueue (fun () -> presenting.Add r)
+
+    /// Reports an exception the reload pipeline raised.
+    let crash (report: Report) (error: exn) =
+        let r =
+            { report with
+                Path = "error"
+                Detail = error.ToString ()
             }
 
         ui.Enqueue (fun () -> presenting.Add r)
@@ -944,6 +1007,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             { report with
                 DeliverMs = outcome.EvalMs
                 Detail = detail
+                Diagnostics = PreviewMode.failures outcome.Status
             }
             (fun () ->
                 for p in outcome.Previews do
@@ -1003,7 +1067,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         then
             None
         else
-            let view = session.Run previews[rootKey]
+            let view = runPreview previews[rootKey]
             let key = keyRoot view.Definition
 
             let definition =
@@ -1513,6 +1577,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                 CheckMs = checkMs
                                 DeliverMs = deliverMs + baselineMs + propsMs
                                 Detail = detail
+                                Diagnostics =
+                                    propsOutcome
+                                    |> Option.map (fun outcome -> PreviewMode.failures outcome.Status)
+                                    |> Option.defaultValue []
                             }
                             (fun () ->
                                 // Every new definition's key is known (child lookups); only patched ones become the latest.
@@ -1690,6 +1758,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             Files = String.Join (",", named |> List.map Path.GetFileName)
             Path = ""
             Detail = ""
+            Diagnostics = []
             DetectMs = detectMs
             CheckMs = 0.0
             DeliverMs = 0.0
@@ -1723,7 +1792,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 try
                     deliverFine report stale false propsFile key true
                 with e ->
-                    fail report [ e.ToString () ]
+                    crash report e
                     Refused
 
             match delivered with
@@ -1745,7 +1814,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         DeliverMs = sw.Elapsed.TotalMilliseconds
                     }
 
-                ui.Enqueue (fun () -> presenting.Add { r with Path = path; Detail = detail })
+                ui.Enqueue (fun () ->
+                    presenting.Add
+                        { r with
+                            Path = path
+                            Detail = detail
+                            Diagnostics = PreviewMode.failures outcome.Status
+                        })
 
                 Error $"{key}: its props file failed; {kept}"
             | None ->
@@ -1783,7 +1858,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 for f in propsChanged do
                     waitingProps.Add f |> ignore
 
-                fail report [ e.ToString () ]
+                crash report e
 
         if not changed.IsEmpty then
             for f in changed do
@@ -1939,10 +2014,16 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         let summary = String.Join (", ", parts)
         log $"ready for edits after {sw.Elapsed.TotalMilliseconds:F0} ms of warm-up ({summary})"
+
+        if pipe.IsSome then
+            readyStatus <- Some (PreviewMessage.frame (PreviewMessage.status "ready" summary sw.Elapsed.TotalMilliseconds []))
+
         ready <- true
 
     let workerLoop () =
         warm ()
+        // An editor that connects later gets it with its greeting.
+        readyStatus |> Option.iter send
 
         if not driftFiles.IsEmpty then
             seq <- seq + 1
@@ -1956,6 +2037,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         + " (drift)"
                     Path = ""
                     Detail = ""
+                    Diagnostics = []
                     DetectMs = 0.0
                     CheckMs = 0.0
                     DeliverMs = 0.0
@@ -1995,6 +2077,126 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         finished.Wait ()
         outcome.Value
+
+    // -----------------------------------------------------------------------------------------------------------
+    // The editor's pipe (preview mode)
+
+    let sendWaiting () =
+        send (PreviewMessage.frame (PreviewMessage.status "waiting" PreviewMode.WaitingDetail 0.0 []))
+
+    /// Window thread: the pipe's `set`, as the bench's `knob` step. A value stored while a remount is pending sends the
+    /// waiting status; the knobs follow the remount, since the session lists a stored value from its next run on.
+    let pipeSet (path: string) (value: string) =
+        match setKnob path value with
+        | Ok detail when detail = PreviewMode.WaitingDetail -> sendWaiting ()
+        | Ok _ -> knobsDue <- true
+        | Error reason ->
+            knobsDue <- true
+            log $"pipe: set {path} refused: {reason}"
+
+    /// Window thread: the pipe's `restore`. It applies to the open key, or before the first mount, when the session keeps
+    /// the values for the first run of `key`. A value knob it changes rebuilds the preview, fresh when that knob is an
+    /// argument that resets a function's result.
+    let pipeRestore (key: string) (values: (string * string)[]) =
+        if rootKey = "" && isNull (box mountedRoot) then
+            session.Restore values
+            restoredFor <- Some key
+        elif key <> rootKey then
+            log $"pipe: the restore for {key} is ignored, since {rootKey} is open"
+        else
+            // The session lists a stored value from its next run on, so the values asked for are compared with the
+            // values listed before.
+            let changed =
+                session.Knobs
+                |> Array.filter (fun knob ->
+                    not knob.signal
+                    && values
+                       |> Array.exists (fun (path, value) -> path = knob.path && value <> knob.value))
+
+            session.Restore values
+            knobsDue <- true
+
+            if changed.Length > 0 then
+                let first =
+                    changed
+                    |> Array.tryFind (fun knob -> PreviewMode.argumentResets knob.path knob.kind)
+                    |> Option.defaultValue changed[0]
+
+                if rebuild first.path = PreviewMode.WaitingDetail then
+                    sendWaiting ()
+
+    /// Window thread: the pipe's `reset`: the session drops its knobs, and the preview mounts fresh with their first
+    /// values. While a remount is pending, the remount is the one that mounts fresh.
+    let pipeReset () =
+        if rootKey = "" then
+            log "pipe: reset with no component open"
+        else
+            session.Reset ()
+
+            if remountPending then
+                runPreview previews[rootKey] |> ignore
+                resetOwed <- Some "state reset: the editor reset the preview"
+            else
+                let root, rootProps = rootView ()
+                remountAs true root rootProps |> ignore
+
+    /// Window thread: sends what a frame step left for the editor: the page's new errors as faults, the calls the
+    /// preview logged, and its knobs when they are due.
+    let pipeStep () =
+        let errors = window.Host.Errors
+
+        while errorsRead < errors.Count do
+            faulted errors[errorsRead]
+            errorsRead <- errorsRead + 1
+
+        for entry in session.DrainLog () do
+            send (PreviewMessage.frame entry)
+
+        if knobsDue then
+            knobsDue <- false
+
+            if rootKey <> "" then
+                let stylesheets = session.Stylesheets |> Array.map fst
+                send (PreviewMessage.frame (PreviewMessage.knobs rootKey session.Knobs stylesheets))
+
+    /// The frames a new client of the pipe gets first: `hello`, then the `ready` status once the warm-up has ended. The
+    /// open preview's knobs follow at the next frame step.
+    let greet () : Protocol.Frame list =
+        knobsDue <- true
+
+        match mode with
+        | DevMode.Preview args ->
+            PreviewMessage.frame (PreviewMessage.hello args.Project)
+            :: Option.toList readyStatus
+        | DevMode.App _ -> []
+
+    /// Pipe thread: serves a request of the editor. An open waits on the reload worker; every other request runs on the
+    /// window thread, in order.
+    let onPipeMessage (frame: Protocol.Frame) =
+        let onWindow (serve: unit -> unit) =
+            ui.Enqueue (fun () ->
+                try
+                    serve ()
+                with e ->
+                    log $"pipe: a request failed: {e}"
+                    faulted e)
+
+        match frame with
+        | Protocol.Binary _ -> ()
+        | Protocol.Json json ->
+            match PreviewMessage.decode json with
+            | Request.Open key ->
+                // The knobs follow the session's run; a refused open sends a failed status with the reason.
+                match requestOpen key with
+                | Ok detail -> log $"pipe: {detail}"
+                | Error reason -> send (PreviewMessage.frame (PreviewMessage.status "error" reason 0.0 []))
+            | Request.Set (path, value) -> onWindow (fun () -> pipeSet path value)
+            | Request.Restore (key, values) -> onWindow (fun () -> pipeRestore key values)
+            | Request.Reset -> onWindow pipeReset
+            | Request.Resize (width, height, _) -> onWindow (fun () -> PreviewWindow.resize window width height)
+            | Request.Front -> onWindow (fun () -> window.Raise ())
+            | Request.Close -> onWindow (fun () -> window.Close ())
+            | Request.Ignored why -> log $"pipe: ignored {why}"
 
     // -----------------------------------------------------------------------------------------------------------
     // Watching
@@ -2417,6 +2619,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         Thread.Sleep 300
         ui.Enqueue (fun () -> window.Close ())
 
+    // The editor may connect while the host warms up; its requests wait for the window and the worker.
+    do
+        match mode with
+        | DevMode.Preview { Pipe = Some name } ->
+            try
+                pipe <- Some (new PreviewPipe (name, greet, onPipeMessage))
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException as e -> raise (InvalidOperationException ($"-pipe {name}: {e.Message}", e))
+        | _ -> ()
+
     // -----------------------------------------------------------------------------------------------------------
 
     member _.Run() : int =
@@ -2476,6 +2689,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 fst (remount ())
             | DevMode.Preview _ ->
                 session <- new PreviewSession (graph)
+
+                session.KnobChanged.Add (fun (path, value) -> send (PreviewMessage.frame (PreviewMessage.knob path value)))
+
                 0.0
 
         let mutable firstFrame = true
@@ -2560,6 +2776,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 item ()
                 beat.Value <- Time.now ()
 
+            if pipe.IsSome then
+                phase.Value <- "pipe"
+                pipeStep ()
+
             phase.Value <- "step"
 
         running.Value <- false
@@ -2576,6 +2796,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | DevMode.App _ -> ()
         | DevMode.Preview _ -> graph.Run (fun () -> (session :> IDisposable).Dispose())
 
+        // The editor reads the last status, a restart's included, before the pipe closes.
+        pipe |> Option.iter (fun p -> p.Dispose ())
         (window :> IDisposable).Dispose()
         exitCode
 

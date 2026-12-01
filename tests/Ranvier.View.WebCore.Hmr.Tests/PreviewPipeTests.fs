@@ -1,0 +1,467 @@
+/// The preview host's pipe, driven as the editor extension drives it: the harness starts with `-pipe`, and the tests
+/// talk to it through a `NamedPipeClientStream`.
+module Ranvier.View.WebCore.Hmr.Tests.PreviewPipeTests
+
+open System
+open System.Collections.Concurrent
+open System.IO
+open System.IO.Pipes
+open System.Text.Json
+open System.Threading
+open Expecto
+open Ranvier.View.Preview
+open Ranvier.View.WebCore.Hmr
+
+[<Literal>]
+let private Counter = "PreviewLib.Counter.counter"
+
+[<Literal>]
+let private Pair = "PreviewLib.Later.pair"
+
+[<Literal>]
+let private Waiting = "waiting for the project to reload"
+
+/// A pipe name as the extension makes one.
+let private pipeName () =
+    "ranvier-preview-"
+    + Guid.NewGuid().ToString("N").Substring(0, 16)
+
+let private text (message: JsonElement) (name: string) =
+    match message.TryGetProperty name with
+    | true, value when value.ValueKind = JsonValueKind.String -> value.GetString ()
+    | _ -> null
+
+let private isA (t: string) (message: JsonElement) =
+    text message "t" = t
+
+/// The JSON text of the knob at `path` in a `knobs` message.
+let private knobValue (message: JsonElement) (path: string) =
+    match message.TryGetProperty "items" with
+    | true, items when items.ValueKind = JsonValueKind.Array ->
+        items.EnumerateArray ()
+        |> Seq.tryFind (fun item -> text item "path" = path)
+        |> Option.map (fun item -> text item "value")
+    | _ -> None
+
+let private strings (message: JsonElement) (name: string) =
+    match message.TryGetProperty name with
+    | true, items when items.ValueKind = JsonValueKind.Array -> [ for item in items.EnumerateArray () -> item.GetString () ]
+    | _ -> []
+
+/// The extension's end of the pipe: it sends JSON messages and collects the host's, in order.
+type private Editor(name: string) =
+    let stream =
+        new NamedPipeClientStream (
+            ".",
+            name,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous
+            ||| PipeOptions.CurrentUserOnly
+        )
+
+    let received = new BlockingCollection<JsonElement> ()
+    let seen = ResizeArray<string>()
+
+    do stream.Connect 30000
+
+    let reader =
+        Thread (
+            (fun () ->
+                let frames = Protocol.FrameReader ()
+                let buffer: byte[] = Array.zeroCreate 65536
+
+                try
+                    try
+                        let mutable count = stream.Read (buffer, 0, buffer.Length)
+
+                        while count > 0 do
+                            for frame in frames.Push (buffer, 0, count) do
+                                match frame with
+                                | Protocol.Json json ->
+                                    use document = JsonDocument.Parse json
+                                    received.Add (document.RootElement.Clone ())
+                                | Protocol.Binary _ -> ()
+
+                            count <- stream.Read (buffer, 0, buffer.Length)
+                    with _ ->
+                        ()
+                finally
+                    received.CompleteAdding ()),
+            IsBackground = true,
+            Name = "editor-reader"
+        )
+
+    do reader.Start ()
+
+    /// Sends a JSON message.
+    member _.Send(message: string) =
+        let bytes = Protocol.Frame.encode (Protocol.Json message)
+        stream.Write (bytes, 0, bytes.Length)
+        stream.Flush ()
+
+    /// The first message for each of `wanted`, in any order, passing over the others, within `seconds`.
+    member _.All (seconds: float) (wanted: (string * (JsonElement -> bool)) list) : JsonElement list =
+        let deadline = DateTime.UtcNow.AddSeconds seconds
+        let found: JsonElement option array = Array.create wanted.Length None
+        let mutable ended = false
+
+        while Array.contains None found && not ended do
+            let left = int (max 0.0 (deadline - DateTime.UtcNow).TotalMilliseconds)
+            let mutable message = Unchecked.defaultof<JsonElement>
+
+            if left > 0 && received.TryTake (&message, left) then
+                seen.Add (message.GetRawText ())
+
+                match
+                    wanted
+                    |> List.indexed
+                    |> List.tryFind (fun (i, (_, matches)) -> found[i].IsNone && matches message)
+                with
+                | Some (i, _) -> found[i] <- Some message
+                | None -> ()
+            else
+                ended <- true
+
+        if Array.contains None found then
+            let missing =
+                wanted
+                |> List.indexed
+                |> List.filter (fun (i, _) -> found[i].IsNone)
+                |> List.map (fun (_, (what, _)) -> what)
+
+            let why =
+                if received.IsCompleted then
+                    "the pipe closed"
+                else
+                    $"{seconds} s passed"
+
+            failwith
+                $"""{String.Join (", ", missing)}: not received; {why}. Received so far:{Environment.NewLine}{String.Join (Environment.NewLine, seen)}"""
+
+        found |> Array.map Option.get |> List.ofArray
+
+    /// The next message that `matches`, passing over the others, within `seconds`.
+    member this.Next (what: string) (seconds: float) (matches: JsonElement -> bool) : JsonElement =
+        this.All seconds [ what, matches ] |> List.head
+
+    /// The JSON text of every message taken so far, in order.
+    member _.Seen = List.ofSeq seen
+
+    interface IDisposable with
+        member _.Dispose() =
+            stream.Dispose ()
+
+/// Starts the harness with `key` open and a new pipe, connects to it, and runs `body`. The host is killed when it still
+/// runs afterwards; a failure carries the host's log, and keeps the scratch copy.
+let private withHost (key: string) (body: Host.Running -> Editor -> unit) =
+    let name = pipeName ()
+    let host = Host.startPreview key name
+    let mutable passed = false
+
+    try
+        try
+            use editor = new Editor (name)
+            body host editor
+            passed <- true
+
+            // RANVIER_HMR_TEST_LOG=1 prints the messages and the host's log of a passing run.
+            if Environment.GetEnvironmentVariable "RANVIER_HMR_TEST_LOG" = "1" then
+                Console.WriteLine (String.Join (Environment.NewLine, editor.Seen))
+                Console.WriteLine host.Log
+        with e ->
+            failwith $"{e.Message}{Environment.NewLine}Host log:{Environment.NewLine}{host.Log}{Environment.NewLine}Scratch copy: {host.Scratch}"
+    finally
+        Host.stop passed host
+
+/// Replaces each `find` with its `replace` in the file `file` of the folder `dir`, in the file's own line endings, and
+/// saves the file once.
+let private edit (dir: string) (file: string) (replacements: (string * string) list) =
+    let path = Path.Combine (dir, file)
+    let current = File.ReadAllText path
+
+    let fit (s: string) =
+        if current.Contains "\r\n" then
+            s.Replace("\r\n", "\n").Replace("\n", "\r\n")
+        else
+            s
+
+    let next =
+        (current, replacements)
+        ||> List.fold (fun text (find, replace) ->
+            if not (text.Contains (fit find)) then
+                failwith $"'{find}' is not in {file}"
+
+            text.Replace (fit find, fit replace))
+
+    File.WriteAllText (path, next)
+
+/// Fails unless the host exits with `code` within `seconds`.
+let private exits (host: Host.Running) (code: int) (seconds: float) =
+    let waited = Diagnostics.Stopwatch.StartNew ()
+
+    if not (host.Process.WaitForExit (TimeSpan.FromSeconds seconds)) then
+        failwith $"The host still runs {seconds} s later."
+
+    if Environment.GetEnvironmentVariable "RANVIER_HMR_TEST_LOG" = "1" then
+        Console.WriteLine $"the host exited with {host.Process.ExitCode} after {waited.Elapsed.TotalMilliseconds:F0} ms"
+
+    Expect.equal host.Process.ExitCode code "the host's exit code"
+
+/// The next status message, of any state.
+let private nextStatus (editor: Editor) (what: string) =
+    editor.Next what 60.0 (isA "status")
+
+/// The first knobs of the component `key`, once the status that ends the host's warm-up has come too, in either order.
+/// Edits wait for that status: the host does not reload an edit saved during its warm-up.
+let private started (editor: Editor) (key: string) : JsonElement =
+    match
+        editor.All
+            90.0
+            [
+                $"the knobs of {key}", (fun m -> isA "knobs" m && text m "key" = key)
+                "the first status", isA "status"
+            ]
+    with
+    | [ knobs; ready ] ->
+        Expect.equal (text ready "state") "ready" $"the first status: {ready.GetRawText ()}"
+        knobs
+    | _ -> failwith "All gives one message for each wanted message"
+
+let private expectState (state: string) (status: JsonElement) =
+    Expect.equal (text status "state") state $"the state of {status.GetRawText ()}"
+
+/// Fails unless one of the status's diagnostics starts with the full path `file` and a position.
+let private expectDiagnostic (file: string) (status: JsonElement) =
+    let diagnostics = strings status "diagnostics"
+
+    Expect.isTrue
+        (diagnostics
+         |> List.exists (fun d -> d.StartsWith (file + "(")))
+        $"a diagnostic of {file}: {String.Join (Environment.NewLine, diagnostics)}"
+
+[<Tests>]
+let tests =
+    testSequenced
+    <| testList
+        "PreviewPipe"
+        [
+            testCase "the pipe greets each client first, passes its messages on in order, and serves the next client after a disconnect"
+            <| fun () ->
+                let name = pipeName ()
+                let received = new BlockingCollection<string> ()
+                let greeted = ref 0
+
+                use server =
+                    new PreviewPipe (
+                        name,
+                        (fun () ->
+                            greeted.Value <- greeted.Value + 1
+                            [ Protocol.Json $$"""{"t":"hello","client":{{greeted.Value}}}""" ]),
+                        (fun frame ->
+                            match frame with
+                            | Protocol.Json json -> received.Add json
+                            | Protocol.Binary _ -> ())
+                    )
+
+                for client in 1..2 do
+                    use editor = new Editor (name)
+                    let hello = editor.Next "the greeting" 10.0 (fun _ -> true)
+                    Expect.equal (text hello "t") "hello" "the greeting comes first"
+                    Expect.equal (hello.GetProperty("client").GetInt32()) client "each client is greeted"
+                    Expect.isTrue server.Connected "a client is connected"
+
+                    editor.Send $$"""{"t":"set","client":{{client}},"order":1}"""
+                    editor.Send $$"""{"t":"set","client":{{client}},"order":2}"""
+
+                    for order in 1..2 do
+                        let mutable json = null
+                        Expect.isTrue (received.TryTake (&json, 10000)) "the host receives the editor's message"
+                        Expect.stringContains json $"\"client\":{client},\"order\":{order}" "the messages in order"
+
+                    server.Send (Protocol.Json $$"""{"t":"knob","client":{{client}}}""")
+
+                    let knob = editor.Next "the host's message" 10.0 (isA "knob")
+                    Expect.equal (knob.GetProperty("client").GetInt32()) client "the message reaches the client"
+
+            testCase "the editor connects, sets a knob, sees an edit applied and an error failed, and closes the host"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    let hello = editor.Next "the first message" 30.0 (fun _ -> true)
+                    Expect.equal (text hello "t") "hello" "the first message is hello"
+                    Expect.equal (text hello "protocol") "1.0" "the protocol version"
+                    Expect.equal (hello.GetProperty("pid").GetInt32()) host.Process.Id "the host's process id"
+                    Expect.equal (text hello "project") (Path.Combine (host.Lib, "PreviewLib.fsproj")) "the project"
+                    Expect.isFalse (String.IsNullOrEmpty (text hello "ranvierView")) "the Ranvier.View version"
+
+                    let knobs = started editor Counter
+                    Expect.equal (knobValue knobs "count") (Some "0") "count starts at 0"
+
+                    editor.Send """{"t":"set","path":"count","value":"5"}"""
+
+                    editor.Next "count 5" 30.0 (fun m ->
+                        (isA "knob" m
+                         && text m "path" = "count"
+                         && text m "value" = "5")
+                        || (isA "knobs" m && knobValue m "count" = Some "5"))
+                    |> ignore
+
+                    edit host.Lib "Counter.fs" [ "{ \"+\" }", "{ \"Add\" }" ]
+                    let applied = nextStatus editor "the status of a template edit"
+                    expectState "applied" applied
+                    Expect.isGreaterThan (applied.GetProperty("ms").GetDouble()) 0.0 "the reload's time"
+
+                    edit host.Lib "Counter.fs" [ "string p.Count.Value", "string p.Count.Valuez" ]
+                    let failed = nextStatus editor "the status of an edit that does not compile"
+                    expectState "failed" failed
+                    expectDiagnostic (Path.Combine (host.Lib, "Counter.fs")) failed
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "an edit that needs a restart sends restarting, and the host exits with 3"
+            <| fun () ->
+                withHost "PreviewLib.Secret.secret" (fun host editor ->
+                    started editor "PreviewLib.Secret.secret"
+                    |> ignore
+
+                    edit host.Lib "Secret.fs" [ "\"Secret: \"", "\"Secret - \"" ]
+                    let restarting = nextStatus editor "the status of an edit FSI cannot evaluate"
+                    expectState "restarting" restarting
+                    Expect.stringContains (text restarting "detail") "private or internal" "the reason"
+                    exits host 3 10.0)
+
+            testCase "the editor's requests: a set that waits, reset, restore, open, and a setup that throws"
+            <| fun () ->
+                withHost Pair (fun host editor ->
+                    let knobs = started editor Pair
+                    Expect.equal (knobValue knobs "left.label") (Some "\"\"") "left.label starts empty"
+
+                    // A knob set while a structural change waits for the props file.
+                    edit
+                        host.Props
+                        "PreviewLib.Later.pair.fs"
+                        [
+                            "Label = p.Value(\"right.label\", Knob.string, \"\") } }",
+                            "Label = p.Value(\"right.label\", Knob.string, \"\") }\n              Note = p.Value(\"note\", Knob.string, \"\") }"
+                        ]
+
+                    let ahead = nextStatus editor "the status of a props file ahead of its type"
+                    expectState "waiting" ahead
+                    Expect.equal (text ahead "detail") Waiting "the waiting detail"
+
+                    edit
+                        host.Lib
+                        "Counter.fs"
+                        [
+                            "span (span.id \"label\") {", "span (span.id \"extra\") { \"extra\" }\n            span (span.id \"label\") {"
+                        ]
+
+                    let held = nextStatus editor "the status of a child edit while the props file fails"
+                    expectState "failed" held
+                    expectDiagnostic (Path.Combine (host.Props, "PreviewLib.Later.pair.fs")) held
+
+                    edit
+                        host.Lib
+                        "Counter.fs"
+                        [
+                            "type CounterProps = { Count: Signal<int>; Label: string }",
+                            "type CounterProps =\n    { Count: Signal<int>; Label: string }\n\n    member p.Caption = p.Label"
+                        ]
+
+                    expectState "failed" (nextStatus editor "the status of a props-type edit while the props file fails")
+
+                    editor.Send """{"t":"set","path":"left.label","value":"\"Z\""}"""
+                    let waits = nextStatus editor "the status of a knob set while a remount waits"
+                    expectState "waiting" waits
+                    Expect.equal (text waits "detail") Waiting "the waiting detail"
+
+                    edit
+                        host.Lib
+                        "Later.fs"
+                        [
+                            "        Right: CounterProps\n", "        Right: CounterProps\n        Note: string\n"
+                        ]
+                    // The knobs go out with the frame that applies the reload, before the frame that publishes its status.
+                    match
+                        editor.All
+                            60.0
+                            [
+                                "the status of the edit that adds the field", isA "status"
+                                "the stored label",
+                                (fun m ->
+                                    isA "knobs" m
+                                    && knobValue m "left.label" = Some "\"Z\"")
+                            ]
+                    with
+                    | status :: _ -> expectState "applied" status
+                    | [] -> ()
+
+                    // Reset drops the values, signals included.
+                    editor.Send """{"t":"set","path":"left.count","value":"3"}"""
+
+                    editor.Next "left.count 3" 30.0 (fun m ->
+                        isA "knobs" m
+                        && knobValue m "left.count" = Some "3")
+                    |> ignore
+
+                    editor.Send """{"t":"reset"}"""
+
+                    editor.Next "the knobs after a reset" 30.0 (fun m ->
+                        isA "knobs" m
+                        && knobValue m "left.count" = Some "0"
+                        && knobValue m "left.label" = Some "\"\"")
+                    |> ignore
+
+                    // Restore applies to the open key, and a restore for another key is ignored.
+                    editor.Send
+                        $$"""{"t":"restore","key":"{{Pair}}","values":[{"path":"left.label","value":"\"R\""},{"path":"left.count","value":"4"}]}"""
+
+                    editor.Next "the restored knobs" 30.0 (fun m ->
+                        isA "knobs" m
+                        && knobValue m "left.label" = Some "\"R\""
+                        && knobValue m "left.count" = Some "4")
+                    |> ignore
+
+                    editor.Send $$"""{"t":"restore","key":"{{Counter}}","values":[{"path":"left.label","value":"\"X\""}]}"""
+                    editor.Send """{"t":"set","path":"left.count","value":"6"}"""
+
+                    let after =
+                        editor.Next "left.count 6" 30.0 (fun m ->
+                            isA "knobs" m
+                            && knobValue m "left.count" = Some "6")
+
+                    Expect.equal (knobValue after "left.label") (Some "\"R\"") "a restore for another key leaves the knobs"
+
+                    // Open switches the component, and its knobs follow.
+                    editor.Send (
+                        JsonSerializer.Serialize
+                            {|
+                                t = "open"
+                                key = Counter
+                                file = Path.Combine (host.Lib, "Counter.fs")
+                            |}
+                    )
+
+                    editor.Next "the counter's knobs" 60.0 (fun m -> isA "knobs" m && text m "key" = Counter)
+                    |> ignore
+
+                    // A setup that throws on mount is a fault, and the reload fails.
+                    edit
+                        host.Lib
+                        "Counter.fs"
+                        [
+                            "(fun _ (props: CounterProps) -> props)", "(fun _ (_: CounterProps) -> failwith \"setup broke\")"
+                            "span (span.id \"label\") {", "span (span.id \"extra2\") { \"extra2\" }\n            span (span.id \"label\") {"
+                        ]
+
+                    let fault =
+                        editor.Next "a fault or a status" 60.0 (fun m -> isA "fault" m || isA "status" m)
+
+                    Expect.equal (text fault "t") "fault" $"a fault comes first: {fault.GetRawText ()}"
+                    Expect.stringContains (text fault "message") "setup broke" "the fault's text"
+                    expectState "failed" (nextStatus editor "the status of a setup that throws")
+
+                    editor.Send """{"t":"resize","width":400,"height":300,"scale":1}"""
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+        ]

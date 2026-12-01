@@ -142,6 +142,91 @@ let runPreview (scenario: string) (key: string) : Run =
             script
         ]
 
+/// A preview harness running in the background over a scratch copy of `preview/lib` and `preview/props`.
+type Running =
+    {
+        Process: Process
+        /// The scratch copy of `preview/lib`.
+        Lib: string
+        /// The scratch copy of `preview/props`.
+        Props: string
+        Scratch: string
+        Output: Text.StringBuilder
+    }
+
+    /// The host's standard output and standard error so far.
+    member r.Log = lock r.Output (fun () -> r.Output.ToString ())
+
+/// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
+/// renderer, over a scratch copy of `preview/lib` and `preview/props`. The caller stops it with `stop`.
+let startPreview (key: string) (pipe: string) : Running =
+    let scratch = scratchFolder ()
+    let lib = Path.Combine (scratch, "lib")
+    let props = Path.Combine (scratch, "props")
+    copyFiles (Path.Combine ("preview", "lib")) lib
+    copyFiles (Path.Combine ("preview", "props")) props
+
+    let info =
+        ProcessStartInfo (
+            "dotnet",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = scratch
+        )
+
+    for argument in
+        [
+            Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll")
+            "-project"
+            Path.Combine (lib, "PreviewLib.fsproj")
+            "-props"
+            props
+            "-open"
+            key
+            "-pipe"
+            pipe
+            "-hidden"
+            "-software"
+        ] do
+        info.ArgumentList.Add argument
+
+    let output = Text.StringBuilder ()
+
+    let append (line: string) =
+        if not (isNull line) then
+            lock output (fun () -> output.AppendLine line |> ignore)
+
+    let host = new Process (StartInfo = info)
+    host.OutputDataReceived.Add (fun e -> append e.Data)
+    host.ErrorDataReceived.Add (fun e -> append e.Data)
+    host.Start () |> ignore
+    host.BeginOutputReadLine ()
+    host.BeginErrorReadLine ()
+
+    {
+        Process = host
+        Lib = lib
+        Props = props
+        Scratch = scratch
+        Output = output
+    }
+
+/// Kills the host when it still runs, and deletes the scratch copy when `passed`.
+let stop (passed: bool) (running: Running) =
+    if not running.Process.HasExited then
+        running.Process.Kill true
+        running.Process.WaitForExit ()
+
+    running.Process.Dispose ()
+
+    if passed then
+        try
+            Directory.Delete (running.Scratch, true)
+        with _ ->
+            ()
+
 /// Fails with the host's log unless it exited with `code`.
 let expectExit (code: int) (run: Run) =
     if run.ExitCode <> code then

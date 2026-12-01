@@ -266,6 +266,13 @@ let verdict (status: PropsStatus) : (string * string) option =
     | Waiting -> Some ("waiting", WaitingDetail)
     | Failed errors -> Some ("error", String.Join (" | ", errors |> List.truncate 3))
 
+/// <summary>The errors of a status that failed for good; empty for any other status.</summary>
+let failures (status: PropsStatus) : string list =
+    match status with
+    | Failed errors -> errors
+    | Loaded
+    | Waiting -> []
+
 /// <summary>
 /// The status of props files evaluated together, given the errors of those that failed: a failure waits for the next
 /// applied reload, and fails for good only after an applied reload while the project has no pending edit.

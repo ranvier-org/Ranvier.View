@@ -15,6 +15,7 @@
         <Compile Include="Host.fs" />
         <Compile Include="ReloadTests.fs" />
         <Compile Include="PreviewTests.fs" />
+        <Compile Include="PreviewPipeTests.fs" />
         <Compile Include="TransplantTests.fs" />
         <Compile Include="FineTests.fs" />
         <Compile Include="Main.fs" />
