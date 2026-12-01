@@ -1,0 +1,14 @@
+[
+  { "op": "expect", "selector": "#title", "text": "Board" },
+  { "op": "click", "selector": "#inc", "times": 3 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+
+  { "op": "edit", "name": "M1 template text of an ofMembers record type", "file": "Members.fs",
+    "contains": "1 bridged", "find": "{ \"+\" }", "replace": "{ \"Add\" }" },
+  { "op": "expect", "selector": "#inc", "text": "Add" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+  { "op": "expect", "selector": "#title", "text": "Board" },
+
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 4" }
+]

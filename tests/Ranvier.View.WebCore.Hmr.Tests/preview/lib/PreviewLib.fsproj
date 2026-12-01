@@ -17,6 +17,7 @@
         <Compile Include="Spaced.fs" />
         <Compile Include="Secret.fs" />
         <Compile Include="Later.fs" />
+        <Compile Include="Cards.fs" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../../../../src/Ranvier.View/Ranvier.View.fsproj" />

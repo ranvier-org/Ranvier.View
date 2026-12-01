@@ -1,0 +1,7 @@
+[
+  { "op": "expect", "selector": "#secret", "text": "Secret: whisper" },
+
+  { "op": "edit", "name": "R1 a let that names a private type of the built assembly", "file": "Secret.fs",
+    "contains": "private or internal", "find": "\"Secret: \"", "replace": "\"Secret - \"" },
+  { "op": "expect", "selector": "#secret", "text": "Secret: whisper" }
+]

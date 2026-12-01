@@ -1,0 +1,19 @@
+[
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "A1 the props file reads a field that the props type does not have yet",
+    "file": "../props/PreviewLib.Counter.counter.fs", "contains": "waiting for the project to reload",
+    "find": "Label = p.Value(\"label\", Knob.string, \"\") }",
+    "replace": "Label = p.Value(\"label\", Knob.string, \"\")\n              Extra = p.Value(\"extra\", Knob.string, \"!\") }" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "A2 the props type gains the field", "file": "Counter.fs",
+    "find": "type CounterProps = { Count: Signal<int>; Label: string }",
+    "replace": "type CounterProps = { Count: Signal<int>; Label: string; Extra: string }",
+    "find2": "+ string p.Count.Value", "replace2": "+ string p.Count.Value\n                    + p.Extra" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2!" },
+
+  { "op": "knob", "path": "extra", "value": "\"?\"", "contains": "bridged" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2?" }
+]

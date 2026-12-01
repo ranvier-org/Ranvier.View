@@ -609,6 +609,12 @@ type Engine(registry: Remount.Registry) =
         instrumented.Clear ()
         outcome <- Transplant.Outcome.Create ()
 
+    /// Drops every cell, and the instances a remount carries state from: the next mount runs each setup fresh.
+    member _.Forget() =
+        previous.Clear ()
+        cells.Clear ()
+        instrumented.Clear ()
+
     /// Replaces a key's code fingerprints with those of the same source compiled by FSI, without swapping
     /// anything. fsc and FSI number closures and emit IL differently, so only FSI-to-FSI comparisons are exact.
     member this.Rebaseline(key: string, definition: TemplateComponent) : bool =

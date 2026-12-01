@@ -1,0 +1,11 @@
+[
+  { "op": "expect", "selector": "#title", "text": "Badge" },
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "N1 template text of a component in a file that starts with a namespace", "file": "Spaced.fs",
+    "contains": "state reset: Spaced.fs starts with a namespace", "find": "{ \"+\" }", "replace": "{ \"Add\" }" },
+  { "op": "expect", "selector": "#inc", "text": "Add" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+  { "op": "expect", "selector": "#title", "text": "Badge" }
+]

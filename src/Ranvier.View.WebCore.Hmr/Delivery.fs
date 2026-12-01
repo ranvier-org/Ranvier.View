@@ -485,6 +485,55 @@ let declarations (path: string) (text: string) : (string * Declaration list) opt
         Some (name, decls |> List.map convert)
     | _ -> None
 
+/// <summary>
+/// The full names of the modules and types a file declares, nested ones included: <c>Ns.Module</c>,
+/// <c>Ns.Module.Type</c>. Namespaces are left out.
+/// </summary>
+let declaredNames (path: string) (text: string) : string list =
+    let options =
+        { FSharpParsingOptions.Default with
+            SourceFiles = [| path |]
+        }
+
+    let parsed =
+        parser.Value.ParseFile (path, SourceText.ofString text, options)
+        |> Async.RunSynchronously
+
+    let under (prefix: string) (lid: LongIdent) =
+        let name =
+            lid
+            |> List.map (fun i -> i.idText)
+            |> String.concat "."
+
+        if prefix = "" then name else prefix + "." + name
+
+    let rec walk (prefix: string) (decls: SynModuleDecl list) =
+        [
+            for d in decls do
+                match d with
+                | SynModuleDecl.NestedModule (moduleInfo = info; decls = inner) ->
+                    let name = under prefix info.LongIdent
+                    yield name
+                    yield! walk name inner
+                | SynModuleDecl.Types (typeDefns = types) ->
+                    for SynTypeDefn (typeInfo = info) in types do
+                        yield under prefix info.LongIdent
+                | _ -> ()
+        ]
+
+    match parsed.ParseTree with
+    | ParsedInput.ImplFile (ParsedImplFileInput (contents = contents)) ->
+        [
+            for SynModuleOrNamespace (longId = lid; kind = kind; decls = decls) in contents do
+                let name = under "" lid
+
+                if kind = SynModuleOrNamespaceKind.NamedModule then
+                    yield name
+
+                yield! walk name decls
+        ]
+    | _ -> []
+
 /// A shadow module holding a file's opens, let declarations and nested modules, opening the existing module so
 /// the new closures bind to the types already in use. Line directives keep closure names and diagnostics on the
 /// original lines.

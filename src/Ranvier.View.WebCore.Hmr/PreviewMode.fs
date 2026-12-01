@@ -1,6 +1,6 @@
 /// <summary>
 /// The preview mode of the dev host, <c>Dev.Preview</c>: its arguments, its props files, the type resolver they reflect
-/// through, and knob writes.
+/// through, knob writes, and the rules that decide which files a reload of the open component evaluates.
 /// </summary>
 module internal Ranvier.View.WebCore.Hmr.PreviewMode
 
@@ -125,6 +125,157 @@ let previewOf (file: string) (evaluated: Delivery.Evaluated) : Result<Preview, s
     | [ preview ] -> Ok preview
     | [] -> Error [ $"{Path.GetFileName file} defines no value of type Preview" ]
     | many -> Error [ $"{Path.GetFileName file} defines {many.Length} values of type Preview" ]
+
+/// <summary>The exit code of a preview host that needs a restart to apply an edit: <c>Dev.RestartExitCode</c>.</summary>
+[<Literal>]
+let RestartExitCode = 3
+
+/// <summary>Where the project declares the component of a key.</summary>
+type Declared =
+    {
+        /// The source file, full path.
+        File: string
+        /// Whether the key is the full name of a type there: an <c>ofMembers</c> or <c>ofClass</c> component.
+        IsType: bool
+    }
+
+/// <summary>
+/// The first of <c>sources</c>, in compile order, that declares a type of the full name <c>key</c> or the module holding
+/// the value or function that <c>key</c> names.
+/// </summary>
+/// <param name="namesOf">The full names of the modules and types a source declares.</param>
+/// <param name="sources">The project's sources in compile order.</param>
+/// <param name="key">A component key.</param>
+let declaredAt (namesOf: string -> string list) (sources: string list) (key: string) : Declared option =
+    let holder =
+        match key.LastIndexOf '.' with
+        | -1 -> ""
+        | i -> key.Substring (0, i)
+
+    sources
+    |> List.tryPick (fun f ->
+        let names = namesOf f
+
+        if List.contains key names then
+            Some { File = f; IsType = true }
+        elif holder <> "" && List.contains holder names then
+            Some { File = f; IsType = false }
+        else
+            None)
+
+/// <summary>
+/// The part of a reload plan that the open component reaches: the entries of the files at or before its file, with an
+/// empty entry for each file of <c>stale</c> reached now, in compile order. Every file is reached while the component's
+/// file is unknown.
+/// </summary>
+/// <param name="sources">The project's sources in compile order.</param>
+/// <param name="componentFile">The file that declares the open component.</param>
+/// <param name="stale">The files that earlier reloads left stale.</param>
+/// <param name="plan">The reload plan: each file with its changed declarations and the declarations that use a change.</param>
+/// <returns>The entries kept, the files dropped from the plan, and the files of <c>stale</c> reached now.</returns>
+let reach
+    (sources: string list)
+    (componentFile: string option)
+    (stale: string seq)
+    (plan: (string * string list * string list) list)
+    : (string * string list * string list) list * string list * string list =
+    let index (f: string) =
+        List.findIndex ((=) f) sources
+
+    let last =
+        match componentFile with
+        | Some f -> index f
+        | None -> Int32.MaxValue
+
+    let reached (f: string) =
+        index f <= last
+
+    let planned (f: string) =
+        plan |> List.exists (fun (g, _, _) -> g = f)
+
+    let kept = plan |> List.filter (fun (f, _, _) -> reached f)
+
+    let dropped =
+        [
+            for (f, _, _) in plan do
+                if not (reached f) then
+                    yield f
+        ]
+
+    let revived = stale |> Seq.filter reached |> List.ofSeq
+
+    let entries =
+        kept
+        @ [
+            for f in revived do
+                if not (planned f) then
+                    yield f, [], []
+        ]
+        |> List.sortBy (fun (f, _, _) -> index f)
+
+    entries, dropped, revived
+
+/// <summary>How the props files evaluated together fared.</summary>
+type PropsStatus =
+    /// <summary>Every file loaded.</summary>
+    | Loaded
+    /// <summary>A file failed, and is evaluated again after the next applied reload.</summary>
+    | Waiting
+    /// <summary>A file failed after an applied reload while the project had no pending edit.</summary>
+    | Failed of errors: string list
+
+/// <summary>The detail of a report whose props file waits for the project.</summary>
+[<Literal>]
+let WaitingDetail = "waiting for the project to reload"
+
+/// <summary>The props files evaluated together: the previews that loaded, and how the others fared.</summary>
+type PropsOutcome =
+    {
+        Previews: Preview list
+        /// Whether the props file of the open component failed.
+        OpenFailed: bool
+        Status: PropsStatus
+        EvalMs: float
+    }
+
+/// <summary>
+/// The path and detail of a report whose props files did not all load: <c>waiting</c>, or <c>error</c> with the errors.
+/// </summary>
+let verdict (status: PropsStatus) : (string * string) option =
+    match status with
+    | Loaded -> None
+    | Waiting -> Some ("waiting", WaitingDetail)
+    | Failed errors -> Some ("error", String.Join (" | ", errors |> List.truncate 3))
+
+/// <summary>
+/// The status of props files evaluated together, given the errors of those that failed: a failure waits for the next
+/// applied reload, and fails for good only after an applied reload while the project has no pending edit.
+/// </summary>
+let propsStatus (failures: string list list) (afterReload: bool) (pendingEdit: unit -> bool) : PropsStatus =
+    if failures.IsEmpty then
+        Loaded
+    elif afterReload && not (pendingEdit ()) then
+        Failed (List.concat failures)
+    else
+        Waiting
+
+/// <summary>
+/// The detail of a restart report for an evaluation that FSI failed after the check passed. An error about a name that
+/// is not defined adds that FSI reaches only the public declarations of the built assembly.
+/// </summary>
+let restartReason (failure: string list) : string =
+    let hint =
+        if
+            failure
+            |> List.exists (fun m -> m.Contains "is not defined")
+        then
+            "; FSI cannot reach a private or internal declaration of the built assembly, so the edit applies after a restart"
+        else
+            ""
+
+    "restart needed: "
+    + String.Join (" | ", failure |> List.truncate 3)
+    + hint
 
 let private interaction = Regex @"^FSI_(\d+)\."
 

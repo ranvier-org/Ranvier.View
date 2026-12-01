@@ -1,0 +1,17 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+  { "op": "click", "selector": "#inc", "times": 3 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+
+  { "op": "edit", "name": "S1 template text of a component whose props type is in its own file", "file": "Counter.fs",
+    "contains": "1 bridged", "find": "{ \"+\" }", "replace": "{ \"Add\" }" },
+  { "op": "expect", "selector": "#inc", "text": "Add" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 4" },
+  { "op": "edit", "name": "S2 the same text again", "file": "Counter.fs",
+    "contains": "1 bridged", "find": "{ \"Add\" }", "replace": "{ \"More\" }" },
+  { "op": "expect", "selector": "#inc", "text": "More" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 4" }
+]

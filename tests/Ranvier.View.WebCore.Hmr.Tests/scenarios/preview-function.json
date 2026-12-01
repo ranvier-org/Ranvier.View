@@ -1,0 +1,13 @@
+[
+  { "op": "expect", "selector": "#title", "text": "Card" },
+  { "op": "knob", "path": "arg:caption", "value": "\"Note\"", "contains": "bridged" },
+  { "op": "expect", "selector": "#title", "text": "Note" },
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "F1 template text of a component that a function returns", "file": "Cards.fs",
+    "contains": "state reset: a function's result", "find": "{ \"+\" }", "replace": "{ \"Add\" }" },
+  { "op": "expect", "selector": "#inc", "text": "Add" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+  { "op": "expect", "selector": "#title", "text": "Note" }
+]

@@ -12,6 +12,31 @@ open Ranvier.View.WebCore.Hmr
 [<Literal>]
 let private Counter = "PreviewLib.Counter.counter"
 
+/// Plays the scenario with the component `key` open, and expects every step to pass and the host to exit with 0.
+let private expectPreview (scenario: string) (key: string) =
+    let run = Host.runPreview scenario key
+    Host.expectExit 0 run
+    Host.expectAllPassed run
+
+/// Fails with the host's log unless the outcome of the step whose name starts with `step` starts with one of `paths`.
+let private expectPath (run: Host.Run) (step: string) (paths: string list) =
+    match
+        run.Steps
+        |> List.tryFind (fun s -> s.Name.StartsWith step)
+    with
+    | Some s when
+        paths
+        |> List.exists (fun path -> s.Detail.StartsWith (path + ":"))
+        ->
+        ()
+    | found ->
+        let detail =
+            found
+            |> Option.map _.Detail
+            |> Option.defaultValue "no such step"
+
+        failwith $"{step}: expected one of %A{paths}, got {detail}\nHost log:\n{run.Log}\nScratch copy: {run.Scratch}"
+
 /// A type named `typeName` in a new dynamic assembly, as an FSI evaluation emits one.
 let private emitted (typeName: string) =
     let name = "Emitted" + Guid.NewGuid().ToString "N"
@@ -76,6 +101,38 @@ let tests =
 
             testCase "a private component mounts from a props file that reaches it and its props through reflection"
             <| fun () -> Host.expectAllPassed (Host.runPreview "preview-private" "PreviewLib.Secret.secret")
+
+            testCase "a template edit keeps a counter's count, with its props type in its own file, and bridges new props"
+            <| fun () -> expectPreview "preview-state-template" Counter
+
+            testCase "a template edit of an ofMembers record type keeps its own click count"
+            <| fun () -> expectPreview "preview-state-members" "PreviewLib.Members.Board"
+
+            testCase "a template edit of an ofClass type keeps its own click count"
+            <| fun () -> expectPreview "preview-state-class" "PreviewLib.ClassComp.Tally"
+
+            testCase "a props-type edit applies without a restart, and leaves stale the later file whose type uses it"
+            <| fun () ->
+                let run = Host.runPreview "preview-later" Counter
+                Host.expectExit 0 run
+                expectPath run "L1" [ "patch"; "fallback-remount" ]
+                Host.expectAllPassed run
+
+            testCase "an edit of a component in a namespace file remounts it with its state reset, and says so"
+            <| fun () -> expectPreview "preview-namespace" "PreviewLib.Spaced.Badges.badge"
+
+            testCase "an edit of a component that a function returns remounts it with its state reset, and says so"
+            <| fun () -> expectPreview "preview-function" "PreviewLib.Cards.card"
+
+            testCase "a props file ahead of its props type waits, and loads after the reload that adds the field"
+            <| fun () -> expectPreview "preview-ahead" Counter
+
+            testCase "an edit that FSI cannot evaluate though the check passed reports a restart, and the host exits with 3"
+            <| fun () ->
+                let run = Host.runPreview "preview-restart" "PreviewLib.Secret.secret"
+                Host.expectExit Dev.RestartExitCode run
+                expectPath run "R1" [ "restart" ]
+                Host.expectAllPassed run
         ]
 
 [<Tests>]
@@ -227,8 +284,98 @@ let modeTests =
 
                 Expect.equal project.Name "PreviewLib" "the library's assembly"
                 Expect.equal project.Entry "" "no entry file"
-                Expect.equal project.Sources.Length 6 "every source"
+                Expect.equal project.Sources.Length 7 "every source"
                 Expect.equal (Path.GetFileName project.References.Head) "PreviewLib.dll" "its own assembly first"
+
+            testCase "a component's key gives the file that declares it, and whether the key names a type"
+            <| fun () ->
+                let lib = Path.Combine (AppContext.BaseDirectory, "preview", "lib")
+
+                let sources =
+                    [
+                        "Counter.fs"
+                        "Members.fs"
+                        "ClassComp.fs"
+                        "Spaced.fs"
+                        "Secret.fs"
+                        "Later.fs"
+                        "Cards.fs"
+                    ]
+                    |> List.map (fun f -> Path.Combine (lib, f))
+
+                let namesOf (f: string) =
+                    Delivery.declaredNames f (File.ReadAllText f)
+
+                let at (key: string) =
+                    PreviewMode.declaredAt namesOf sources key
+                    |> Option.map (fun d -> Path.GetFileName d.File, d.IsType)
+
+                Expect.equal
+                    (namesOf (Path.Combine (lib, "Spaced.fs")))
+                    [
+                        "PreviewLib.Spaced.BadgeProps"
+                        "PreviewLib.Spaced.Badges"
+                        "PreviewLib.Spaced.Badges.Badge"
+                    ]
+                    "a namespace's types and modules, and the namespace left out"
+
+                Expect.equal (at Counter) (Some ("Counter.fs", false)) "a module value"
+                Expect.equal (at "PreviewLib.Members.Board") (Some ("Members.fs", true)) "an ofMembers type"
+                Expect.equal (at "PreviewLib.ClassComp.Tally") (Some ("ClassComp.fs", true)) "an ofClass type"
+                Expect.equal (at "PreviewLib.Spaced.Badges.badge") (Some ("Spaced.fs", false)) "a value of a module in a namespace"
+                Expect.equal (at "PreviewLib.Cards.card") (Some ("Cards.fs", false)) "a function"
+                Expect.equal (at "PreviewLib.Nothing.here") None "an unknown key"
+
+            testCase "a reload plan keeps the files the open component reaches, and revives the stale files it reaches now"
+            <| fun () ->
+                let sources = [ "A.fs"; "B.fs"; "C.fs"; "D.fs" ]
+                let plan = [ "A.fs", [ "A.T:Type" ], []; "C.fs", [], [ "C.U:Type" ] ]
+
+                Expect.equal
+                    (PreviewMode.reach sources (Some "B.fs") [] plan)
+                    ([ "A.fs", [ "A.T:Type" ], [] ], [ "C.fs" ], [])
+                    "C.fs comes after the component's file"
+
+                Expect.equal
+                    (PreviewMode.reach sources (Some "D.fs") [ "C.fs" ] [ "A.fs", [ "A.x:Value" ], [] ])
+                    ([ "A.fs", [ "A.x:Value" ], []; "C.fs", [], [] ], [], [ "C.fs" ])
+                    "a stale file reached now joins the plan in compile order"
+
+                Expect.equal
+                    (PreviewMode.reach sources (Some "D.fs") [ "C.fs" ] plan)
+                    (plan, [], [ "C.fs" ])
+                    "a stale file in the plan keeps its entry"
+
+                Expect.equal (PreviewMode.reach sources None [] plan) (plan, [], []) "an unknown component file reaches every file"
+
+            testCase "a props file that fails waits, and fails for good only after a reload with no pending edit"
+            <| fun () ->
+                let errors = [ [ "P.fs(1,1): no" ] ]
+                Expect.equal (PreviewMode.propsStatus [] true (fun () -> false)) PreviewMode.Loaded "none failed"
+                Expect.equal (PreviewMode.propsStatus errors false (fun () -> false)) PreviewMode.Waiting "on its own change"
+
+                Expect.equal (PreviewMode.propsStatus errors true (fun () -> true)) PreviewMode.Waiting "an edit is pending"
+
+                Expect.equal
+                    (PreviewMode.propsStatus errors true (fun () -> false))
+                    (PreviewMode.Failed [ "P.fs(1,1): no" ])
+                    "after a reload, with no pending edit"
+
+            testCase "a restart for an undefined name says that FSI reaches only public declarations"
+            <| fun () ->
+                let failure =
+                    [
+                        "Secret.fs passed the check and FSI did not evaluate it (lets-only eval)"
+                        "Secret.fs(10,30): The type 'SecretProps' is not defined."
+                    ]
+
+                let reason = PreviewMode.restartReason failure
+                Expect.stringStarts reason "restart needed: Secret.fs passed the check" "what failed"
+                Expect.stringContains reason "private or internal" "why"
+
+                Expect.isFalse
+                    ((PreviewMode.restartReason [ "X.fs passed the check"; "X.fs(1,1): other" ]).Contains "private")
+                    "no reason for another error"
 
             testCase "the host's resolver reaches the private type and value of its FSI session's newest evaluation"
             <| fun () ->

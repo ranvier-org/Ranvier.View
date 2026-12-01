@@ -19,6 +19,10 @@ type Registry() =
     member _.Alias(key: string, definition: TemplateComponent) =
         keys[box definition] <- key
 
+    /// Drops the key of a definition that a newer one replaced for good.
+    member _.Forget(definition: TemplateComponent) =
+        keys.Remove (box definition) |> ignore
+
     member _.KeyOf(definition: TemplateComponent) =
         match keys.TryGetValue (box definition) with
         | true, k -> ValueSome k

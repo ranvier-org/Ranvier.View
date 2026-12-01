@@ -20,6 +20,8 @@ type Run =
         Log: string
         /// The scratch copy of the fixture the run edited.
         Scratch: string
+        /// The host's exit code; -1 for a host killed after the timeout.
+        ExitCode: int
     }
 
 let private timeout = TimeSpan.FromMinutes 4.0
@@ -60,7 +62,9 @@ let private launch (scratch: string) (arguments: string list) : Run =
     let output = host.StandardOutput.ReadToEndAsync ()
     let errors = host.StandardError.ReadToEndAsync ()
 
-    if not (host.WaitForExit timeout) then
+    let exited = host.WaitForExit timeout
+
+    if not exited then
         host.Kill true
         host.WaitForExit ()
 
@@ -88,6 +92,7 @@ let private launch (scratch: string) (arguments: string list) : Run =
         Steps = steps
         Log = log
         Scratch = scratch
+        ExitCode = if exited then host.ExitCode else -1
     }
 
 /// Plays `scenarios/<scenario>.json` against a scratch copy of the fixture, in a hidden window on the software
@@ -136,6 +141,11 @@ let runPreview (scenario: string) (key: string) : Run =
             "-bench"
             script
         ]
+
+/// Fails with the host's log unless it exited with `code`.
+let expectExit (code: int) (run: Run) =
+    if run.ExitCode <> code then
+        failwith $"The host exited with {run.ExitCode}, not {code}.\nHost log:\n{run.Log}\nScratch copy: {run.Scratch}"
 
 /// Fails with every failed step and the host's log, or deletes the scratch copy when all steps passed.
 let expectAllPassed (run: Run) =
