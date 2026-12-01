@@ -14,13 +14,7 @@ let readText (path: string) : string =
     let rec attempt (left: int) =
         try
             use stream =
-                new FileStream (
-                    path,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.ReadWrite
-                    ||| FileShare.Delete
-                )
+                new FileStream (path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite ||| FileShare.Delete)
 
             use reader = new StreamReader (stream)
             reader.ReadToEnd ()
