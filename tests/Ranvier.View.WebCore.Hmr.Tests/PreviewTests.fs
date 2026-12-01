@@ -23,12 +23,20 @@ let private emitted (typeName: string) =
 
     assembly :> Assembly, t
 
-/// A project file and a props folder that exist, in a new temporary folder.
-let private projectAndProps () =
+/// A project file and a props folder that exist, in a temporary folder that disposing deletes.
+type private TempProject() =
     let dir = Directory.CreateTempSubdirectory("ranvier-preview-args").FullName
     let fsproj = Path.Combine (dir, "Lib.fsproj")
-    File.WriteAllText (fsproj, "<Project />")
-    fsproj, dir
+    do File.WriteAllText (fsproj, "<Project />")
+
+    member _.Paths = fsproj, dir
+
+    interface IDisposable with
+        member _.Dispose() =
+            try
+                Directory.Delete (dir, true)
+            with _ ->
+                ()
 
 [<Tests>]
 let tests =
@@ -54,7 +62,8 @@ let modeTests =
         [
             testCase "parse reads the flags, and the size defaults to 480x640"
             <| fun () ->
-                let fsproj, dir = projectAndProps ()
+                use project = new TempProject ()
+                let fsproj, dir = project.Paths
 
                 let withSeparator = dir + string Path.DirectorySeparatorChar
 
@@ -84,7 +93,8 @@ let modeTests =
 
             testCase "parse reads -size and -pipe"
             <| fun () ->
-                let fsproj, dir = projectAndProps ()
+                use project = new TempProject ()
+                let fsproj, dir = project.Paths
 
                 match
                     PreviewMode.parse
@@ -106,7 +116,8 @@ let modeTests =
 
             testCase "parse names what is missing or malformed"
             <| fun () ->
-                let fsproj, dir = projectAndProps ()
+                use project = new TempProject ()
+                let fsproj, dir = project.Paths
 
                 let reason argv =
                     match PreviewMode.parse argv with
