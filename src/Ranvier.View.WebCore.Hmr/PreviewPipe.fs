@@ -227,12 +227,13 @@ module internal PreviewWindow =
             |> ignore
 
 /// <summary>
-/// The host's end of the editor's pipe: one server stream, created with <c>PipeOptions.CurrentUserOnly</c>, that serves
-/// one client at a time and accepts the next client after a disconnect. A client first receives the frames of
-/// <c>greet</c>; <c>onMessage</c> receives each frame the client sends, in order, on the pipe's reading thread.
+/// The host's end of the editor's pipe, created with <c>PipeOptions.CurrentUserOnly</c>. It serves one client at a time,
+/// each on a server stream of its own, and accepts the next client after a disconnect. A client first receives the
+/// frames of <c>greet</c>; <c>onMessage</c> receives each frame the client sends, in order, on the pipe's reading thread.
 /// </summary>
+/// <exception cref="T:System.IO.IOException">Another server holds the pipe <c>name</c>.</exception>
 type internal PreviewPipe(name: string, greet: unit -> Protocol.Frame list, onMessage: Protocol.Frame -> unit) =
-    let server =
+    let create () =
         new NamedPipeServerStream (
             name,
             PipeDirection.InOut,
@@ -246,105 +247,129 @@ type internal PreviewPipe(name: string, greet: unit -> Protocol.Frame list, onMe
     let gate = obj ()
     /// The encoded frames for the connected client, oldest first.
     let outgoing = Queue<byte[]>()
+    /// The stream of the connection being served or awaited; the first is created here, so a name in use fails at once.
+    let mutable current: NamedPipeServerStream = create ()
     let mutable connected = false
     let mutable writing = false
     let mutable stopped = false
+    let mutable disposed = false
 
     let log (s: string) =
         Console.WriteLine ("[hmr] pipe: " + s)
-
-    /// Drops the client's frames, once the frame being written is out.
-    let hangUp () =
-        lock gate (fun () ->
-            connected <- false
-            outgoing.Clear ()
-
-            while writing do
-                Monitor.Wait gate |> ignore)
 
     let writeLoop () =
         let mutable running = true
 
         while running do
-            let bytes =
+            let struct (stream, bytes) =
                 lock gate (fun () ->
                     while outgoing.Count = 0 && not stopped do
                         Monitor.Wait gate |> ignore
 
                     if outgoing.Count = 0 then
-                        null
+                        struct (null, null)
                     else
                         writing <- true
-                        outgoing.Dequeue ())
+                        struct (current, outgoing.Dequeue ()))
 
             if isNull bytes then
                 running <- false
             else
                 try
                     try
-                        server.Write (bytes, 0, bytes.Length)
-                        server.Flush ()
-                    with
-                    | :? IOException
-                    | :? ObjectDisposedException
-                    | :? InvalidOperationException ->
-                        // The client is gone: its other frames go with it.
+                        stream.Write (bytes, 0, bytes.Length)
+                        stream.Flush ()
+                    with _ ->
+                        // The client is gone, or its stream was closed under a write it never read: the client's other
+                        // frames go with it, and the writer serves the next client.
                         lock gate (fun () ->
-                            connected <- false
-                            outgoing.Clear ())
+                            if obj.ReferenceEquals (stream, current) then
+                                connected <- false
+                                outgoing.Clear ())
                 finally
                     lock gate (fun () ->
                         writing <- false
                         Monitor.PulseAll gate)
 
+    /// Serves one client on `stream`, from the wait for its connection to its end.
+    let serve (stream: NamedPipeServerStream) (buffer: byte[]) =
+        stream.WaitForConnectionAsync(stopping.Token).GetAwaiter().GetResult()
+
+        lock gate (fun () ->
+            outgoing.Clear ()
+
+            for frame in greet () do
+                outgoing.Enqueue (Protocol.Frame.encode frame)
+
+            connected <- true
+            Monitor.PulseAll gate)
+
+        let frames = Protocol.FrameReader ()
+        let mutable reading = true
+
+        while reading do
+            let count =
+                stream.ReadAsync(buffer, 0, buffer.Length, stopping.Token).GetAwaiter().GetResult()
+
+            if count = 0 then
+                reading <- false
+            else
+                for frame in frames.Push (buffer, 0, count) do
+                    try
+                        onMessage frame
+                    with e ->
+                        log $"a message failed: {e}"
+
+    /// Ends the connection on `stream`. Closing the stream first fails a write the client left unread, so the wait for the
+    /// writer ends.
+    let hangUp (stream: NamedPipeServerStream) =
+        lock gate (fun () ->
+            connected <- false
+            outgoing.Clear ())
+
+        stream.Dispose ()
+
+        lock gate (fun () ->
+            let waited = Stopwatch.StartNew ()
+
+            while writing && waited.ElapsedMilliseconds < 2000L do
+                Monitor.Wait (gate, 50) |> ignore
+
+            if writing then
+                log "a write to the last client is still pending")
+
     let serveLoop () =
         let buffer: byte[] = Array.zeroCreate 65536
+        let mutable stream = lock gate (fun () -> current)
 
         while not stopping.IsCancellationRequested do
-            try
+            if isNull stream then
+                // Each client gets a new stream: a stream whose wait or disconnect failed never accepts another client.
                 try
-                    server.WaitForConnectionAsync(stopping.Token).GetAwaiter().GetResult()
-
-                    lock gate (fun () ->
-                        outgoing.Clear ()
-
-                        for frame in greet () do
-                            outgoing.Enqueue (Protocol.Frame.encode frame)
-
-                        connected <- true
-                        Monitor.PulseAll gate)
-
-                    let frames = Protocol.FrameReader ()
-                    let mutable reading = true
-
-                    while reading do
-                        let count =
-                            server.ReadAsync(buffer, 0, buffer.Length, stopping.Token).GetAwaiter().GetResult()
-
-                        if count = 0 then
-                            reading <- false
-                        else
-                            for frame in frames.Push (buffer, 0, count) do
-                                try
-                                    onMessage frame
-                                with e ->
-                                    log $"a message failed: {e}"
-                with
-                | :? OperationCanceledException
-                | :? ObjectDisposedException -> ()
-                | :? InvalidDataException as e -> log $"the editor sent a frame the protocol refuses, so it is disconnected: {e.Message}"
-                | :? IOException -> ()
-                | e ->
-                    log $"the connection failed: {e.Message}"
+                    let fresh = create ()
+                    lock gate (fun () -> current <- fresh)
+                    stream <- fresh
+                with :? IOException as e ->
+                    log $"the pipe waits to be created again: {e.Message}"
                     Thread.Sleep 100
-            finally
-                hangUp ()
 
-                if not stopping.IsCancellationRequested then
+            if not (isNull stream) then
+                try
                     try
-                        server.Disconnect ()
-                    with _ ->
-                        ()
+                        serve stream buffer
+                    with
+                    | :? OperationCanceledException
+                    | :? ObjectDisposedException -> ()
+                    | :? InvalidDataException as e -> log $"the editor sent a frame the protocol refuses, so it is disconnected: {e.Message}"
+                    | :? IOException ->
+                        // A client that left before the wait, or broke the pipe.
+                        Thread.Sleep 50
+                    | e ->
+                        log $"the connection failed: {e.Message}"
+                        Thread.Sleep 100
+                finally
+                    hangUp stream
+                    stream <- null
 
     let writer =
         Thread ((fun () -> writeLoop ()), IsBackground = true, Name = "preview-pipe-writer")
@@ -377,23 +402,38 @@ type internal PreviewPipe(name: string, greet: unit -> Protocol.Frame list, onMe
     /// <summary>Whether a client is connected.</summary>
     member _.Connected: bool = lock gate (fun () -> connected)
 
-    /// <summary>Writes the frames queued for the connected client, for up to 2 seconds, then closes the pipe.</summary>
+    /// <summary>
+    /// Writes the frames queued for the connected client, for up to 2 seconds, then closes the pipe. A second call does
+    /// nothing.
+    /// </summary>
     member _.Dispose() =
-        let flushing = Stopwatch.StartNew ()
+        let first =
+            lock gate (fun () ->
+                let first = not disposed
+                disposed <- true
+                first)
 
-        lock gate (fun () ->
-            while connected
-                  && (outgoing.Count > 0 || writing)
-                  && flushing.ElapsedMilliseconds < 2000L do
-                Monitor.Wait (gate, 50) |> ignore
+        if first then
+            let flushing = Stopwatch.StartNew ()
 
-            stopped <- true
-            Monitor.PulseAll gate)
+            let stream =
+                lock gate (fun () ->
+                    while connected
+                          && (outgoing.Count > 0 || writing)
+                          && flushing.ElapsedMilliseconds < 2000L do
+                        Monitor.Wait (gate, 50) |> ignore
 
-        stopping.Cancel ()
-        server.Dispose ()
-        writer.Join 1000 |> ignore
-        reader.Join 1000 |> ignore
+                    stopped <- true
+                    Monitor.PulseAll gate
+                    current)
+
+            stopping.Cancel ()
+
+            if not (isNull stream) then
+                stream.Dispose ()
+
+            writer.Join 1000 |> ignore
+            reader.Join 1000 |> ignore
 
     interface IDisposable with
         member this.Dispose() =

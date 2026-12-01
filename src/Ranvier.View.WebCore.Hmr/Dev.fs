@@ -250,11 +250,14 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let leftStale = HashSet<string>()
     let declared = Dictionary<string, string * string list>()
     let benching = (arg "-bench").IsSome
-    /// Preview mode: the pipe to the editor, and the status that ends the warm-up once it ends. Window thread: whether the
-    /// open preview's knobs are due to the editor, the exceptions sent as faults, how many of the page's errors were read,
-    /// and the key of a restore that came before the first mount.
+    /// Preview mode: the pipe to the editor, the status that ends the warm-up once it ends, and the latest status sent
+    /// after it. Window thread: what to send once the reports due are published, whether the open preview's knobs are
+    /// due to the editor, the exceptions sent as faults, how many of the page's errors were read, and the key of a
+    /// restore that came before the first mount.
     let mutable pipe: PreviewPipe option = None
     let mutable readyStatus: Protocol.Frame option = None
+    let mutable lastStatus: Protocol.Frame option = None
+    let afterReports = ResizeArray<unit -> unit>()
     let mutable knobsDue = false
     let faultsSent = HashSet<exn>(HashIdentity.Reference)
     let mutable errorsRead = 0
@@ -298,6 +301,14 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         match pipe with
         | Some p -> p.Send frame
         | None -> ()
+
+    /// Window thread: sends a status to the editor. An editor that connects later receives the latest one in its
+    /// greeting.
+    let sendStatus (status: Protocol.Status) =
+        if pipe.IsSome then
+            let frame = PreviewMessage.frame status
+            lastStatus <- Some frame
+            send frame
 
     /// Window thread: sends an exception of the previewed component's setup, mount or bindings to the editor, once.
     let faulted (error: exn) =
@@ -612,7 +623,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 report.Diagnostics
                 |> List.map (PreviewMessage.fullPath files)
 
-            send (PreviewMessage.frame (PreviewMessage.status report.Path report.Detail report.TotalMs diagnostics))
+            sendStatus (PreviewMessage.status report.Path report.Detail report.TotalMs diagnostics)
         | _ -> ()
 
     let post (report: Report) (apply: unit -> string * string) =
@@ -2082,7 +2093,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     // The editor's pipe (preview mode)
 
     let sendWaiting () =
-        send (PreviewMessage.frame (PreviewMessage.status "waiting" PreviewMode.WaitingDetail 0.0 []))
+        sendStatus (PreviewMessage.status "waiting" PreviewMode.WaitingDetail 0.0 [])
 
     /// Window thread: the pipe's `set`, as the bench's `knob` step. A value stored while a remount is pending sends the
     /// waiting status; the knobs follow the remount, since the session lists a stored value from its next run on.
@@ -2159,8 +2170,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 let stylesheets = session.Stylesheets |> Array.map fst
                 send (PreviewMessage.frame (PreviewMessage.knobs rootKey session.Knobs stylesheets))
 
-    /// The frames a new client of the pipe gets first: `hello`, then the `ready` status once the warm-up has ended. The
-    /// open preview's knobs follow at the next frame step.
+    /// The frames a new client of the pipe gets first: `hello`, then the `ready` status once the warm-up has ended, then
+    /// the latest status sent after it. The open preview's knobs follow at the next frame step.
     let greet () : Protocol.Frame list =
         knobsDue <- true
 
@@ -2168,6 +2179,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | DevMode.Preview args ->
             PreviewMessage.frame (PreviewMessage.hello args.Project)
             :: Option.toList readyStatus
+            @ Option.toList lastStatus
         | DevMode.App _ -> []
 
     /// Pipe thread: serves a request of the editor. An open waits on the reload worker; every other request runs on the
@@ -2186,10 +2198,11 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | Protocol.Json json ->
             match PreviewMessage.decode json with
             | Request.Open key ->
-                // The knobs follow the session's run; a refused open sends a failed status with the reason.
+                // The knobs follow the session's run. A refused open fails after the reports the open queued for the
+                // window thread before it replied, which are published at the next frame step.
                 match requestOpen key with
                 | Ok detail -> log $"pipe: {detail}"
-                | Error reason -> send (PreviewMessage.frame (PreviewMessage.status "error" reason 0.0 []))
+                | Error reason -> onWindow (fun () -> afterReports.Add (fun () -> sendStatus (PreviewMessage.status "error" reason 0.0 [])))
             | Request.Set (path, value) -> onWindow (fun () -> pipeSet path value)
             | Request.Restore (key, values) -> onWindow (fun () -> pipeRestore key values)
             | Request.Reset -> onWindow pipeReset
@@ -2633,6 +2646,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     // -----------------------------------------------------------------------------------------------------------
 
     member _.Run() : int =
+        // A run that throws closes the pipe too; a second Dispose does nothing.
+        use _ =
+            { new IDisposable with
+                member _.Dispose() =
+                    pipe |> Option.iter (fun p -> p.Dispose ())
+            }
+
         let initial = Reflect.componentsOf (Reflect.safeTypes built)
         register initial
 
@@ -2769,6 +2789,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                         if not benching then
                             window.Close ()
+
+            if afterReports.Count > 0 then
+                let due = afterReports.ToArray ()
+                afterReports.Clear ()
+
+                for send in due do
+                    send ()
 
             phase.Value <- "ui work"
 

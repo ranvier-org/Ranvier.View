@@ -151,6 +151,8 @@ type Running =
         /// The scratch copy of `preview/props`.
         Props: string
         Scratch: string
+        /// The name of the host's pipe.
+        Pipe: string
         Output: Text.StringBuilder
     }
 
@@ -210,6 +212,7 @@ let startPreview (key: string) (pipe: string) : Running =
         Lib = lib
         Props = props
         Scratch = scratch
+        Pipe = pipe
         Output = output
     }
 

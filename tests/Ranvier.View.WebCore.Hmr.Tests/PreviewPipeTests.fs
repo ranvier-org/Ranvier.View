@@ -147,6 +147,27 @@ type private Editor(name: string) =
     /// The JSON text of every message taken so far, in order.
     member _.Seen = List.ofSeq seen
 
+    /// The messages left until the host closes the pipe, which it must do within `seconds`.
+    member _.Rest(seconds: float) : JsonElement list =
+        let deadline = DateTime.UtcNow.AddSeconds seconds
+        let rest = ResizeArray<JsonElement>()
+        let mutable ended = false
+
+        while not ended do
+            let left = int (max 0.0 (deadline - DateTime.UtcNow).TotalMilliseconds)
+            let mutable message = Unchecked.defaultof<JsonElement>
+
+            if left > 0 && received.TryTake (&message, left) then
+                seen.Add (message.GetRawText ())
+                rest.Add message
+            else
+                ended <- true
+
+        if not received.IsCompleted then
+            failwith $"The pipe is still open {seconds} s later."
+
+        List.ofSeq rest
+
     interface IDisposable with
         member _.Dispose() =
             stream.Dispose ()
@@ -172,6 +193,51 @@ let private withHost (key: string) (body: Host.Running -> Editor -> unit) =
             failwith $"{e.Message}{Environment.NewLine}Host log:{Environment.NewLine}{host.Log}{Environment.NewLine}Scratch copy: {host.Scratch}"
     finally
         Host.stop passed host
+
+/// A client of the pipe `name` that never reads what the host sends.
+let private silentClient (name: string) =
+    let stream =
+        new NamedPipeClientStream (
+            ".",
+            name,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous
+            ||| PipeOptions.CurrentUserOnly
+        )
+
+    stream.Connect 30000
+    stream
+
+let private write (stream: Stream) (message: string) =
+    let bytes = Protocol.Frame.encode (Protocol.Json message)
+    stream.Write (bytes, 0, bytes.Length)
+    stream.Flush ()
+
+/// Starts the harness with `key` open and a new pipe, connects a client that never reads, and runs `body`. The host is
+/// killed when it still runs afterwards; a failure carries the host's log, and keeps the scratch copy.
+let private withSilentClient (key: string) (body: Host.Running -> Stream -> unit) =
+    let host = Host.startPreview key (pipeName ())
+    let mutable passed = false
+
+    try
+        try
+            use client = silentClient host.Pipe
+            body host client
+            passed <- true
+        with e ->
+            failwith $"{e.Message}{Environment.NewLine}Host log:{Environment.NewLine}{host.Log}{Environment.NewLine}Scratch copy: {host.Scratch}"
+    finally
+        Host.stop passed host
+
+/// Waits until the host's log holds `text`.
+let private logged (host: Host.Running) (text: string) (seconds: float) =
+    let waited = Diagnostics.Stopwatch.StartNew ()
+
+    while not (host.Log.Contains text) do
+        if waited.Elapsed.TotalSeconds > seconds then
+            failwith $"The host's log has no '{text}' after {seconds} s."
+
+        Thread.Sleep 50
 
 /// Replaces each `find` with its `replace` in the file `file` of the folder `dir`, in the file's own line endings, and
 /// saves the file once.
@@ -463,5 +529,89 @@ let tests =
 
                     editor.Send """{"t":"resize","width":400,"height":300,"scale":1}"""
                     editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "clients that connect and close at once leave the pipe serving the next client"
+            <| fun () ->
+                let name = pipeName ()
+
+                use server =
+                    new PreviewPipe (name, (fun () -> [ Protocol.Json """{"t":"hello"}""" ]), ignore)
+
+                for _ in 1..10 do
+                    use quick = silentClient name
+                    ()
+
+                use editor = new Editor (name)
+                let hello = editor.Next "the greeting" 10.0 (fun _ -> true)
+                Expect.equal (text hello "t") "hello" "the next client is greeted"
+
+            testCase "a client that sends a frame the protocol refuses, and never reads, is dropped for the next client"
+            <| fun () ->
+                let name = pipeName ()
+
+                use server =
+                    new PreviewPipe (name, (fun () -> [ Protocol.Json """{"t":"hello"}""" ]), ignore)
+
+                use refused = silentClient name
+                // A header with no payload and the unknown kind 9.
+                refused.Write ([| 0uy; 0uy; 0uy; 0uy; 9uy |], 0, 5)
+                refused.Flush ()
+
+                use editor = new Editor (name)
+                let hello = editor.Next "the greeting" 10.0 (fun _ -> true)
+                Expect.equal (text hello "t") "hello" "the next client is greeted"
+
+            testCase "a client that never reads leaves the host to exit with 0 on close"
+            <| fun () ->
+                withSilentClient Counter (fun host client ->
+                    logged host "ready for edits" 90.0
+                    write client """{"t":"close"}"""
+                    exits host 0 10.0)
+
+            testCase "a client that never reads leaves the host to exit with 3 on a restart"
+            <| fun () ->
+                withSilentClient "PreviewLib.Secret.secret" (fun host _ ->
+                    logged host "ready for edits" 90.0
+                    edit host.Lib "Secret.fs" [ "\"Secret: \"", "\"Secret - \"" ]
+                    exits host 3 15.0)
+
+            testCase "a refused open fails after the status of its props file, and a reconnect gets the latest status"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+
+                    edit host.Props "PreviewLib.Members.Board.fs" [ "Title = p.Value(", "Titl = p.Value(" ]
+                    expectState "applied" (nextStatus editor "the status of another component's props file")
+
+                    editor.Send """{"t":"open","key":"PreviewLib.Members.Board"}"""
+                    let props = nextStatus editor "the status of the open's props file"
+                    expectState "waiting" props
+                    Expect.equal (text props "detail") Waiting "the waiting detail"
+
+                    let refused = nextStatus editor "the status of the refused open"
+                    expectState "failed" refused
+                    Expect.stringContains (text refused "detail") "its props file failed" "the open's reply"
+
+                    (editor :> IDisposable).Dispose()
+                    use again = new Editor (host.Pipe)
+
+                    let greeting =
+                        [
+                            for n in 1..3 -> again.Next $"message {n} of the greeting" 30.0 (fun _ -> true)
+                        ]
+
+                    Expect.equal (greeting |> List.map (fun m -> text m "t")) [ "hello"; "status"; "status" ] "the greeting"
+                    expectState "ready" greeting[1]
+                    Expect.equal (greeting[2].GetRawText()) (refused.GetRawText ()) "the latest status, after ready"
+
+                    again.Send """{"t":"close"}"""
+
+                    let after =
+                        again.Rest 10.0
+                        |> List.filter (isA "status")
+                        |> List.map (fun m -> m.GetRawText ())
+
+                    Expect.isEmpty after "no status after the refused open's"
                     exits host 0 5.0)
         ]
