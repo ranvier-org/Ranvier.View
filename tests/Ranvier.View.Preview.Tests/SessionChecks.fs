@@ -161,6 +161,72 @@ let cases: (string * (unit -> unit)) list =
                 expectEqual (session.Knobs |> Array.map (fun k -> k.path)) [| "a" |] "second run"
                 expectRejected (session.Set ("b", "3")))
 
+        "a refreshed signal knob decodes with its new choices",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (dummy "k" (fun p -> p.Signal ("pick", Knob.cases [| "a" |], "a") |> ignore)) |> ignore
+                expectRejected (session.Set ("pick", "\"b\""))
+                session.Run (dummy "k" (fun p -> p.Signal ("pick", Knob.cases [| "a"; "b" |], "a") |> ignore)) |> ignore
+                expectEqual (session.Set ("pick", "\"b\"")) Written "Set after the choices grew"
+                expectEqual (find session "pick").value "\"b\"" "value")
+
+        "a run disposes what the previous run built",
+        fun () ->
+            withSession (fun graph session ->
+                let signals = ResizeArray<Signal<int>> ()
+                let runs = [| 0; 0 |]
+                let builds = ref 0
+
+                let preview =
+                    dummy "k" (fun p ->
+                        let signal = p.Signal ("count", Knob.int, 0)
+                        signals.Add signal
+                        let index = builds.Value
+                        builds.Value <- index + 1
+
+                        createEffect (fun () ->
+                            signal.Value |> ignore
+                            runs.[index] <- runs.[index] + 1))
+
+                session.Run preview |> ignore
+                session.Run preview |> ignore
+                expect (obj.ReferenceEquals (signals.[0], signals.[1])) "the signal changed"
+                let before = Array.copy runs
+                graph.Run (fun () -> signals.[0].Value <- 7)
+                graph.Run (fun () -> flush ())
+                expectEqual runs.[0] before.[0] "the first build's effect ran again"
+                expect (runs.[1] > before.[1]) "the second build's effect did not run")
+
+        "a build that throws keeps the previous run",
+        fun () ->
+            withSession (fun graph session ->
+                let seen = ResizeArray<Signal<int>> ()
+                let runs = [| 0 |]
+
+                session.Run (
+                    dummy "k" (fun p ->
+                        let signal = p.Signal ("count", Knob.int, 0)
+                        seen.Add signal
+
+                        createEffect (fun () ->
+                            signal.Value |> ignore
+                            runs.[0] <- runs.[0] + 1))
+                )
+                |> ignore
+
+                let failed =
+                    try
+                        session.Run (dummy "k" (fun _ -> failwith "boom")) |> ignore
+                        false
+                    with _ ->
+                        true
+
+                expect failed "the build did not throw"
+                let before = runs.[0]
+                graph.Run (fun () -> seen.[0].Value <- 3)
+                graph.Run (fun () -> flush ())
+                expect (runs.[0] > before) "the previous run's effect was disposed")
+
         "a path whose type changed is created again from the new initial value",
         fun () ->
             withSession (fun _ session ->

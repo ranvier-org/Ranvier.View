@@ -32,6 +32,7 @@ type internal Entry =
         mutable Kind: string
         mutable Item: string
         mutable Choices: string[]
+        mutable Codec: obj
         mutable Read: unit -> string
         mutable Write: string -> Result<unit, string>
         mutable Known: string
@@ -61,6 +62,7 @@ type PreviewSession(graph: Graph) =
     // The paths the Run in progress has registered.
     let seen = HashSet<string> ()
     let mutable key = ""
+    let mutable runOwner: Owner = Unchecked.defaultof<Owner>
 
     let takePending (knob: Knob<'T>) (path: string) : 'T voption =
         match pending.TryGetValue path with
@@ -86,6 +88,7 @@ type PreviewSession(graph: Graph) =
         entry.Kind <- knob.Kind
         entry.Item <- knob.Item
         entry.Choices <- knob.Choices
+        entry.Codec <- box knob.Codec
 
     let drop (path: string) =
         match entries.TryGetValue path with
@@ -138,13 +141,16 @@ type PreviewSession(graph: Graph) =
                     Kind = knob.Kind
                     Item = knob.Item
                     Choices = knob.Choices
-                    Read = fun () -> knob.Codec.Encode signal.Value
+                    Codec = box knob.Codec
+                    Read = fun () -> (unbox<JournalCodec<'T>> cell.Value.Codec).Encode signal.Value
                     Write =
                         fun text ->
-                            match knob.Codec.Decode text with
+                            let codec = unbox<JournalCodec<'T>> cell.Value.Codec
+
+                            match codec.Decode text with
                             | Result.Ok value ->
                                 // Known moves first, so the effect that sees this write finds nothing new to report.
-                                cell.Value.Known <- knob.Codec.Encode value
+                                cell.Value.Known <- codec.Encode value
                                 signal.Value <- value
                                 Result.Ok ()
                             | Result.Error reason -> Result.Error reason
@@ -159,7 +165,7 @@ type PreviewSession(graph: Graph) =
             graph.Run (fun () ->
                 runWithOwner owner (fun () ->
                     createEffect (fun () ->
-                        let text = knob.Codec.Encode signal.Value
+                        let text = (unbox<JournalCodec<'T>> entry.Codec).Encode signal.Value
 
                         if text <> entry.Known then
                             entry.Known <- text
@@ -199,6 +205,7 @@ type PreviewSession(graph: Graph) =
                     Kind = knob.Kind
                     Item = knob.Item
                     Choices = knob.Choices
+                    Codec = box knob.Codec
                     Read = fun () -> knob.Codec.Encode initial
                     Write = fun text -> knob.Codec.Decode text |> Result.map ignore
                     Known = null
@@ -266,7 +273,7 @@ type PreviewSession(graph: Graph) =
         items
 
     /// <summary>
-    /// Builds <c>preview</c> under the session's root scope. A knob path registered earlier keeps its signal and value
+    /// Builds <c>preview</c> under a new scope of the session's root, and disposes the scope of the previous run once the build succeeds. A knob path registered earlier keeps its signal and value
     /// when its type is the same; a different type creates it again from the initial value. A path registered for the
     /// first time starts from a value <see cref="M:Restore"/> kept for it, when that value decodes. After the build, the
     /// knobs that it did not register are dropped. A preview with another key than the last one starts without knobs.
@@ -279,7 +286,17 @@ type PreviewSession(graph: Graph) =
         key <- preview.Key
         seen.Clear ()
         let context = SessionContext this :> PreviewContext
-        let view = graph.Run (fun () -> runWithOwner root (fun () -> preview.Build context))
+        let owner = graph.Run (fun () -> runWithOwner root (fun () -> createRoot id))
+
+        let view =
+            try
+                graph.Run (fun () -> runWithOwner owner (fun () -> preview.Build context))
+            with _ ->
+                graph.Run (fun () -> owner.Dispose ())
+                reraise ()
+
+        this.DisposeRun ()
+        runOwner <- owner
 
         graph.Run (fun () ->
             for path in order.ToArray () do
@@ -327,9 +344,16 @@ type PreviewSession(graph: Graph) =
             else
                 pending.[path] <- value
 
+    member private _.DisposeRun() =
+        if not (isNull (box runOwner)) then
+            let old = runOwner
+            runOwner <- Unchecked.defaultof<Owner>
+            graph.Run (fun () -> old.Dispose ())
+
     /// <summary>Drops every knob, its value and the restores kept for later runs.</summary>
-    member _.Reset() : unit =
+    member this.Reset() : unit =
         pending.Clear ()
+        this.DisposeRun ()
         graph.Run (fun () ->
             for path in order.ToArray () do
                 drop path)
