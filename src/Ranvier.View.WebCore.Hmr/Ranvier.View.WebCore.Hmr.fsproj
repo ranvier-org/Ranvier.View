@@ -20,6 +20,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="Files.fs" />
         <Compile Include="Reflect.fs" />
         <Compile Include="Transplant.fs" />
         <Compile Include="Fingerprint.fs" />
