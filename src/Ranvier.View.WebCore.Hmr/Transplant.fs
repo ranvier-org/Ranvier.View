@@ -71,17 +71,13 @@ let private copySignal (outcome: Outcome) (owner: Type) (name: string) (oldType:
             outcome.Converted <- outcome.Converted + 1
     | ValueNone, _ -> outcome.Skipped.Add $"{owner.Name}.{name}"
 
-/// Signal-typed fields (backing fields of `let` bindings included) and then properties, as name, type and reader.
-let private signalMembers (t: Type) (instance: obj) =
-    [
-        for f in t.GetFields inst do
-            if isSignal f.FieldType then
-                yield memberName f.Name, f.FieldType, f.GetValue instance
+let private signalFields (t: Type) =
+    t.GetFields inst
+    |> Array.filter (fun f -> isSignal f.FieldType)
 
-        for p in t.GetProperties inst do
-            if isSignal p.PropertyType && p.CanRead && p.GetIndexParameters().Length = 0 then
-                yield memberName p.Name, p.PropertyType, p.GetValue instance
-    ]
+let private signalProperties (t: Type) =
+    t.GetProperties inst
+    |> Array.filter (fun p -> isSignal p.PropertyType && p.CanRead && p.GetIndexParameters().Length = 0)
 
 let copyInto (outcome: Outcome) (oldInst: obj) (fresh: obj) =
     if not (isNull oldInst || isNull fresh) then
@@ -105,14 +101,41 @@ let copyInto (outcome: Outcome) (oldInst: obj) (fresh: obj) =
         else
             let olds = Collections.Generic.Dictionary<string, Type * obj> ()
 
-            for name, t, v in signalMembers ot oldInst do
-                olds.TryAdd (name, (t, v)) |> ignore
+            for f in signalFields ot do
+                olds.TryAdd (memberName f.Name, (f.FieldType, f.GetValue oldInst))
+                |> ignore
 
             // A signal reached by a field and by its property is one signal: copy it once.
             let written = Collections.Generic.HashSet<obj> HashIdentity.Reference
+            let paired = Collections.Generic.HashSet<string> ()
 
-            for name, t, v in signalMembers nt fresh do
-                match olds.TryGetValue name with
-                | true, (oldType, oldSignal) when not (isNull v) && not (isNull oldSignal) && written.Add v ->
+            let copyPair name (oldType, oldSignal) (t: Type) (v: obj) =
+                if not (isNull v) && not (isNull oldSignal) && written.Add v then
                     copySignal outcome nt name oldType oldSignal t v
+
+            for f in signalFields nt do
+                let name = memberName f.Name
+
+                match olds.TryGetValue name with
+                | true, old ->
+                    paired.Add name |> ignore
+                    copyPair name old f.FieldType (f.GetValue fresh)
                 | _ -> ()
+
+            // Getters are user code: read one only when no field carried its name, and let a throwing one skip.
+            let oldProps =
+                signalProperties ot
+                |> Array.map (fun p -> memberName p.Name, p)
+                |> dict
+
+            for p in signalProperties nt do
+                let name = memberName p.Name
+
+                if not (paired.Contains name) then
+                    match oldProps.TryGetValue name with
+                    | true, op ->
+                        try
+                            copyPair name (op.PropertyType, op.GetValue oldInst) p.PropertyType (p.GetValue fresh)
+                        with _ ->
+                            outcome.Skipped.Add $"{nt.Name}.{name}"
+                    | _ -> ()
