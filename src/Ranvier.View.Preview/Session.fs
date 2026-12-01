@@ -56,7 +56,21 @@ type PreviewSession(graph: Graph) =
     let sheetOrder = ResizeArray<string> ()
     let log = ResizeArray<Protocol.Log> ()
     let changed = Event<string * string> ()
+    // Values a Restore kept for paths no Run had registered yet.
+    let pending = Dictionary<string, string> ()
+    // The paths the Run in progress has registered.
+    let seen = HashSet<string> ()
     let mutable key = ""
+
+    let takePending (knob: Knob<'T>) (path: string) : 'T voption =
+        match pending.TryGetValue path with
+        | true, text ->
+            pending.Remove path |> ignore
+
+            match knob.Codec.Decode text with
+            | Result.Ok value -> ValueSome value
+            | Result.Error _ -> ValueNone
+        | _ -> ValueNone
 
     let labelOf (path: string) =
         let afterSlash = path.Substring (path.LastIndexOf '/' + 1)
@@ -94,6 +108,8 @@ type PreviewSession(graph: Graph) =
         | Result.Error _ -> ValueNone
 
     member internal _.RegisterSignal<'T>(path: string, knob: Knob<'T>, initial: 'T) : Signal<'T> =
+        seen.Add path |> ignore
+
         match entries.TryGetValue path with
         | true, entry when compatible entry true knob ->
             refresh entry knob
@@ -101,6 +117,11 @@ type PreviewSession(graph: Graph) =
         | existing ->
             if fst existing then
                 drop path
+
+            let initial =
+                match takePending knob path with
+                | ValueSome restored -> restored
+                | ValueNone -> initial
 
             let owner, signal =
                 graph.Run (fun () ->
@@ -148,6 +169,8 @@ type PreviewSession(graph: Graph) =
             signal
 
     member internal _.RegisterValue<'T>(path: string, knob: Knob<'T>, initial: 'T) : 'T =
+        seen.Add path |> ignore
+
         match entries.TryGetValue path with
         | true, entry when compatible entry false knob ->
             refresh entry knob
@@ -163,6 +186,9 @@ type PreviewSession(graph: Graph) =
         | existing ->
             if fst existing then
                 drop path
+
+            let restored = takePending knob path
+            let initial = match restored with ValueSome value -> value | ValueNone -> initial
 
             let entry =
                 {
@@ -180,6 +206,9 @@ type PreviewSession(graph: Graph) =
                     Instance = null
                     Scope = Unchecked.defaultof<Owner>
                 }
+
+            if restored.IsSome then
+                entry.Stored <- knob.Codec.Encode initial
 
             register entry
             initial
@@ -238,16 +267,27 @@ type PreviewSession(graph: Graph) =
 
     /// <summary>
     /// Builds <c>preview</c> under the session's root scope. A knob path registered earlier keeps its signal and value
-    /// when its type is the same; a different type creates it again from the initial value. A preview with another key
-    /// than the last one starts without knobs.
+    /// when its type is the same; a different type creates it again from the initial value. A path registered for the
+    /// first time starts from a value <see cref="M:Restore"/> kept for it, when that value decodes. After the build, the
+    /// knobs that it did not register are dropped. A preview with another key than the last one starts without knobs.
     /// </summary>
     member this.Run(preview: Preview) : PreviewView =
-        if preview.Key <> key then
+        // The first run keeps the restores that arrived before it.
+        if key <> "" && preview.Key <> key then
             this.Reset ()
 
         key <- preview.Key
+        seen.Clear ()
         let context = SessionContext this :> PreviewContext
-        graph.Run (fun () -> runWithOwner root (fun () -> preview.Build context))
+        let view = graph.Run (fun () -> runWithOwner root (fun () -> preview.Build context))
+
+        graph.Run (fun () ->
+            for path in order.ToArray () do
+                if not (seen.Contains path) then
+                    drop path
+                    order.Remove path |> ignore)
+
+        view
 
     /// <summary>
     /// Sets the knob at <c>path</c> to the JSON text <c>value</c>. A signal knob is written in a batch. A value knob is
@@ -276,13 +316,20 @@ type PreviewSession(graph: Graph) =
                     Rebuild
                 | Result.Error reason -> Rejected reason
 
-    /// <summary>Applies each pair as <see cref="M:Set"/> does and skips the rejected ones.</summary>
+    /// <summary>
+    /// Applies each pair as <see cref="M:Set"/> does and skips the rejected ones. A pair for a path no run has
+    /// registered is kept, and the run that registers the path starts it from the value when it decodes.
+    /// </summary>
     member this.Restore(values: (string * string)[]) : unit =
         for path, value in values do
-            this.Set (path, value) |> ignore
+            if entries.ContainsKey path then
+                this.Set (path, value) |> ignore
+            else
+                pending.[path] <- value
 
-    /// <summary>Drops every knob and its value.</summary>
+    /// <summary>Drops every knob, its value and the restores kept for later runs.</summary>
     member _.Reset() : unit =
+        pending.Clear ()
         graph.Run (fun () ->
             for path in order.ToArray () do
                 drop path)

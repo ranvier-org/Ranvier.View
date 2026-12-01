@@ -103,6 +103,64 @@ let cases: (string * (unit -> unit)) list =
                 expectEqual counts.[0].Value 3 "count"
                 expectEqual labels.[1] "y" "label")
 
+        "a restore before the first run starts the knob from its value",
+        fun () ->
+            withSession (fun _ session ->
+                let counts = ResizeArray<Signal<int>> ()
+                let labels = ResizeArray<string> ()
+                session.Restore [| "count", "5"; "label", "\"z\"" |]
+
+                session.Run (
+                    dummy "k" (fun p ->
+                        counts.Add (p.Signal ("count", Knob.int, 0))
+                        labels.Add (p.Value ("label", Knob.string, "a")))
+                )
+                |> ignore
+
+                expectEqual counts.[0].Value 5 "count"
+                expectEqual labels.[0] "z" "label"
+
+                // A value knob keeps the restored value over later runs.
+                session.Run (dummy "k" (fun p -> labels.Add (p.Value ("label", Knob.string, "a")))) |> ignore
+                expectEqual labels.[1] "z" "label after a second run")
+
+        "a restore before the first run that does not decode falls back to the initial value",
+        fun () ->
+            withSession (fun _ session ->
+                let counts = ResizeArray<Signal<int>> ()
+                session.Restore [| "count", "\"x\"" |]
+                session.Run (dummy "k" (fun p -> counts.Add (p.Signal ("count", Knob.int, 2)))) |> ignore
+                expectEqual counts.[0].Value 2 "count"
+
+                // The pending value is dropped, not retried.
+                session.Reset ()
+                session.Run (dummy "k" (fun p -> counts.Add (p.Signal ("count", Knob.int, 2)))) |> ignore
+                expectEqual counts.[1].Value 2 "count after a reset")
+
+        "reset clears the restores kept for later runs",
+        fun () ->
+            withSession (fun _ session ->
+                let counts = ResizeArray<Signal<int>> ()
+                session.Restore [| "count", "5" |]
+                session.Reset ()
+                session.Run (dummy "k" (fun p -> counts.Add (p.Signal ("count", Knob.int, 1)))) |> ignore
+                expectEqual counts.[0].Value 1 "count")
+
+        "a run drops the knobs it did not register",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (
+                    dummy "k" (fun p ->
+                        p.Signal ("a", Knob.int, 1) |> ignore
+                        p.Value ("b", Knob.int, 2) |> ignore)
+                )
+                |> ignore
+
+                expectEqual (session.Knobs |> Array.map (fun k -> k.path)) [| "a"; "b" |] "first run"
+                session.Run (dummy "k" (fun p -> p.Signal ("a", Knob.int, 1) |> ignore)) |> ignore
+                expectEqual (session.Knobs |> Array.map (fun k -> k.path)) [| "a" |] "second run"
+                expectRejected (session.Set ("b", "3")))
+
         "a path whose type changed is created again from the new initial value",
         fun () ->
             withSession (fun _ session ->
