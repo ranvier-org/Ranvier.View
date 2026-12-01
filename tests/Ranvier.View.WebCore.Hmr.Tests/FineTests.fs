@@ -335,3 +335,123 @@ let bridgeTests =
                 Expect.equal (shown d first) "1:9" "the instance keeps the props it had, and its signal"
                 Expect.isGreaterThan effects.Value before "an effect of its setup still follows the signal")
         ]
+
+/// The text of a declaration key as interpolation formats it, its kind through `%+A`.
+let private formattedKey (k: FSharp.Compiler.Declarations.DeclarationKey) =
+    let path = String.Join (".", k.ModulePath)
+    let ordinal = if k.Ordinal > 0 then $"#{k.Ordinal}" else ""
+    $"{path}.{k.Name}:{k.Kind}{ordinal}"
+
+/// The declaration keys of the sources of `project`, a folder beside the tests, as shipped and after each edit that
+/// the scenarios `scenarios` make to them.
+let private scenarioKeys (project: string) (fsproj: string) (scenarios: string -> bool) =
+    let dir = IO.Path.Combine (AppContext.BaseDirectory, project)
+    let loaded = Delivery.loadProjectFile (IO.Path.Combine (dir, fsproj))
+
+    let context =
+        Stamps.context loaded.Fsproj (Array.ofList (Delivery.compilerArgs loaded @ loaded.Sources))
+
+    let texts = Collections.Generic.Dictionary<string, string>()
+
+    for f in loaded.Sources do
+        texts[f] <- IO.File.ReadAllText f
+
+    let keysOf (f: string) (text: string) =
+        FSharp.Compiler.Declarations.DeclarationChecker.Parse (context, f, text)
+        |> FSharp.Compiler.Declarations.DeclarationChecker.Split
+        |> Array.map _.Key
+
+    let keys = ResizeArray<FSharp.Compiler.Declarations.DeclarationKey>()
+
+    for KeyValue (f, text) in texts do
+        keys.AddRange (keysOf f text)
+
+    for script in IO.Directory.GetFiles (IO.Path.Combine (AppContext.BaseDirectory, "scenarios"), "*.json") do
+        if scenarios (IO.Path.GetFileNameWithoutExtension script) then
+            let edited = Collections.Generic.Dictionary<string, string>(texts)
+            use steps = Text.Json.JsonDocument.Parse (IO.File.ReadAllText script)
+
+            let edit (name: string) (find: string) (replace: string) =
+                let f = IO.Path.GetFullPath (IO.Path.Combine (dir, name))
+
+                match edited.TryGetValue f with
+                | true, text ->
+                    let fit (s: string) =
+                        if text.Contains "\r\n" then
+                            s.Replace("\r\n", "\n").Replace("\n", "\r\n")
+                        else
+                            s
+
+                    edited[f] <- text.Replace (fit find, fit replace)
+                    keys.AddRange (keysOf f edited[f])
+                | _ -> ()
+
+            for step in steps.RootElement.EnumerateArray () do
+                let part (e: Text.Json.JsonElement) (n: string) =
+                    match e.TryGetProperty n with
+                    | true, v when v.ValueKind = Text.Json.JsonValueKind.String -> v.GetString ()
+                    | _ -> null
+
+                if part step "op" = "edit" then
+                    edit (part step "file") (part step "find") (part step "replace")
+
+                    if not (isNull (part step "find2")) then
+                        edit (part step "file") (part step "find2") (part step "replace2")
+
+                    match step.TryGetProperty "more" with
+                    | true, items when items.ValueKind = Text.Json.JsonValueKind.Array ->
+                        for item in items.EnumerateArray () do
+                            edit (part item "file") (part item "find") (part item "replace")
+                    | _ -> ()
+
+    List.ofSeq keys |> List.distinct
+
+[<Tests>]
+let stampTests =
+    testList
+        "Stamps"
+        [
+            testCase "the text of a key is the text interpolation gives, for every kind of declaration"
+            <| fun () ->
+                let kinds =
+                    Reflection.FSharpType.GetUnionCases typeof<FSharp.Compiler.Declarations.DeclarationKind>
+                    |> Array.map (fun case -> Reflection.FSharpValue.MakeUnion (case, [||]) :?> FSharp.Compiler.Declarations.DeclarationKind)
+
+                Expect.isGreaterThan kinds.Length 0 "the kinds"
+
+                for kind in kinds do
+                    Expect.equal (Stamps.kindText kind) (sprintf "%+A" kind) "the kind, as %+A formats it"
+
+                    for path in [ []; [ "App" ]; [ "App"; "Inner" ] ] do
+                        for name in [ "counter"; ""; null ] do
+                            for ordinal in [ 0; 1; 12 ] do
+                                let key: FSharp.Compiler.Declarations.DeclarationKey =
+                                    {
+                                        ModulePath = path
+                                        Name = name
+                                        Kind = kind
+                                        Ordinal = ordinal
+                                    }
+
+                                Expect.equal (Stamps.keyText key) (formattedKey key) $"the key {formattedKey key}"
+
+            testCase "the text of each key of the fixtures' sources, as shipped and as the scenarios edit them, is unchanged"
+            <| fun () ->
+                let keys =
+                    scenarioKeys "fixture" "HmrFixture.fsproj" (fun name -> not (name.StartsWith "preview-"))
+                    @ scenarioKeys (IO.Path.Combine ("preview", "lib")) "PreviewLib.fsproj" (fun name -> name.StartsWith "preview-")
+                    @ scenarioKeys (IO.Path.Combine ("preview", "app")) "PreviewApp.fsproj" (fun _ -> false)
+
+                Expect.isGreaterThan keys.Length 50 "the keys of three projects and their edits"
+
+                Expect.isGreaterThan
+                    (keys
+                     |> List.map _.Kind
+                     |> List.distinct
+                     |> List.length)
+                    2
+                    "several kinds of declaration"
+
+                for key in keys do
+                    Expect.equal (Stamps.keyText key) (formattedKey key) $"the key {formattedKey key}"
+        ]
