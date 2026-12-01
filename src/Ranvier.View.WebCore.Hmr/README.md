@@ -46,21 +46,104 @@ let main argv = Ranvier.View.WebCore.Hmr.Dev.Preview argv
 ```
 
 ```sh
-dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-size 480x640]
+dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <name>] [-css] [-size 480x640]
 ```
 
-- `-project` names the project to reload, which may be a library. A library has no entry file, so each of its sources
-  reloads.
-- `-props` is a folder of props files, F# files that each define a `Preview` of
-  [Ranvier.View.Preview](../Ranvier.View.Preview/README.md): `let preview: Preview = Preview.create "<key>" (fun p -> ...)`.
-  Each is evaluated in FSI after the project's FSI baseline, and again when it changes.
-- `-open <key>` mounts the component of that key: `Namespace.Module.name` for a module value, or the full name of a
-  component type.
-- A signal knob (`p.Signal`) is written in place. A value knob (`p.Value`) runs the preview again and bridges the
-  mounted instance to the new props, keeping its signals.
-- `-hidden`, `-software`, `-bench` and `-nochecker` work as under `dev`. The preview reloads with `fine` alone.
-- The exit code is 0 when the window closes, and 2 when the arguments are invalid or name a project whose assembly
-  the harness does not reference.
+| Flag | Meaning |
+| --- | --- |
+| `-project <fsproj>` | The project to reload. It may be a library, which has no entry file, so each of its sources reloads. |
+| `-props <dir>` | A folder of props files: F# files that each define a `Preview` of [Ranvier.View.Preview](../Ranvier.View.Preview/README.md), as `let preview: Preview = Preview.create "<key>" (fun p -> ...)`. Each is evaluated in FSI after the project's FSI baseline, and again when it changes. |
+| `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value, or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
+| `-pipe <name>` | The named pipe to the editor (see "The pipe"). |
+| `-css` | Extracts the project's CSS with `ranvier-css-compile` (see "Styles"). |
+| `-size <w>x<h>` | The window's size in CSS pixels. The default is `480x640`. |
+| `-hidden`, `-software`, `-bench <json>`, `-nochecker` | As under `dev`. The preview reloads with `fine` alone. |
+
+A signal knob (`p.Signal`) is written in place. A value knob (`p.Value`) runs the preview again and patches the mounted
+instance with the new props, keeping its signals.
+
+### Exit codes
+
+| Code | When |
+| --- | --- |
+| 0 | The window closed, or the editor sent `close`. |
+| 3 | The host needs a restart. It publishes a `restart` report, then exits. The editor starts a new host. |
+| 2 | The arguments are invalid, the pipe name is in use or not allowed, or the project's assembly is not one the harness references. The usage line is printed. |
+
+### What keeps its state
+
+A reload of the open component's file, and a knob rebuild, keep the instance's signals in these layouts:
+
+- a `Component.template` value, with its props type in the same file or in another;
+- an `ofMembers` or `ofClass` type, and an edit to its props type, including when a later file uses that type (the later
+  file is left stale, see "Limits");
+- a file the preview does not reach: it comes after the open component's file.
+
+These layouts mount the component fresh. Each says so in the status detail:
+
+| Layout | Detail |
+| --- | --- |
+| The component's file starts with a `namespace` | `state reset: <File>.fs starts with a namespace` |
+| The preview renders a function's result | `state reset: a function's result` |
+| A knob of a function's argument that is not a string, a number, a `bool` or a `char` (a record, a union, an enum or a `choice` knob), or a part of one | `state reset: a function's result` |
+| The editor sent `reset` | `state reset: the editor reset the preview` |
+
+A function's scalar argument reaches the setup and the readers of the mounted instance, which keeps its state.
+
+### Props files that fail
+
+A props file that does not compile or evaluate gives `waiting` with the detail `waiting for the project to reload`. It is
+evaluated again after the next applied reload, since it is usually ahead of a props type the project is about to gain.
+After a reload that applied, with no edit pending, a props file that still fails gives `failed` with its errors. While
+the open props file fails, the window keeps its last render.
+
+### Limits
+
+- A file whose re-evaluated `let`s name a private or internal type of the built assembly cannot be evaluated in FSI. An
+  edit to it gives `restart` with the reason, and the host exits with 3. App mode has the same limit.
+- A file that comes after the open component's file is left stale: an edit to it reports
+  `<File>.fs: after <Component>.fs, so left stale`. It is evaluated when something the preview reaches uses it, or when
+  the editor opens a component that does.
+- An edit to the entry file is reported as `unchanged`, with a note.
+- A named stylesheet reaches the file that declares it and the files that file's declarations use. When the checker
+  cannot analyse that file (a file of one declaration, or a `module rec`), the stylesheet reaches that file alone, so a
+  helper it uses in another file can be stale until that helper's file is evaluated.
+- Edits saved while the host warms up become part of its starting snapshot, and the running code misses them until that
+  declaration changes again. Wait for `status ready` before saving.
+
+### The pipe
+
+With `-pipe <name>`, the host creates the named pipe at start, so the editor can connect during the warm-up. It serves one
+client at a time. `Ranvier.View.Preview.Protocol` defines the frames and the messages. The host sends `hello` first on every
+connection, and `status ready` once the warm-up ends. A client that connects after that gets `ready` right after `hello`,
+and a client that connects as the warm-up ends can get it twice, so a client accepts a repeated `ready`. A reconnecting
+client then gets the last status the host sent, `knobs` at the next frame step, and every later message. The editor sends
+`open`, `set`, `restore`, `reset`, `resize`, `front` and `close`. The pipe reads one request at a time, and `open` holds
+it until the component has mounted.
+
+### Styles
+
+- A named stylesheet is a function that a props file registers with `p.Stylesheet(name, css)`. After each run of the
+  preview, the host writes the text of every registered stylesheet into `<style id="ranvier-preview-named">`.
+- With `-css`, the host runs `ranvier-css-compile` in the project's folder: `dotnet tool run ranvier-css-compile` when a
+  tool manifest at or above the project lists it, otherwise the global tool. `RANVIER_PREVIEW_CSS_TOOL` replaces the
+  command line. The result goes into `<style id="ranvier-preview-extracted">`, which comes after the named element, so
+  extracted rules win between rules of equal specificity.
+- The extraction runs after the first mount, and after each applied reload of a file whose text holds `styles {`. It
+  runs on a background thread, and the window never waits on it. A tool that runs for more than 120 s is killed with its
+  process tree and noted.
+- A stylesheet that throws, and an extraction that fails, keep the preview running. The note
+  (`stylesheet <name>: <message>`, `ranvier-css-compile exited with <code>`, `ranvier-css-compile timed out after 120 s`,
+  `ranvier-css-compile wrote no <path>`) is appended to the detail of the reload's status. A note that no reload
+  carries is sent as a status that repeats the last status's state, diagnostics and `ms`, with the note appended to its
+  detail. A client recognises `waiting` by its state, not its detail.
+- Two settings exist for the host's own tests: `RANVIER_PREVIEW_CSS_OUTPUT` is the folder the tool writes `app.css` to,
+  in place of `preview-css` beside the host, and `RANVIER_PREVIEW_CSS_TIMEOUT_MS` replaces the 120 s timeout.
+
+### Reports in app mode
+
+The dev host now publishes every report of a burst of edits, in order. Before, a later report could replace an earlier
+one that was not yet published.
 
 ## Strategies
 

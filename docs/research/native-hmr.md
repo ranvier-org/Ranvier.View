@@ -196,6 +196,25 @@ edits to several files between saves gave failed reloads. Both are reproduced by
 The check no longer overlaps the evaluation. In the fixture's runs it took 6 to 53 ms per reload (measured here: the
 `check` figure of 25 reload lines from the test project, Debug build, software renderer, Windows x64).
 
+## Follow-up: the component preview (new props and classes)
+
+`Dev.Preview` (see the Hmr README, "Preview mode") mounts one component with props that a generated props file builds
+from knobs. It adds two pieces to the engine and one rule for what a reload reaches.
+
+- **The new-props bridge.** `Engine.Patch (key, definition, typesChanged, props)` takes the root's new props. Every live
+  instance of the key gets them, and the bridge re-runs its setup with them while `Transplant.copyInto` carries its
+  signals across. Without new props, the bridge ran only when the setup or a type changed. `Engine.Rebridge (key, props)`
+  does the same without a code change. A value knob, and a props-type edit that redefines the props record under a
+  shadow module, reach the mounted instance this way.
+- **The class transplant.** `Transplant.copyInto` pairs the `Signal<_>` fields and properties of a class by name, with
+  the `@nn` suffix of a compiled field stripped, where it paired record fields only. An `ofClass` component keeps its
+  signals across an edit of its class.
+- **What a reload reaches.** The preview evaluates the files at or before the open component's file, the props files,
+  and the files that a named stylesheet reaches. Later files are left stale and are evaluated when something the
+  preview reaches uses them. A file that a shadow module cannot evaluate in place (a new top-level name, a function's
+  file, a stylesheet's file) is evaluated whole. A file whose lets name a private or internal compiled type cannot be
+  evaluated in FSI, so its edit restarts the host.
+
 ## 3D through Ranvier.Wgpu
 
 The sample is `examples/Ranvier.HmrWgpu`, on the published `Ranvier.Wgpu` / `Ranvier.Wgpu.Sdl` 0.1.0-alpha.2
