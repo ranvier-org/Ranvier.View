@@ -1,0 +1,9 @@
+[
+  { "op": "click", "selector": "#tap", "times": 2 },
+  { "op": "expect", "selector": "#taps", "text": "Taps: 2" },
+
+  { "op": "edit", "name": "W1 template text of a component in a subfolder of the project", "file": "Widgets/Tile.fs",
+    "find": "{ \"+\" }", "replace": "{ \"Tap\" }" },
+  { "op": "expect", "selector": "#tap", "text": "Tap" },
+  { "op": "expect", "selector": "#taps", "text": "Taps: 2" }
+]

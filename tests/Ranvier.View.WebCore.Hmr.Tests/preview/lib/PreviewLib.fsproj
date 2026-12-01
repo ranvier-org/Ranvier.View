@@ -21,6 +21,7 @@
         <Compile Include="Theme.fs" />
         <Compile Include="Accent.fs" />
         <Compile Include="Gauges.fs" />
+        <Compile Include="Widgets/Tile.fs" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../../../../src/Ranvier.View/Ranvier.View.fsproj" />

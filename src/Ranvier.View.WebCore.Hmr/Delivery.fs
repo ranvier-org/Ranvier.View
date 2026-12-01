@@ -85,7 +85,8 @@ let private load (fsproj: string) (doc: XDocument) (own: Assembly) : Project =
         |> Seq.filter (fun e ->
             e.Name.LocalName = "Compile"
             && not (isNull (e.Attribute (XName.Get "Include"))))
-        |> Seq.map (fun e -> Path.GetFullPath (Path.Combine (dir, e.Attribute(XName.Get "Include").Value)))
+        // MSBuild reads either separator on every system.
+        |> Seq.map (fun e -> Path.GetFullPath (Path.Combine (dir, e.Attribute(XName.Get "Include").Value.Replace ('\\', '/'))))
         |> Seq.toList
 
     let entry =

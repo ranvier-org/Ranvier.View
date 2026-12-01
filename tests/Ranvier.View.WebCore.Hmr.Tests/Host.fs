@@ -29,12 +29,14 @@ let private timeout = TimeSpan.FromMinutes 4.0
 let private scratchFolder () =
     Path.Combine (Path.GetTempPath (), "ranvier-hmr-tests", Guid.NewGuid().ToString "N")
 
-/// Copies the files of `from` beside the tests into `into`, a new folder.
+/// Copies the files of `from` beside the tests, and its subfolders, into `into`, a new folder.
 let private copyFiles (from: string) (into: string) =
-    Directory.CreateDirectory into |> ignore
+    let source = Path.Combine (AppContext.BaseDirectory, from)
 
-    for file in Directory.GetFiles (Path.Combine (AppContext.BaseDirectory, from)) do
-        File.Copy (file, Path.Combine (into, Path.GetFileName file))
+    for file in Directory.GetFiles (source, "*", SearchOption.AllDirectories) do
+        let target = Path.Combine (into, Path.GetRelativePath (source, file))
+        Directory.CreateDirectory (Path.GetDirectoryName target) |> ignore
+        File.Copy (file, target)
 
 /// Copies `scenarios/<scenario>.json` into `scratch` and returns the copy's path.
 let private copyScenario (scratch: string) (scenario: string) =

@@ -140,6 +140,9 @@ let tests =
             testCase "an edit of a function in a module that compiles with the Module suffix remounts it with its state reset"
             <| fun () -> expectPreview "preview-suffixed-function" "PreviewLib.Gauges.GaugeModule.dial"
 
+            testCase "an edit of a source in a subfolder of the project applies"
+            <| fun () -> expectPreview "preview-subfolder" "PreviewLib.Widgets.Tile.tile"
+
             testCase "a dependent evaluated whole reaches the files that use any of its types"
             <| fun () ->
                 let run = Host.runPreview "preview-transitive" "PreviewLib.Cards.card"
@@ -424,7 +427,7 @@ let modeTests =
 
                 Expect.equal project.Name "PreviewLib" "the library's assembly"
                 Expect.equal project.Entry "" "no entry file"
-                Expect.equal project.Sources.Length 10 "every source"
+                Expect.equal project.Sources.Length 11 "every source"
                 Expect.equal (Path.GetFileName project.References.Head) "PreviewLib.dll" "its own assembly first"
 
             testCase "a component's key gives the file that declares it, and whether the key names a type"

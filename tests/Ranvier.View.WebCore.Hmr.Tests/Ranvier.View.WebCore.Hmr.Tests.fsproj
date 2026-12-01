@@ -23,7 +23,7 @@
     </ItemGroup>
     <ItemGroup>
         <Content Include="fixture/*.fs;fixture/*.fsproj;scenarios/*.json" CopyToOutputDirectory="PreserveNewest" />
-        <Content Include="preview/lib/*.fs;preview/lib/*.fsproj;preview/props/*.fs" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="preview/lib/*.fs;preview/lib/Widgets/*.fs;preview/lib/*.fsproj;preview/props/*.fs" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Expecto" Version="11.0.0-alpha8" />

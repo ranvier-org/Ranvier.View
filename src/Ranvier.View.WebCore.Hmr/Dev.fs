@@ -3053,7 +3053,6 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         let watch (dir: string) =
             let watcher = new FileSystemWatcher (dir, "*.fs")
-            watcher.IncludeSubdirectories <- false
 
             watcher.NotifyFilter <-
                 NotifyFilters.LastWrite
@@ -3066,12 +3065,24 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             watcher.EnableRaisingEvents <- true
             watcher
 
-        use watcher = watch project.Dir
+        // Each folder that holds a source is watched without its subfolders, and so is the props folder.
+        let watchers =
+            [
+                yield! project.Sources |> List.map Path.GetDirectoryName
 
-        use propsWatcher =
-            match mode with
-            | DevMode.Preview args -> watch args.Props
-            | DevMode.App _ -> null
+                match mode with
+                | DevMode.Preview args -> yield args.Props
+                | DevMode.App _ -> ()
+            ]
+            |> List.distinct
+            |> List.map watch
+
+        use _ =
+            { new IDisposable with
+                member _.Dispose() =
+                    for w in watchers do
+                        w.Dispose ()
+            }
 
         let worker =
             Thread ((fun () -> workerLoop ()), IsBackground = true, Name = "hmr-worker")
