@@ -455,3 +455,121 @@ let stampTests =
                 for key in keys do
                     Expect.equal (Stamps.keyText key) (formattedKey key) $"the key {formattedKey key}"
         ]
+
+/// The walk the checker gate ran before it kept an index: every declaration scanned again until none is added.
+let private scanned
+    (entries: (struct (string * string) * (string * string option) list) list)
+    (changed: Collections.Generic.HashSet<struct (string * string)>)
+    (stops: string -> bool)
+    (wholeFiles: Collections.Generic.HashSet<string>)
+    =
+    let found = Collections.Generic.HashSet<struct (string * string)>()
+
+    let frontier =
+        Collections.Generic.HashSet<struct (string * string)>(
+            changed
+            |> Seq.filter (fun (struct (_, k)) -> not (stops k))
+        )
+
+    let mutable grew = true
+
+    while grew do
+        grew <- false
+
+        for (me, uses) in entries do
+            if
+                not (changed.Contains me)
+                && not (found.Contains me)
+            then
+                let used =
+                    uses
+                    |> List.exists (fun (file, key) ->
+                        match key with
+                        | Some k -> frontier.Contains (struct (IO.Path.GetFileName file, k))
+                        | None -> wholeFiles.Contains (IO.Path.GetFileName file))
+
+                if used then
+                    found.Add me |> ignore
+                    let struct (_, k) = me
+
+                    if not (stops k) then
+                        frontier.Add me |> ignore
+
+                    grew <- true
+
+    found
+
+[<Tests>]
+let dependentsTests =
+    testList
+        "Dependents"
+        [
+            testCase "a walk extended as the changed set grows finds what a scan of every declaration finds"
+            <| fun () ->
+                let random = Random 20261202
+
+                for round in 1..300 do
+                    let files = 2 + random.Next 6
+                    let perFile = 1 + random.Next 5
+
+                    let keyOf (file: int) (d: int) =
+                        struct ($"F{file}.fs", $"M{file}.d{d}:Value")
+
+                    // A declaration uses declarations above it: earlier in its file, or in an earlier file.
+                    let entries =
+                        [
+                            for file in 0 .. files - 1 do
+                                for d in 0 .. perFile - 1 do
+                                    let uses =
+                                        [
+                                            for _ in 1 .. random.Next 4 do
+                                                let usedFile = random.Next (file + 1)
+                                                let folder = if random.Next 2 = 0 then "" else "C:/src/"
+
+                                                if random.Next 6 = 0 then
+                                                    yield $"{folder}F{usedFile}.fs", None
+                                                elif usedFile < file || d > 0 then
+                                                    let used = random.Next (if usedFile < file then perFile else d)
+                                                    let struct (_, key) = keyOf usedFile used
+                                                    yield $"{folder}F{usedFile}.fs", Some key
+                                        ]
+
+                                    yield keyOf file d, uses
+                        ]
+
+                    let stopped =
+                        Collections.Generic.HashSet<string>(
+                            entries
+                            |> List.map (fun (struct (_, k), _) -> k)
+                            |> List.filter (fun _ -> random.Next 4 = 0)
+                        )
+
+                    let changed = Collections.Generic.HashSet<struct (string * string)>()
+                    let wholeFiles = Collections.Generic.HashSet<string>()
+
+                    let walk =
+                        Delivery
+                            .DependentsIndex(
+                                entries
+                                |> Seq.map (fun (me, uses) -> me, Seq.ofList uses)
+                            )
+                            .Walk(changed, stopped.Contains, wholeFiles)
+
+                    for step in 1..4 do
+                        // Each step changes a declaration or two, and may take a whole file, as the preview's plan does.
+                        for _ in 1 .. 1 + random.Next 2 do
+                            changed.Add (keyOf (random.Next files) (random.Next perFile))
+                            |> ignore
+
+                        if random.Next 2 = 0 then
+                            let file = random.Next files
+                            wholeFiles.Add $"F{file}.fs" |> ignore
+
+                            for d in 0 .. perFile - 1 do
+                                changed.Add (keyOf file d) |> ignore
+
+                        let expected = scanned entries changed stopped.Contains wholeFiles
+                        let actual = walk.Extend ()
+
+                        Expect.equal (actual |> Seq.sort |> List.ofSeq) (expected |> Seq.sort |> List.ofSeq) $"round {round}, step {step}"
+        ]

@@ -1715,9 +1715,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 for f in whole do
                     wholeNames.Add (Path.GetFileName f) |> ignore
 
+            // The checker's declarations are read once for the reload. The walk follows what the changed set and the
+            // files evaluated whole gained since its last step.
+            let index = lazy (gate.Value.Index unread)
+
+            let walker = lazy (index.Value.Walk (changedSet, isComponent, wholeNames))
+
             let walk () =
                 if checking && changedSet.Count > 0 then
-                    gate.Value.Dependents (changedSet, isComponent, unread, wholeNames)
+                    walker.Value.Extend ()
                 else
                     HashSet ()
 
@@ -1984,7 +1990,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                 if values.Count = 0 then
                                     HashSet ()
                                 else
-                                    gate.Value.Dependents (values, (fun _ -> false), HashSet ())
+                                    index.Value.Walk(values, (fun _ -> false), HashSet ()).Extend()
                             else
                                 HashSet ()
 
