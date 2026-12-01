@@ -172,10 +172,11 @@ type private Editor(name: string) =
         member _.Dispose() =
             stream.Dispose ()
 
-/// Starts the harness with `key` open, a new pipe, the arguments `extra` and the variables `env scratch`, once
-/// `prepare scratch` has run, connects to it, and runs `body`. The host is killed when it still runs afterwards; a
-/// failure carries the host's log, and keeps the scratch copy.
-let private withHostUsing
+/// Starts the harness on `previewed` with `key` open, a new pipe, the arguments `extra` and the variables
+/// `env scratch`, once `prepare scratch` has run, connects to it, and runs `body`. The host is killed when it still runs
+/// afterwards; a failure carries the host's log, and keeps the scratch copy.
+let private withHostOf
+    (previewed: Host.Previewed)
     (extra: string list)
     (env: string -> (string * string) list)
     (prepare: string -> unit)
@@ -183,7 +184,7 @@ let private withHostUsing
     (body: Host.Running -> Editor -> unit)
     =
     let name = pipeName ()
-    let host = Host.startPreviewWith extra env prepare key name
+    let host = Host.startPreviewOf previewed extra env prepare key name
     let mutable passed = false
 
     try
@@ -200,6 +201,17 @@ let private withHostUsing
             failwith $"{e.Message}{Environment.NewLine}Host log:{Environment.NewLine}{host.Log}{Environment.NewLine}Scratch copy: {host.Scratch}"
     finally
         Host.stop passed host
+
+/// Starts the harness on the library with `key` open, a new pipe, the arguments `extra` and the variables `env scratch`,
+/// once `prepare scratch` has run, connects to it, and runs `body`, as `withHostOf` does.
+let private withHostUsing
+    (extra: string list)
+    (env: string -> (string * string) list)
+    (prepare: string -> unit)
+    (key: string)
+    (body: Host.Running -> Editor -> unit)
+    =
+    withHostOf Host.previewLib extra env prepare key body
 
 /// Starts the harness with `key` open and a new pipe, connects to it, and runs `body`. The host is killed when it still
 /// runs afterwards; a failure carries the host's log, and keeps the scratch copy.
@@ -1257,6 +1269,88 @@ let hardeningTests =
                     with
                     | opened :: _ -> expectState "applied" opened
                     | [] -> ()
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a save of the entry file alone keeps the failed status of the open props file, with its errors"
+            <| fun () ->
+                let badge = "PreviewApp.Badge.badge"
+
+                withHostOf Host.previewApp [] (fun _ -> []) ignore badge (fun host editor ->
+                    started editor badge |> ignore
+                    let propsFile = Path.Combine (host.Props, "PreviewApp.Badge.badge.fs")
+
+                    edit host.Props "PreviewApp.Badge.badge.fs" [ "{ Text = p.Value(", "{ Caption = p.Value(" ]
+
+                    nextOf editor "waiting" "the status of a props file ahead of its type"
+                    |> ignore
+
+                    edit host.Lib "Badge.fs" [ "\"Badge: \"", "\"Badge - \"" ]
+
+                    let failed =
+                        nextOf editor "failed" "the status of a reload while the props file fails"
+
+                    expectDiagnostic propsFile failed
+
+                    edit host.Lib "Program.fs" [ "// The entry file", "// The app's entry file" ]
+                    let kept = nextStatus editor "the status of a save of the entry file"
+                    expectState "failed" kept
+                    expectDiagnostic propsFile kept
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "requests sent during the warm-up are answered after ready, and nothing but hello comes before it"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    let hello = editor.Next "the first message" 30.0 (fun _ -> true)
+                    Expect.equal (text hello "t") "hello" "the first message is hello"
+                    editor.Send """{"t":"opne"}"""
+                    editor.Send """{"t":"reset"}"""
+
+                    editor.Next "the note on the reset" 90.0 (fun m -> isA "status" m && (detail m).Contains "reset: ")
+                    |> ignore
+
+                    let kinds =
+                        editor.Seen
+                        |> List.map (fun json ->
+                            use document = JsonDocument.Parse json
+                            let root = document.RootElement
+
+                            match text root "t" with
+                            | "status" -> "status " + text root "state"
+                            | t -> t)
+
+                    Expect.equal (List.truncate 2 kinds) [ "hello"; "status ready" ] $"hello, then ready: %A{kinds}"
+
+                    Expect.isTrue
+                        (editor.Seen
+                         |> List.exists (fun json -> json.Contains "request ignored: the message opne"))
+                        "the unknown message is noted after ready"
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a save of the project file that keeps its Compile items does not restart the host"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+
+                    edit
+                        host.Lib
+                        "PreviewLib.fsproj"
+                        [
+                            "<OutputType>Library</OutputType>", "<OutputType>Library</OutputType>\n        <Nullable>disable</Nullable>"
+                        ]
+
+                    Thread.Sleep 1500
+                    Expect.isFalse host.Process.HasExited "the host runs on"
+
+                    edit host.Lib "Counter.fs" [ "{ \"+\" }", "{ \"Add\" }" ]
+                    let applied = nextStatus editor "the first status after the project file's save"
+                    expectState "applied" applied
+                    Expect.stringStarts (detail applied) "patch" "the reload of the source"
 
                     editor.Send """{"t":"close"}"""
                     exits host 0 5.0)

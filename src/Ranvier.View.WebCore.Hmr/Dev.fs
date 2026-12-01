@@ -295,6 +295,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// Window thread: the last status of a reload, an open or a knob, which the notes on the styles repeat.
     let mutable lastState: Protocol.Status option = None
     let mutable knobsDue = false
+    /// Window thread: the frames and the notes that wait for the status that ends the warm-up.
+    let heldFrames = ResizeArray<Protocol.Frame>()
+    let heldNotes = ResizeArray<string>()
     let faultsSent = HashSet<exn>(HashIdentity.Reference)
     let mutable errorsRead = 0
     let mutable restoredFor: string option = None
@@ -368,16 +371,49 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             lastStatus <- Some frame
             send frame
 
+    /// Window thread: sends `frame` to the editor once the status that ends the warm-up has gone; until then the frame
+    /// is held, in order, so `ready` is the first message after `hello`.
+    let sendAfterReady (frame: Protocol.Frame) =
+        if pipe.IsSome then
+            if warmed && heldFrames.Count = 0 then
+                send frame
+            else
+                heldFrames.Add frame
+
     /// Window thread: sends an exception of the previewed component's setup, mount or bindings to the editor, once.
     let faulted (error: exn) =
         if pipe.IsSome && faultsSent.Add error then
-            send (PreviewMessage.frame (PreviewMessage.fault error))
+            sendAfterReady (PreviewMessage.frame (PreviewMessage.fault error))
 
     /// Window thread: tells the editor what a request of its own came to, in the last status it got, which keeps its
-    /// state and diagnostics: a rejected knob value leaves a failed reload failed.
+    /// state and diagnostics: a rejected knob value leaves a failed reload failed. A note on a request that came
+    /// during the warm-up is held until the status that ends it has gone.
     let sendNote (note: string) =
         log $"pipe: {note}"
-        sendStatusFrame (PreviewMessage.frame (PreviewMessage.styles lastState [ note ]))
+
+        if pipe.IsSome then
+            if warmed && heldNotes.Count = 0 then
+                sendStatusFrame (PreviewMessage.frame (PreviewMessage.styles lastState [ note ]))
+            else
+                heldNotes.Add note
+
+    /// Window thread: sends the frames and the notes held during the warm-up, the notes once the reports due are
+    /// published, since a note repeats the last status.
+    let sendHeld (reportsDue: bool) =
+        if warmed then
+            if heldFrames.Count > 0 then
+                let frames = heldFrames.ToArray ()
+                heldFrames.Clear ()
+
+                for frame in frames do
+                    send frame
+
+            if heldNotes.Count > 0 && not reportsDue then
+                let notes = heldNotes.ToArray ()
+                heldNotes.Clear ()
+
+                for note in notes do
+                    sendStatusFrame (PreviewMessage.frame (PreviewMessage.styles lastState [ note ]))
 
     /// Window thread: sends the last status of a reload or an open again when a note followed it, so the note goes once
     /// the request it was about succeeds.
@@ -411,6 +447,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             if text <> namedText then
                 namedText <- text
                 namedStyle.textContent <- text
+
+    /// Preview mode, window thread: disposes the run before the one the mounted view now runs on, and puts that one's
+    /// stylesheets on the page.
+    let commitRun () =
+        session.Commit ()
+        applyNamed ()
 
     /// Window thread: logs the pending notes on the styles, and sends them to the editor in the last status it got, which
     /// keeps its state and diagnostics: a failed reload stays failed.
@@ -612,8 +654,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         rootCells <- key
         key
 
-    /// Preview mode, window thread: runs `preview` in the session, then its stylesheets, after which its knobs are due to
-    /// the editor. A restore that came before the first mount for another key than `preview`'s is dropped first.
+    /// Preview mode, window thread: runs `preview` in the session, after which its knobs are due to the editor. A restore that came before the first mount for another key than `preview`'s is dropped first.
     let runPreview (preview: Preview) : PreviewView =
         match restoredFor with
         | Some key when key <> preview.Key && session.Key = "" ->
@@ -623,11 +664,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         restoredFor <- None
         knobsDue <- true
-        // The run before this one lives until a mount or a patch takes this one's view (`session.Commit`), so a mount
-        // that fails goes back to props that are still live (`session.Rollback`).
-        let view = session.Stage preview
-        applyNamed ()
-        view
+        // The run before this one lives until a mount or a patch takes this one's view (`commitRun`), so a mount that
+        // fails goes back to props that are still live (`session.Rollback`). The page takes the run's stylesheets with
+        // the commit: a run whose view never mounts leaves the page's styles as they were.
+        session.Stage preview
 
     /// The root to mount and its props: the app's latest root, or what the open preview renders, run again with the
     /// knob values the session holds.
@@ -684,9 +724,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             engine.Restore state
             props <- lastProps
             rootCells <- mountedCells
-            // The last good view mounts again on the props of the run before the one that failed to mount.
-            session.Rollback ()
-            applyNamed ()
+            // The last good view mounts again on the props of the run before the one that failed to mount. An open of
+            // another key has no such run: its session started over, and the caller runs the last good preview again.
+            if not (session.Rollback ()) then
+                log "the run that failed to mount has no run before it to go back to"
 
             if mounted.IsNone then
                 try
@@ -707,7 +748,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         resetOwed <- None
 
         if isPreview then
-            session.Commit ()
+            commitRun ()
 
         let outcome =
             if strategy = Fine then
@@ -752,7 +793,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
             match outcome with
             | Fine.Patched (_, _, _, _, bridged) when bridged > 0 ->
-                session.Commit ()
+                commitRun ()
                 $"rebuilt, {bridged} bridged"
             | _ ->
                 let ms, state = remountWith root rootProps
@@ -804,8 +845,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             with e ->
                 faulted e
                 // The instances keep the props of the run before the one they refused.
-                session.Rollback ()
-                applyNamed ()
+                session.Rollback () |> ignore
 
                 // A signal knob's write runs the effects that read it; a value knob runs the preview and its setup again.
                 if rebuilding.Value then
@@ -923,8 +963,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                     // The root's instances keep the props of the run before the one this reload staged.
                     if isPreview && not (isNull (box session)) then
-                        session.Rollback ()
-                        applyNamed ()
+                        session.Rollback () |> ignore
 
                     "error", PreviewMode.messageOf e
 
@@ -1412,6 +1451,30 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         outcome
 
+    /// Reports a batch that applied with no source to evaluate, with the notes `notes`: a comment, a file left stale,
+    /// the entry file. The open props file that failed its last evaluation is evaluated again, as after any reload
+    /// that applied, so its failure stands with its errors; the props files `batchProps` are evaluated with it. Returns
+    /// the props files' outcome, or None when no props file was evaluated and the report is `unchanged`.
+    let deliverUnevaluated (openKey: string) (report: Report) (notes: string) (batchProps: string list) (opening: bool) =
+        let openFails =
+            isPreview
+            && not opening
+            && (match propsFileFor openKey with
+                | Some f -> propsState.ContainsKey f
+                | None -> false)
+
+        let propsFiles =
+            if openFails then
+                reloadProps openKey batchProps
+            else
+                batchProps
+
+        if isPreview && not propsFiles.IsEmpty then
+            Some (deliverProps openKey { report with Detail = notes + ";" } propsFiles openFails opening)
+        else
+            post { report with Detail = notes } (fun () -> "unchanged", "")
+            None
+
     /// The full names of the modules and types a source declares, parsed again when its text changes.
     let namesOf (f: string) : string list =
         let text = readText f
@@ -1892,44 +1955,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         leftStale.Remove f |> ignore
 
                     if loads.Count = 0 then
-                        // The reload applied with nothing to evaluate. The open props file that failed its last
-                        // evaluation is evaluated again, as after any reload that applied, so its failure stands with
-                        // its errors.
-                        let openFails =
-                            isPreview
-                            && not opening
-                            && (match propsFileFor openKey with
-                                | Some f -> propsState.ContainsKey f
-                                | None -> false)
-
-                        let propsFiles =
-                            if openFails then
-                                reloadProps openKey batchProps
-                            else
-                                batchProps
-
-                        if isPreview && not propsFiles.IsEmpty then
-                            let outcome =
-                                deliverProps
-                                    openKey
-                                    { report with
-                                        CheckMs = checkMs
-                                        Detail = String.Join ("; ", notes) + ";"
-                                    }
-                                    propsFiles
-                                    openFails
-                                    opening
-
-                            Applied (Some outcome)
-                        else
-                            post
-                                { report with
-                                    CheckMs = checkMs
-                                    Detail = String.Join ("; ", notes)
-                                }
-                                (fun () -> "unchanged", "")
-
-                            Applied None
+                        Applied (deliverUnevaluated openKey { report with CheckMs = checkMs } (String.Join ("; ", notes)) batchProps opening)
                     else
                         let shouldPatch (file: string) (componentKey: string) =
                             not checking
@@ -2198,7 +2224,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                                 // The root's instances run on the props of this run now.
                                 if isPreview && root.IsSome then
-                                    session.Commit ()
+                                    commitRun ()
 
                                 // No component is open, and the props file an open waited for loaded with this reload.
                                 let path, detail =
@@ -2560,17 +2586,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
             if deliver.IsEmpty && isPreview then
                 // The entry file comes after every component's file, beyond the preview's reach.
-                let report =
-                    { report with
-                        Detail = $"{Path.GetFileName project.Entry}: the entry file, which the preview does not reach;"
-                    }
+                let note =
+                    $"{Path.GetFileName project.Entry}: the entry file, which the preview does not reach"
 
-                if propsChanged.IsEmpty then
-                    post report (fun () -> "unchanged", "")
-                else
-                    deliverOrFail report (fun () ->
-                        deliverProps openKey report propsChanged false false
-                        |> ignore)
+                deliverOrFail report (fun () ->
+                    deliverUnevaluated openKey report note propsChanged false
+                    |> ignore)
             elif deliver.IsEmpty then
                 // Only the entry file was saved.
                 restart report entryNote
@@ -2864,7 +2885,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             session.Restore values
             restoredFor <- Some key
         elif key <> rootKey then
-            sendNote $"restore: the values of {key} are left out, since {rootKey} is open"
+            sendNote (PreviewMode.restoreLeftOut key rootKey)
         else
             // The session lists a stored value from its next run on, so the values asked for are compared with the
             // values listed before.
@@ -2890,8 +2911,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         Ok (rebuild first.path)
                      with e ->
                          faulted e
-                         session.Rollback ()
-                         applyNamed ()
+                         session.Rollback () |> ignore
                          Error $"the preview did not take the values: {PreviewMode.messageOf e}")
 
     /// Window thread: the pipe's `reset`: the session drops its knobs, and the preview mounts fresh with their first
@@ -2922,7 +2942,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             errorsRead <- errorsRead + 1
 
         for entry in session.DrainLog () do
-            send (PreviewMessage.frame entry)
+            sendAfterReady (PreviewMessage.frame entry)
 
         if knobsDue && warmed then
             knobsDue <- false
@@ -3513,7 +3533,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             | DevMode.Preview _ ->
                 session <- new PreviewSession (graph)
 
-                session.KnobChanged.Add (fun (path, value) -> send (PreviewMessage.frame (PreviewMessage.knob path value)))
+                session.KnobChanged.Add (fun (path, value) -> sendAfterReady (PreviewMessage.frame (PreviewMessage.knob path value)))
 
                 // The named stylesheets come first: between rules of equal specificity, the extracted CSS wins.
                 let doc = window.Host.Document
@@ -3706,8 +3726,11 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 beat.Value <- Time.now ()
 
             // A note repeats the last status, so it waits for the reports that are due.
-            if isPreview && warmed && presenting.Count = 0 then
-                publishStyleNotes ()
+            if isPreview && warmed then
+                sendHeld (presenting.Count > 0)
+
+                if presenting.Count = 0 then
+                    publishStyleNotes ()
 
             if pipe.IsSome then
                 phase.Value <- "pipe"

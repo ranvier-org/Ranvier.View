@@ -884,6 +884,7 @@ let hardeningTests =
 
                 Expect.stringContains (reason dir) "-props" "the project's folder"
                 Expect.stringContains (reason (Path.GetDirectoryName dir)) "-props" "a folder that holds the project's folder"
+                Expect.stringContains (reason (Path.GetPathRoot dir)) "holds the project's folder" "the root of the drive"
 
             testCase "a resize is clamped to 16..8192 a side, and its scale to 0.25..8"
             <| fun () ->
@@ -1105,4 +1106,36 @@ let hardeningTests =
                     "a path outside ASCII"
                     (fun lib props -> [ "-project"; Path.Combine (lib, "My App é 日本", "App.fsproj"); "-props"; props ])
                     [ "My App é 日本" ]
+
+            testCase "a failed mount leaves the page without the stylesheets of the run that failed"
+            <| fun () ->
+                // The counter's props file registers the theme and gives the counter props its setup cannot take.
+                let prepare (scratch: string) =
+                    File.WriteAllText (
+                        Path.Combine (scratch, "props", "PreviewLib.Counter.counter.fs"),
+                        "module RanvierPreview.PreviewLib_Counter_counter\n\nopen Ranvier.View.Preview\n\n"
+                        + "let preview: Preview =\n"
+                        + "    Preview.create \"PreviewLib.Counter.counter\" (fun p ->\n"
+                        + "        p.Stylesheet(\"PreviewLib.Theme.sheet\", fun () -> PreviewLib.Theme.sheet ())\n"
+                        + "        Preview.renderUntyped PreviewLib.Counter.counter (box 5))\n"
+                    )
+
+                let run =
+                    Host.runPreviewWith [] (fun _ -> []) prepare "preview-failed-sheet" Counter
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+                Expect.stringContains run.Log $"{Counter} did not open" "the mount failed"
+
+            testCase "a restore that is left out says which component is open, or that none is"
+            <| fun () ->
+                Expect.equal
+                    (PreviewMode.restoreLeftOut "A.b" "C.d")
+                    "restore: the values of A.b are left out, since C.d is open"
+                    "another component is open"
+
+                Expect.equal
+                    (PreviewMode.restoreLeftOut "A.b" "")
+                    "restore: the values of A.b are left out, since no component is open"
+                    "no component is open"
         ]

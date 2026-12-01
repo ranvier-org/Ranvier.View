@@ -61,6 +61,7 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | `-software` | Renders with the software renderer, for tests on a machine without a GPU. |
 | `-bench <json>` | Plays the scenario of edits, clicks and expectations in the file, writes its results beside it, and closes. |
 | `-nochecker` | Reloads without the checker: only the saved files are evaluated (see "What a save reloads"). |
+| `-baseline`, `-nobaseline`, `-nolazybaseline` | For the host's own tests: take the FSI baseline of every file at the start even for a build the dev compiler stamped, take none, or skip the baseline a file otherwise gets again at its first edit. |
 
 The host refuses an argument that is not one of these flags or a flag's value. `-props` names a folder of props files
 alone: the project's folder, a folder that holds it, and a folder that holds one of its sources are refused. The

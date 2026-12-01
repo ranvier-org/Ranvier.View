@@ -123,10 +123,14 @@ let parse (argv: string array) : Result<PreviewArgs, string> =
 
         let projectDir = Path.GetDirectoryName project
 
-        if
-            (projectDir + string Path.DirectorySeparatorChar)
-                .StartsWith(props + string Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-        then
+        // The root of a drive keeps its separator.
+        let folder (path: string) =
+            if Path.EndsInDirectorySeparator path then
+                path
+            else
+                path + string Path.DirectorySeparatorChar
+
+        if (folder projectDir).StartsWith(folder props, StringComparison.OrdinalIgnoreCase) then
             failwith $"-props: {props} holds the project's folder; a props folder holds props files alone, apart from the project's sources"
 
         let width, height =
@@ -603,6 +607,19 @@ let argumentResets (path: string) (kind: string) : bool =
     path.StartsWith "arg:"
     && (path.IndexOfAny [| '.'; '/' |] >= 0
         || not (scalarKinds.Contains kind))
+
+/// <summary>
+/// The note on a restore for the key <c>key</c> that the host leaves out, while the component <c>openKey</c> is open,
+/// or none when <c>openKey</c> is empty.
+/// </summary>
+let restoreLeftOut (key: string) (openKey: string) : string =
+    let why =
+        if openKey = "" then
+            "no component is open"
+        else
+            $"{openKey} is open"
+
+    $"restore: the values of {key} are left out, since {why}"
 
 /// <summary>How the props files evaluated together fared.</summary>
 type PropsStatus =
