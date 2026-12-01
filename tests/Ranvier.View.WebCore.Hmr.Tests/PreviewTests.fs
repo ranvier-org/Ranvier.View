@@ -1138,4 +1138,17 @@ let hardeningTests =
                     (PreviewMode.restoreLeftOut "A.b" "")
                     "restore: the values of A.b are left out, since no component is open"
                     "no component is open"
+
+            testCase "a props file under another name is found, for -open and for an open, and a key no file defines is refused"
+            <| fun () ->
+                // No `<key>.fs` for the counter and the board: their props files are found by what they define.
+                let prepare (scratch: string) =
+                    let props = Path.Combine (scratch, "props")
+                    File.Move (Path.Combine (props, "PreviewLib.Counter.counter.fs"), Path.Combine (props, "ZCounter.fs"))
+                    File.Move (Path.Combine (props, "PreviewLib.Members.Board.fs"), Path.Combine (props, "ABoard.fs"))
+
+                let run = Host.runPreviewWith [] (fun _ -> []) prepare "preview-props-named" Counter
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
         ]

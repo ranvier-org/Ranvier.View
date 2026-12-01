@@ -52,7 +52,7 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | Flag | Meaning |
 | --- | --- |
 | `-project <fsproj>` | The project to reload. It may be a library, which has no entry file, so each of its sources reloads. |
-| `-props <dir>` | A folder of props files: F# files that each define a `Preview` of [Ranvier.View.Preview](../Ranvier.View.Preview/README.md), as `let preview: Preview = Preview.create "<key>" (fun p -> ...)`. Each is evaluated in FSI after the project's FSI baseline, and again when it changes. |
+| `-props <dir>` | A folder of props files: F# files that each define a `Preview` of [Ranvier.View.Preview](../Ranvier.View.Preview/README.md), as `let preview: Preview = Preview.create "<key>" (fun p -> ...)`. A component's props file is `<key>.fs`; it is evaluated in FSI when the component opens, the one `-open` names during the warm-up, and again when it changes or a reload redefines what it names. When the folder has no `<key>.fs`, the open evaluates the folder's other files to find the one that defines the key. |
 | `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value or function, with the module's compiled name (`CounterModule` for a module beside a type `Counter`), or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
 | `-pipe <name>` | The named pipe to the editor (see "The pipe"). |
 | `-css` | Extracts the project's CSS with `ranvier-css-compile` (see "Styles"). |
