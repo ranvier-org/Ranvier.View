@@ -6,6 +6,7 @@ open System.Reflection
 open System.Reflection.Emit
 open System.Text.Json
 open Expecto
+open Ranvier.View.Preview
 open Ranvier.View.WebCore.Hmr
 
 [<Literal>]
@@ -23,11 +24,33 @@ let private emitted (typeName: string) =
 
     assembly :> Assembly, t
 
-/// A project file and a props folder that exist, in a temporary folder that disposing deletes.
-type private TempProject() =
+/// A type `inner` nested in a type `outer`, in a new dynamic assembly: an FSI-named type from outside the host's session.
+let private emittedNested (outer: string) (inner: string) =
+    let name = "Decoy" + Guid.NewGuid().ToString "N"
+
+    let assembly =
+        AssemblyBuilder.DefineDynamicAssembly (AssemblyName name, AssemblyBuilderAccess.Run)
+
+    let outerType =
+        assembly
+            .DefineDynamicModule(name)
+            .DefineType(
+                outer,
+                TypeAttributes.Public
+                ||| TypeAttributes.Abstract
+                ||| TypeAttributes.Sealed
+            )
+
+    let innerType = outerType.DefineNestedType (inner, TypeAttributes.NestedPublic)
+    outerType.CreateType () |> ignore
+    innerType.CreateType ()
+
+/// A project file (`<name>.fsproj` holding `content`) and a props folder that exist, in a temporary folder that
+/// disposing deletes.
+type private TempProject(?name: string, ?content: string) =
     let dir = Directory.CreateTempSubdirectory("ranvier-preview-args").FullName
-    let fsproj = Path.Combine (dir, "Lib.fsproj")
-    do File.WriteAllText (fsproj, "<Project />")
+    let fsproj = Path.Combine (dir, defaultArg name "Lib" + ".fsproj")
+    do File.WriteAllText (fsproj, defaultArg content "<Project />")
 
     member _.Paths = fsproj, dir
 
@@ -156,4 +179,98 @@ let modeTests =
                 Expect.equal (at "n") "5" "number"
                 Expect.equal (at "s") "\"Taps\"" "string"
                 Expect.equal (at "o") """{ "a": [1, 2] }""" "object"
+
+            testCase "a project whose assembly the host does not load fails with the assembly's name"
+            <| fun () ->
+                let missing = "NoSuchPreviewLib" + Guid.NewGuid().ToString "N"
+                use project = new TempProject (missing)
+                let fsproj, _ = project.Paths
+
+                let failure =
+                    Expect.throwsC (fun () -> Delivery.loadProjectFile fsproj |> ignore) id
+
+                Expect.isTrue (failure :? InvalidOperationException) $"an InvalidOperationException, got {failure.GetType().Name}"
+                Expect.stringContains failure.Message $"The host does not load assembly {missing}" "names the assembly"
+
+            testCase "the assembly name comes from an unconditional property group, and otherwise the project file's name"
+            <| fun () ->
+                let named = "NamedPreviewLib" + Guid.NewGuid().ToString "N"
+
+                let content =
+                    $"""<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'"><AssemblyName>ConditionalGroup</AssemblyName></PropertyGroup>
+  <PropertyGroup>
+    <AssemblyName Condition="'$(X)' == 'y'">ConditionalElement</AssemblyName>
+    <AssemblyName>{named}</AssemblyName>
+  </PropertyGroup>
+</Project>"""
+
+                let failureOf (project: TempProject) =
+                    let fsproj, _ = project.Paths
+                    (Expect.throwsC (fun () -> Delivery.loadProjectFile fsproj |> ignore) id).Message
+
+                use literal = new TempProject ("Literal", content)
+                Expect.stringContains (failureOf literal) $"assembly {named}," "the unconditional AssemblyName"
+
+                use onlyConditional =
+                    new TempProject (
+                        "FileNamed",
+                        """<Project><PropertyGroup Condition="true"><AssemblyName>Other</AssemblyName></PropertyGroup></Project>"""
+                    )
+
+                Expect.stringContains (failureOf onlyConditional) "assembly FileNamed," "the file's name"
+
+            testCase "a library project loads with its own assembly first, and no entry file"
+            <| fun () ->
+                let project =
+                    Delivery.loadProjectFile (Path.Combine (AppContext.BaseDirectory, "preview", "lib", "PreviewLib.fsproj"))
+
+                Expect.equal project.Name "PreviewLib" "the library's assembly"
+                Expect.equal project.Entry "" "no entry file"
+                Expect.equal project.Sources.Length 6 "every source"
+                Expect.equal (Path.GetFileName project.References.Head) "PreviewLib.dll" "its own assembly first"
+
+            testCase "the host's resolver reaches the private type and value of its FSI session's newest evaluation"
+            <| fun () ->
+                let lib = Path.Combine (AppContext.BaseDirectory, "preview", "lib")
+
+                let args: PreviewMode.PreviewArgs =
+                    {
+                        Project = Path.Combine (lib, "PreviewLib.fsproj")
+                        Props = lib
+                        Open = None
+                        Pipe = None
+                        Css = false
+                        Width = 480
+                        Height = 640
+                    }
+
+                // The default resolver would rank this type, with the highest interaction number, above the session's.
+                let decoy = emittedNested "FSI_9999.PreviewLib.Secret" "SecretProps"
+                let compiled = Assembly.Load("PreviewLib").GetType "PreviewLib.Secret+SecretProps"
+                let fsi = Delivery.FsiDelivery (PreviewMode.loadProject args)
+
+                // As a whole-file reload does: the module PreviewLib.Secret again, private record and private value.
+                match fsi.Load (Path.Combine (lib, "Secret.fs")) with
+                | Ok _ -> ()
+                | Error errors -> failtest (String.Join ("\n", errors))
+
+                let previous = Reflected.resolver
+
+                try
+                    PreviewMode.resolveThrough fsi
+                    let found = Reflected.resolver "PreviewLib.Secret.SecretProps"
+                    Expect.isNotNull found "found"
+                    Expect.stringStarts found.FullName "FSI_" "FSI's own name, before normalising"
+                    Expect.contains fsi.Emitted found.Assembly "an assembly the host's session emitted"
+                    Expect.notEqual found compiled "not the compiled type"
+                    Expect.notEqual found decoy "not the FSI-named type from outside the session"
+
+                    let record = Reflected.record "PreviewLib.Secret.SecretProps" [| box "psst" |]
+                    Expect.equal (record.GetType ()) found "Reflected.record builds the evaluated type"
+
+                    let secret = Reflected.value "PreviewLib.Secret" "secret"
+                    Expect.equal (secret.GetType().GetGenericArguments().[0]) found "Reflected.value reads the evaluated component"
+                finally
+                    Reflected.resolver <- previous
         ]

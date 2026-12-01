@@ -18,6 +18,11 @@
   { "op": "open", "key": "PreviewLib.Nothing.here", "error": true },
   { "op": "expect", "selector": "#title", "text": "Badge" },
 
+  { "op": "open", "key": "PreviewLib.Broken.broken", "error": true, "contains": "PreviewLib.Spaced.Badges.badge mounted again" },
+  { "op": "expect", "selector": "#title", "text": "Badge" },
+  { "op": "knob", "path": "text", "value": "\"Shiny\"", "contains": "bridged" },
+  { "op": "expect", "selector": "#title", "text": "Shiny" },
+
   { "op": "open", "key": "PreviewLib.Counter.counter" },
   { "op": "expect", "selector": "#label", "text": "Clicks: 0" }
 ]

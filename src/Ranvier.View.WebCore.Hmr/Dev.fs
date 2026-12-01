@@ -252,8 +252,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         doc.body.appendChild container |> ignore
 
         let m =
-            Mounting.mount graph None (List.iter window.Host.Report) container None (fun context ->
-                Program.run (Reflect.view definition props) context.Backend)
+            try
+                Mounting.mount graph None (List.iter window.Host.Report) container None (fun context ->
+                    Program.run (Reflect.view definition props) context.Backend)
+            with _ ->
+                doc.body.removeChild container |> ignore
+                reraise ()
 
         mounted <- Some m
 
@@ -324,7 +328,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             with e ->
                 Error $"rebuild failed: {e.Message}"
 
-    /// Mounts the preview of `key` in place of the open one. Its knobs start over.
+    /// Mounts the preview of `key` in place of the open one. Its knobs start over. When `key` fails to build or mount,
+    /// the previous component mounts again, with fresh knobs, and the error reports both outcomes.
     let openPreview (key: string) : Result<string, string> =
         if not (previews.ContainsKey key) then
             Error $"no props file defines {key}"
@@ -338,8 +343,22 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 window.Title <- title
                 Ok $"opened {key} in {ms:F1} ms"
             with e ->
+                // The session started over for `key`, so the previous component's knobs are gone with it.
                 rootKey <- previous
-                Error $"{key}: {e.Message}"
+
+                let restored =
+                    if previous = "" then
+                        "no component is open"
+                    else
+                        try
+                            remount () |> ignore
+                            $"{previous} mounted again with fresh knobs"
+                        with again ->
+                            rootKey <- ""
+                            unmount ()
+                            $"{previous} failed to mount again: {again.Message}"
+
+                Error $"{key}: {e.Message}; {restored}"
 
     // -----------------------------------------------------------------------------------------------------------
     // Reload pipeline (worker thread), applied on the window thread
@@ -1377,16 +1396,16 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         let query (selector: string) =
             window.Host.Document.querySelector selector
 
-        // A step with `error` passes when the host refuses it; `contains` is text the outcome must carry.
+        // A step with `error` passes when the host refuses it; `contains` is text the outcome or the refusal must carry.
         let outcomeOf (name: string) (step: Step) (outcome: Result<string, string>) =
+            let carries (text: string) =
+                String.IsNullOrEmpty step.contains
+                || text.Contains step.contains
+
             let ok, detail =
                 match outcome with
-                | Ok detail ->
-                    not step.error
-                    && (String.IsNullOrEmpty step.contains
-                        || detail.Contains step.contains),
-                    detail
-                | Error reason -> step.error, $"refused: {reason}"
+                | Ok detail -> not step.error && carries detail, detail
+                | Error reason -> step.error && carries reason, $"refused: {reason}"
 
             {
                 Name = name
@@ -1712,9 +1731,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 | None ->
                     registry.Register ("<root>", root)
                     "<root>"
-        | DevMode.Preview _ ->
-            // Props files reach private components and types through Reflected: the newest evaluation of a file wins.
-            Reflected.resolver <- PreviewMode.resolver (fun () -> if fsi.IsValueCreated then fsi.Value.Emitted else [])
+        | DevMode.Preview _ -> PreviewMode.resolveThrough fsi.Value
 
         for f in project.Sources do
             lastText[f] <- File.ReadAllText f
@@ -1968,14 +1985,27 @@ type Dev =
     /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-size &lt;w&gt;x&lt;h&gt;</c>, 480x640 by default; and <c>-hidden</c>,
     /// <c>-software</c>, <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as under <c>Dev.Run</c>.
     /// </remarks>
-    /// <returns>0 when the window closes, and 2 when the arguments are invalid.</returns>
+    /// <returns>
+    /// 0 when the window closes, and 2 when the arguments are invalid or name a project whose assembly the host does
+    /// not load.
+    /// </returns>
     static member Preview(argv: string array) : int =
-        match PreviewMode.parse argv with
-        | Error reason ->
+        let refuse (reason: string) =
             eprintfn "[hmr] %s" reason
             eprintfn "[hmr] %s" PreviewMode.usage
             2
-        | Ok args -> DevHost(argv, PreviewMode.title "", args.Width, args.Height, DevMode.Preview args).Run()
+
+        match PreviewMode.parse argv with
+        | Error reason -> refuse reason
+        | Ok args ->
+            match
+                (try
+                    Ok (DevHost (argv, PreviewMode.title "", args.Width, args.Height, DevMode.Preview args))
+                 with :? InvalidOperationException as e ->
+                     Error e.Message)
+            with
+            | Ok host -> host.Run ()
+            | Error reason -> refuse reason
 
 /// <summary>Constants of <c>Dev</c>.</summary>
 [<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]

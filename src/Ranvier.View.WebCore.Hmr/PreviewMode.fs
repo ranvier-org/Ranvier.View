@@ -183,6 +183,17 @@ let resolver (emitted: unit -> Assembly list) : string -> Type =
             |> Option.toObj
 
 /// <summary>
+/// Sets <c>Reflected.resolver</c>, which the props files reach private components and types through, to resolve a
+/// name to the newest evaluation of <c>fsi</c> that defines it, and otherwise to the compiled type.
+/// </summary>
+/// <remarks>
+/// Only the session's own evaluations rank above compiled types; the default resolver ranks the FSI-named types of
+/// every loaded assembly, and reads every assembly's types on each lookup.
+/// </remarks>
+let resolveThrough (fsi: Delivery.FsiDelivery) : unit =
+    Reflected.resolver <- resolver (fun () -> fsi.Emitted)
+
+/// <summary>
 /// The JSON text of a knob value in a bench step: a JSON string holds the text, and any other JSON value is the text.
 /// </summary>
 let knobText (value: JsonElement) : string =

@@ -59,7 +59,8 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-size 480x
 - A signal knob (`p.Signal`) is written in place. A value knob (`p.Value`) runs the preview again and bridges the
   mounted instance to the new props, keeping its signals.
 - `-hidden`, `-software`, `-bench` and `-nochecker` work as under `dev`. The preview reloads with `fine` alone.
-- The exit code is 0 when the window closes, and 2 when the arguments are invalid.
+- The exit code is 0 when the window closes, and 2 when the arguments are invalid or name a project whose assembly
+  the harness does not reference.
 
 ## Strategies
 

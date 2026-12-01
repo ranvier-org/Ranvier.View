@@ -57,38 +57,28 @@ let private isManaged (path: string) =
     with _ ->
         false
 
-/// The assembly a project file builds: the entry assembly when its name is the project's assembly name, and otherwise
-/// the assembly of that name. The name is the project's literal `AssemblyName`, or its file name.
-let private assemblyOf (fsproj: string) (doc: XDocument) : Assembly =
-    let entry = Assembly.GetEntryAssembly ()
+/// The name of the assembly a project file builds: the last literal `AssemblyName` of an unconditional property
+/// group, or the file's name.
+let private assemblyNameOf (fsproj: string) (doc: XDocument) : string =
+    let unconditional (e: XElement) =
+        isNull (e.Attribute (XName.Get "Condition"))
 
-    let name =
-        doc.Descendants ()
-        |> Seq.tryFind (fun e ->
-            e.Name.LocalName = "AssemblyName"
-            && not (e.Value.Contains "$("))
-        |> Option.map (fun e -> e.Value.Trim ())
-        |> Option.defaultValue (Path.GetFileNameWithoutExtension fsproj)
+    doc.Root.Elements ()
+    |> Seq.filter (fun group ->
+        group.Name.LocalName = "PropertyGroup"
+        && unconditional group)
+    |> Seq.collect (fun group -> group.Elements ())
+    |> Seq.filter (fun e ->
+        e.Name.LocalName = "AssemblyName"
+        && unconditional e
+        && not (e.Value.Contains "$("))
+    |> Seq.tryLast
+    |> Option.map (fun e -> e.Value.Trim ())
+    |> Option.defaultValue (Path.GetFileNameWithoutExtension fsproj)
 
-    if entry.GetName().Name = name then
-        entry
-    else
-        // An app whose assembly name comes from elsewhere than its project file still reloads as its entry assembly.
-        try
-            Assembly.Load (AssemblyName name)
-        with _ ->
-            entry
-
-/// <summary>
-/// The project of the project file <c>fsproj</c>: its sources, and the assembly it builds with that assembly's
-/// references. The host loads the assembly beside its entry assembly.
-/// </summary>
-/// <remarks>A library's <c>Entry</c> is empty, so each of its sources reloads.</remarks>
-let loadProjectFile (fsproj: string) : Project =
-    let fsproj = Path.GetFullPath fsproj
+/// The project of `fsproj`, reloaded from its sources against `own`, the assembly it builds.
+let private load (fsproj: string) (doc: XDocument) (own: Assembly) : Project =
     let dir = Path.GetDirectoryName fsproj
-    let doc = XDocument.Load fsproj
-    let own = assemblyOf fsproj doc
 
     let sources =
         doc.Descendants ()
@@ -153,7 +143,32 @@ let loadProjectFile (fsproj: string) : Project =
         Name = own.GetName().Name
     }
 
-/// <summary>The project of the nearest project file above <c>callerFile</c>.</summary>
+/// <summary>
+/// The project of the project file <c>fsproj</c>: its sources, and the assembly it builds with that assembly's
+/// references. The host loads the assembly by name, from beside its entry assembly.
+/// </summary>
+/// <remarks>A library's <c>Entry</c> is empty, so each of its sources reloads.</remarks>
+/// <exception cref="T:System.InvalidOperationException">The host cannot load the assembly the project builds.</exception>
+let loadProjectFile (fsproj: string) : Project =
+    let fsproj = Path.GetFullPath fsproj
+    let doc = XDocument.Load fsproj
+    let name = assemblyNameOf fsproj doc
+
+    let own =
+        try
+            Assembly.Load (AssemblyName name)
+        with e ->
+            raise (
+                InvalidOperationException (
+                    $"The host does not load assembly {name}, which {Path.GetFileName fsproj} builds: "
+                    + "the host's own project must reference that project.",
+                    e
+                )
+            )
+
+    load fsproj doc own
+
+/// <summary>The project of the nearest project file above <c>callerFile</c>, which builds the entry assembly.</summary>
 let loadProject (callerFile: string) : Project =
     let rec findProject (dir: DirectoryInfo) =
         if isNull dir then
@@ -163,7 +178,8 @@ let loadProject (callerFile: string) : Project =
             | [||] -> findProject dir.Parent
             | files -> files[0].FullName
 
-    loadProjectFile (findProject (FileInfo(callerFile).Directory))
+    let fsproj = findProject (FileInfo(callerFile).Directory)
+    load fsproj (XDocument.Load fsproj) (Assembly.GetEntryAssembly ())
 
 let private errorsOf (diagnostics: FSharpDiagnostic array) =
     diagnostics
