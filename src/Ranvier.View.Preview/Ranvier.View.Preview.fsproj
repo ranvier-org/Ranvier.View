@@ -25,6 +25,9 @@
 
     <ItemGroup>
         <Compile Include="Protocol.fs" />
+        <Compile Include="Knob.fs" />
+        <Compile Include="Preview.fs" />
+        <Compile Include="Session.fs" />
         <None Include="README.md" Pack="true" PackagePath="\" />
         <None Include="../../brand/icon/ranvier-icon.png" Pack="true" PackagePath="\" Visible="false" />
     </ItemGroup>

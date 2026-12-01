@@ -1,0 +1,226 @@
+/// <summary>The knob and session checks that run on .NET through SessionTests and under Node through Fable.</summary>
+module Ranvier.View.Preview.Tests.SessionChecks
+
+open Ranvier
+open Ranvier.View.Preview
+
+let private expect (condition: bool) (message: string) =
+    if not condition then
+        failwith message
+
+let private expectEqual (actual: 'a) (expected: 'a) (what: string) =
+    if actual <> expected then
+        failwithf "%s: expected %A, got %A" what expected actual
+
+let private roundTrip (knob: Knob<'T>) (value: 'T) =
+    match knob.Codec.Decode (knob.Codec.Encode value) with
+    | Result.Ok back -> expectEqual back value ("round trip of " + knob.Codec.Encode value)
+    | Result.Error reason -> failwith reason
+
+let private decodes (knob: Knob<'T>) (text: string) (expected: 'T) =
+    match knob.Codec.Decode text with
+    | Result.Ok value -> expectEqual value expected ("decode of " + text)
+    | Result.Error reason -> failwith reason
+
+let private rejects (knob: Knob<'T>) (text: string) =
+    match knob.Codec.Decode text with
+    | Result.Ok value -> failwithf "%s decoded as %A" text value
+    | Result.Error _ -> ()
+
+let private dummy (key: string) (build: PreviewContext -> unit) : Preview =
+    Preview.create key (fun context ->
+        build context
+        Unchecked.defaultof<PreviewView>)
+
+let private withSession (body: Graph -> PreviewSession -> unit) =
+    use graph = new Graph ()
+    let session = new PreviewSession (graph)
+
+    try
+        body graph session
+    finally
+        (session :> System.IDisposable).Dispose ()
+
+let private find (session: PreviewSession) (path: string) =
+    session.Knobs |> Array.find (fun k -> k.path = path)
+
+let private expectRejected (result: SetResult) =
+    match result with
+    | Rejected _ -> ()
+    | other -> failwithf "expected Rejected, got %A" other
+
+let cases: (string * (unit -> unit)) list =
+    [
+        "two runs give the same signal",
+        fun () ->
+            withSession (fun _ session ->
+                let seen = ResizeArray<Signal<int>> ()
+                let preview = dummy "k" (fun p -> seen.Add (p.Signal ("count", Knob.int, 0)))
+                session.Run preview |> ignore
+                session.Run preview |> ignore
+                expect (seen.Count = 2 && obj.ReferenceEquals (seen.[0], seen.[1])) "the signal was created twice")
+
+        "set writes a signal knob",
+        fun () ->
+            withSession (fun _ session ->
+                let seen = ResizeArray<Signal<int>> ()
+                session.Run (dummy "k" (fun p -> seen.Add (p.Signal ("count", Knob.int, 0)))) |> ignore
+                expectEqual (session.Set ("count", "5")) Written "Set"
+                expectEqual seen.[0].Value 5 "signal"
+                expectEqual (find session "count").value "5" "knob value")
+
+        "set on a value knob rebuilds with the new value",
+        fun () ->
+            withSession (fun _ session ->
+                let seen = ResizeArray<string> ()
+                let preview = dummy "k" (fun p -> seen.Add (p.Value ("label", Knob.string, "a")))
+                session.Run preview |> ignore
+                expectEqual (session.Set ("label", "\"x\"")) Rebuild "Set"
+                session.Run preview |> ignore
+                expectEqual (List.ofSeq seen) [ "a"; "x" ] "values seen")
+
+        "set rejects text of the wrong kind and unknown paths",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (dummy "k" (fun p -> p.Signal ("count", Knob.int, 0) |> ignore)) |> ignore
+                expectRejected (session.Set ("count", "\"x\""))
+                expectRejected (session.Set ("nothing", "1")))
+
+        "restore skips a rejected pair and applies the others",
+        fun () ->
+            withSession (fun _ session ->
+                let counts = ResizeArray<Signal<int>> ()
+                let labels = ResizeArray<string> ()
+
+                let preview =
+                    dummy "k" (fun p ->
+                        counts.Add (p.Signal ("count", Knob.int, 3))
+                        labels.Add (p.Value ("label", Knob.string, "a")))
+
+                session.Run preview |> ignore
+                session.Restore [| "count", "\"x\""; "label", "\"y\"" |]
+                session.Run preview |> ignore
+                expectEqual counts.[0].Value 3 "count"
+                expectEqual labels.[1] "y" "label")
+
+        "a path whose type changed is created again from the new initial value",
+        fun () ->
+            withSession (fun _ session ->
+                let ints = ResizeArray<Signal<int>> ()
+                let strings = ResizeArray<Signal<string>> ()
+                session.Run (dummy "k" (fun p -> ints.Add (p.Signal ("count", Knob.int, 1)))) |> ignore
+                session.Set ("count", "9") |> ignore
+                session.Run (dummy "k" (fun p -> strings.Add (p.Signal ("count", Knob.string, "fresh")))) |> ignore
+                expectEqual strings.[0].Value "fresh" "new signal"
+                expectEqual (find session "count").kind "string" "kind"
+                expectEqual session.Knobs.Length 1 "knob count")
+
+        "log drains as text",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (dummy "k" (fun p -> p.Log ("onIncrement", [| box 1 |]))) |> ignore
+                let drained = session.DrainLog ()
+                expectEqual drained.Length 1 "entries"
+                expectEqual drained.[0].path "onIncrement" "path"
+                expectEqual drained.[0].args [| "1" |] "args"
+                expectEqual (session.DrainLog ()).Length 0 "second drain")
+
+        "a direct write fires KnobChanged and Set does not",
+        fun () ->
+            withSession (fun graph session ->
+                let seen = ResizeArray<Signal<int>> ()
+                let fired = ResizeArray<string * string> ()
+                session.KnobChanged.Add fired.Add
+                session.Run (dummy "k" (fun p -> seen.Add (p.Signal ("count", Knob.int, 0)))) |> ignore
+                session.Set ("count", "4") |> ignore
+                expectEqual fired.Count 0 "fired after Set"
+                graph.Run (fun () -> seen.[0].Value <- 7)
+                graph.Run (fun () -> flush ())
+                expectEqual (List.ofSeq fired) [ ("count", "7") ] "fired after a direct write")
+
+        "stylesheets keep their registration order",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (
+                    dummy "k" (fun p ->
+                        p.Stylesheet ("a", fun () -> "1")
+                        p.Stylesheet ("b", fun () -> "2")
+                        p.Stylesheet ("a", fun () -> "3"))
+                )
+                |> ignore
+
+                expectEqual (session.Stylesheets |> Array.map (fun (n, css) -> n, css ())) [| "a", "3"; "b", "2" |] "sheets")
+
+        "knobs report kind, item and choices",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (
+                    dummy "k" (fun p ->
+                        p.Value ("opt", Knob.option Knob.int, None) |> ignore
+                        p.Value ("pick", Knob.cases [| "a"; "b" |], "a") |> ignore
+                        p.Value ("ro", Knob.readOnly<int> (), 1) |> ignore)
+                )
+                |> ignore
+
+                let opt = find session "opt"
+                expectEqual (opt.kind, opt.item, opt.value, opt.signal) ("option", "int", "null", false) "opt"
+                expectEqual (find session "pick").choices [| "a"; "b" |] "choices"
+                expect (find session "ro").readOnly "readOnly"
+                expectRejected (session.Set ("ro", "1")))
+
+        "reset drops the knobs",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (dummy "k" (fun p -> p.Signal ("count", Knob.int, 1) |> ignore)) |> ignore
+                session.Reset ()
+                expectEqual session.Knobs.Length 0 "knobs")
+
+        "codecs round-trip",
+        fun () ->
+            roundTrip (Knob.option Knob.int) (Some 3)
+            roundTrip (Knob.option Knob.int) None
+            roundTrip (Knob.list Knob.int) [ 1; 2 ]
+            roundTrip (Knob.list Knob.int) []
+            roundTrip (Knob.array Knob.string) [| "a,b"; "[x]"; "q\"" |]
+            roundTrip (Knob.list (Knob.list Knob.int)) [ [ 1 ]; []; [ 2; 3 ] ]
+            roundTrip Knob.string "é"
+            roundTrip Knob.string "line\nbreak \"q\" back\\slash \t\u0001"
+            roundTrip Knob.string "😀"
+            roundTrip Knob.string ("lone " + string (char 0xD83D) + " surrogate")
+            roundTrip Knob.char 'x'
+            roundTrip Knob.bool true
+            roundTrip Knob.int -42
+            roundTrip Knob.int System.Int32.MinValue
+            roundTrip Knob.float (0.1 + 0.2)
+            roundTrip Knob.float 1e-7
+            roundTrip Knob.float 1.7976931348623157e308
+            roundTrip Knob.float infinity
+            roundTrip Knob.decimal 12345678.123456789M
+            roundTrip Knob.decimal 0.1M
+            expectEqual (Knob.int.Codec.Encode 3) "3" "int text"
+            expectEqual (Knob.option Knob.int).Codec.Name "option<int>" "codec name"
+            expectEqual (Knob.option Knob.int).Codec.Version 1 "codec version"
+
+        "codecs read JSON text",
+        fun () ->
+            decodes Knob.string "\"a\\u00e9\\ud83d\\ude00\\n\"" "aé😀\n"
+            decodes (Knob.list Knob.int) " [ 1 , 2 ] " [ 1; 2 ]
+            decodes (Knob.option Knob.string) "null" None
+            decodes Knob.float "2" 2.0
+            expect (match Knob.float.Codec.Decode "\"NaN\"" with Result.Ok v -> System.Double.IsNaN v | _ -> false) "NaN"
+
+        "codecs reject text of another kind",
+        fun () ->
+            rejects Knob.int "1.5"
+            rejects Knob.int "\"1\""
+            rejects Knob.int "01"
+            rejects Knob.int "99999999999"
+            rejects Knob.bool "1"
+            rejects Knob.string "abc"
+            rejects Knob.char "\"ab\""
+            rejects (Knob.cases [| "a" |]) "\"b\""
+            rejects (Knob.list Knob.int) "[1,]"
+            rejects (Knob.list Knob.int) "[1 2]"
+            rejects (Knob.list Knob.int) "1"
+            rejects (Knob.readOnly<int> ()) "1"
+    ]
