@@ -20,6 +20,7 @@
         <Compile Include="Cards.fs" />
         <Compile Include="Theme.fs" />
         <Compile Include="Accent.fs" />
+        <Compile Include="Gauges.fs" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../../../../src/Ranvier.View/Ranvier.View.fsproj" />

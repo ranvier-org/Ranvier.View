@@ -137,6 +137,9 @@ let tests =
             testCase "an edit of a component that a function returns remounts it with its state reset, and says so"
             <| fun () -> expectPreview "preview-function" "PreviewLib.Cards.card"
 
+            testCase "an edit of a function in a module that compiles with the Module suffix remounts it with its state reset"
+            <| fun () -> expectPreview "preview-suffixed-function" "PreviewLib.Gauges.GaugeModule.dial"
+
             testCase "a dependent evaluated whole reaches the files that use any of its types"
             <| fun () ->
                 let run = Host.runPreview "preview-transitive" "PreviewLib.Cards.card"
@@ -421,7 +424,7 @@ let modeTests =
 
                 Expect.equal project.Name "PreviewLib" "the library's assembly"
                 Expect.equal project.Entry "" "no entry file"
-                Expect.equal project.Sources.Length 9 "every source"
+                Expect.equal project.Sources.Length 10 "every source"
                 Expect.equal (Path.GetFileName project.References.Head) "PreviewLib.dll" "its own assembly first"
 
             testCase "a component's key gives the file that declares it, and whether the key names a type"
@@ -463,6 +466,74 @@ let modeTests =
                 Expect.equal (at "PreviewLib.Cards.card") (Some ("Cards.fs", false)) "a function"
                 Expect.equal (at "PreviewLib.Later.pair") (Some ("Later.fs", false)) "a value after a type of the same file"
                 Expect.equal (at "PreviewLib.Nothing.here") None "an unknown key"
+
+            testCase "a module beside a type of its name is found by its compiled name, as reflection keys its components"
+            <| fun () ->
+                let gauges = Path.Combine (AppContext.BaseDirectory, "preview", "lib", "Gauges.fs")
+
+                let at (key: string) =
+                    PreviewMode.declaredAt (fun f -> Delivery.declaredNames f (File.ReadAllText f)) [ gauges ] key
+                    |> Option.map (fun d -> Path.GetFileName d.File, d.IsType)
+
+                let types = Reflect.safeTypes (Assembly.Load "PreviewLib")
+
+                let value =
+                    Reflect.componentsOf types
+                    |> List.map fst
+                    |> List.find (fun k -> k.EndsWith ".gauge")
+
+                let functionKey =
+                    types
+                    |> Seq.collect (fun t -> t.GetMethods (BindingFlags.Public ||| BindingFlags.Static))
+                    |> Seq.find (fun m -> m.Name = "dial")
+                    |> fun m -> Reflect.normalizeTypeName m.DeclaringType.FullName + "." + m.Name
+
+                Expect.equal value "PreviewLib.Gauges.GaugeModule.gauge" "the value's key carries the compiled module name"
+                Expect.equal functionKey "PreviewLib.Gauges.GaugeModule.dial" "so does the function's"
+                Expect.equal (at value) (Some ("Gauges.fs", false)) "the value"
+                Expect.equal (at functionKey) (Some ("Gauges.fs", false)) "the function"
+                Expect.equal (at "PreviewLib.Gauges.Gauge.dial") (Some ("Gauges.fs", false)) "the source name, as a stylesheet names it"
+                Expect.equal (at "PreviewLib.Gauges.Gauge") (Some ("Gauges.fs", true)) "the type"
+
+            testCase "a module compiles with the Module suffix beside a non-generic type of its scope, or under its attribute"
+            <| fun () ->
+                let text =
+                    String.concat
+                        "\n"
+                        [
+                            "namespace Ns"
+                            "type A = { X: int }"
+                            "module A ="
+                            "    let v = 1"
+                            "type B<'T> = { Y: 'T }"
+                            "module B ="
+                            "    let v = 2"
+                            "module C ="
+                            "    let v = 3"
+                            "type C = int"
+                            "[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]"
+                            "module D ="
+                            "    type E = { E: int }"
+                            "    module E ="
+                            "        let v = 4"
+                        ]
+
+                Expect.equal
+                    (Delivery.declaredNames "Probe.fs" text)
+                    [
+                        "Ns.A"
+                        "Ns.AModule"
+                        "Ns.B"
+                        "Ns.C"
+                        "Ns.CModule"
+                        "Ns.D"
+                        "Ns.DModule"
+                        "Ns.D.E"
+                        "Ns.DModule.E"
+                        "Ns.D.EModule"
+                        "Ns.DModule.EModule"
+                    ]
+                    "the source names, then the compiled ones where they differ"
 
             testCase "a reload plan keeps the files the open component reaches, and revives the stale files it reaches now"
             <| fun () ->

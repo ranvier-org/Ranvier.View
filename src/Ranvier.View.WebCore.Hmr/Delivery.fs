@@ -487,7 +487,9 @@ let declarations (path: string) (text: string) : (string * Declaration list) opt
 
 /// <summary>
 /// The full names of the modules and types a file declares, nested ones included: <c>Ns.Module</c>,
-/// <c>Ns.Module.Type</c>. Namespaces are left out.
+/// <c>Ns.Module.Type</c>. Namespaces are left out. A module compiled with the <c>Module</c> suffix (beside a type of its
+/// name in the same scope, or under <c>CompilationRepresentationFlags.ModuleSuffix</c>) is listed under its source name
+/// and its compiled name, and so is everything inside it.
 /// </summary>
 let declaredNames (path: string) (text: string) : string list =
     let options =
@@ -499,39 +501,103 @@ let declaredNames (path: string) (text: string) : string list =
         parser.Value.ParseFile (path, SourceText.ofString text, options)
         |> Async.RunSynchronously
 
-    let under (prefix: string) (lid: LongIdent) =
-        let name =
-            lid
-            |> List.map (fun i -> i.idText)
-            |> String.concat "."
+    let textOf (lid: LongIdent) =
+        lid
+        |> List.map (fun i -> i.idText)
+        |> String.concat "."
 
+    let under (prefix: string) (name: string) =
         if prefix = "" then name else prefix + "." + name
 
-    let rec walk (prefix: string) (decls: SynModuleDecl list) =
+    let named (name: string) (attribute: SynAttribute) =
+        let (SynLongIdent (id = ids)) = attribute.TypeName
+
+        match List.tryLast ids with
+        | Some i -> i.idText = name || i.idText = name + "Attribute"
+        | None -> false
+
+    let carries (name: string) (attributes: SynAttributes) =
+        attributes
+        |> List.exists (fun list -> list.Attributes |> List.exists (named name))
+
+    let rec mentions (name: string) (e: SynExpr) =
+        match e with
+        | SynExpr.Ident i -> i.idText = name
+        | SynExpr.LongIdent (longDotId = SynLongIdent (id = ids)) -> ids |> List.exists (fun i -> i.idText = name)
+        | SynExpr.Paren (expr = inner) -> mentions name inner
+        | SynExpr.App (funcExpr = f; argExpr = a) -> mentions name f || mentions name a
+        | _ -> false
+
+    let suffixedByAttribute (attributes: SynAttributes) =
+        attributes
+        |> List.exists (fun list ->
+            list.Attributes
+            |> List.exists (fun a -> named "CompilationRepresentation" a && mentions "ModuleSuffix" a.ArgExpr))
+
+    // The types that give a module of their name the suffix: those without type parameters other than units of measure.
+    // A type extension does not count.
+    let typeNames (decls: SynModuleDecl list) =
+        set [
+            for d in decls do
+                match d with
+                | SynModuleDecl.Types (typeDefns = types) ->
+                    for SynTypeDefn (typeInfo = SynComponentInfo (typeParams = typars) as info; typeRepr = repr) in types do
+                        let generic =
+                            typars
+                            |> Option.exists (fun t ->
+                                t.TyparDecls
+                                |> List.exists (fun (SynTyparDecl (attributes = attributes)) -> not (carries "Measure" attributes)))
+
+                        match repr with
+                        | SynTypeDefnRepr.ObjectModel (kind = SynTypeDefnKind.Augmentation _) -> ()
+                        | _ when generic -> ()
+                        | _ -> yield (List.last info.LongIdent).idText
+                | _ -> ()
+        ]
+
+    // A module's full names under each spelling of its parent: the source name, then the compiled name when it differs.
+    let spellings (parents: string list) (name: string) (suffixed: bool) =
+        [
+            for parent in parents do
+                yield under parent name
+
+                if suffixed then
+                    yield under parent (name + "Module")
+        ]
+
+    let rec walk (parents: string list) (decls: SynModuleDecl list) =
+        let besideTypes = typeNames decls
+
         [
             for d in decls do
                 match d with
-                | SynModuleDecl.NestedModule (moduleInfo = info; decls = inner) ->
-                    let name = under prefix info.LongIdent
-                    yield name
-                    yield! walk name inner
+                | SynModuleDecl.NestedModule (moduleInfo = SynComponentInfo (attributes = attributes) as info; decls = inner) ->
+                    let name = textOf info.LongIdent
+                    let names = spellings parents name (suffixedByAttribute attributes || besideTypes.Contains name)
+                    yield! names
+                    yield! walk names inner
                 | SynModuleDecl.Types (typeDefns = types) ->
                     for SynTypeDefn (typeInfo = info) in types do
-                        yield under prefix info.LongIdent
+                        for parent in parents do
+                            yield under parent (textOf info.LongIdent)
                 | _ -> ()
         ]
 
     match parsed.ParseTree with
     | ParsedInput.ImplFile (ParsedImplFileInput (contents = contents)) ->
         [
-            for SynModuleOrNamespace (longId = lid; kind = kind; decls = decls) in contents do
-                let name = under "" lid
+            for SynModuleOrNamespace (longId = lid; kind = kind; decls = decls; attribs = attributes) in contents do
+                let name = textOf lid
 
                 if kind = SynModuleOrNamespaceKind.NamedModule then
-                    yield name
-
-                yield! walk name decls
+                    // A top-level module takes the suffix from its attribute alone.
+                    let names = spellings [ "" ] name (suffixedByAttribute attributes)
+                    yield! names
+                    yield! walk names decls
+                else
+                    yield! walk [ name ] decls
         ]
+        |> List.distinct
     | _ -> []
 
 /// A shadow module holding a file's opens, let declarations and nested modules, opening the existing module so
