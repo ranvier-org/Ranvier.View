@@ -86,7 +86,7 @@ let private load (fsproj: string) (doc: XDocument) (own: Assembly) : Project =
             e.Name.LocalName = "Compile"
             && not (isNull (e.Attribute (XName.Get "Include"))))
         // MSBuild reads either separator on every system.
-        |> Seq.map (fun e -> Path.GetFullPath (Path.Combine (dir, e.Attribute(XName.Get "Include").Value.Replace ('\\', '/'))))
+        |> Seq.map (fun e -> Path.GetFullPath (Path.Combine (dir, e.Attribute(XName.Get "Include").Value.Replace('\\', '/'))))
         |> Seq.toList
 
     let entry =
@@ -533,28 +533,31 @@ let declaredNames (path: string) (text: string) : string list =
         attributes
         |> List.exists (fun list ->
             list.Attributes
-            |> List.exists (fun a -> named "CompilationRepresentation" a && mentions "ModuleSuffix" a.ArgExpr))
+            |> List.exists (fun a ->
+                named "CompilationRepresentation" a
+                && mentions "ModuleSuffix" a.ArgExpr))
 
     // The types that give a module of their name the suffix: those without type parameters other than units of measure.
     // A type extension does not count.
     let typeNames (decls: SynModuleDecl list) =
-        set [
-            for d in decls do
-                match d with
-                | SynModuleDecl.Types (typeDefns = types) ->
-                    for SynTypeDefn (typeInfo = SynComponentInfo (typeParams = typars) as info; typeRepr = repr) in types do
-                        let generic =
-                            typars
-                            |> Option.exists (fun t ->
-                                t.TyparDecls
-                                |> List.exists (fun (SynTyparDecl (attributes = attributes)) -> not (carries "Measure" attributes)))
+        set
+            [
+                for d in decls do
+                    match d with
+                    | SynModuleDecl.Types (typeDefns = types) ->
+                        for SynTypeDefn (typeInfo = SynComponentInfo (typeParams = typars) as info; typeRepr = repr) in types do
+                            let generic =
+                                typars
+                                |> Option.exists (fun t ->
+                                    t.TyparDecls
+                                    |> List.exists (fun (SynTyparDecl (attributes = attributes)) -> not (carries "Measure" attributes)))
 
-                        match repr with
-                        | SynTypeDefnRepr.ObjectModel (kind = SynTypeDefnKind.Augmentation _) -> ()
-                        | _ when generic -> ()
-                        | _ -> yield (List.last info.LongIdent).idText
-                | _ -> ()
-        ]
+                            match repr with
+                            | SynTypeDefnRepr.ObjectModel (kind = SynTypeDefnKind.Augmentation _) -> ()
+                            | _ when generic -> ()
+                            | _ -> yield (List.last info.LongIdent).idText
+                    | _ -> ()
+            ]
 
     // A module's full names under each spelling of its parent: the source name, then the compiled name when it differs.
     let spellings (parents: string list) (name: string) (suffixed: bool) =
@@ -574,7 +577,14 @@ let declaredNames (path: string) (text: string) : string list =
                 match d with
                 | SynModuleDecl.NestedModule (moduleInfo = SynComponentInfo (attributes = attributes) as info; decls = inner) ->
                     let name = textOf info.LongIdent
-                    let names = spellings parents name (suffixedByAttribute attributes || besideTypes.Contains name)
+
+                    let names =
+                        spellings
+                            parents
+                            name
+                            (suffixedByAttribute attributes
+                             || besideTypes.Contains name)
+
                     yield! names
                     yield! walk names inner
                 | SynModuleDecl.Types (typeDefns = types) ->

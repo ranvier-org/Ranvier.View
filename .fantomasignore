@@ -9,3 +9,5 @@ experiments/Ranvier.View.Twin/Generated/
 # The generated wrappers, and the interop copied from Ranvier.WebCore as it is generated there.
 src/Ranvier.View.WebCore/Generated/
 src/Ranvier.View.WebCore/Interop/
+# The preview props files keep the layout the generator writes, which the preview scenarios edit by text.
+tests/Ranvier.View.WebCore.Hmr.Tests/preview/props/

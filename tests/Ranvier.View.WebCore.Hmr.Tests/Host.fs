@@ -35,7 +35,10 @@ let private copyFiles (from: string) (into: string) =
 
     for file in Directory.GetFiles (source, "*", SearchOption.AllDirectories) do
         let target = Path.Combine (into, Path.GetRelativePath (source, file))
-        Directory.CreateDirectory (Path.GetDirectoryName target) |> ignore
+
+        Directory.CreateDirectory (Path.GetDirectoryName target)
+        |> ignore
+
         File.Copy (file, target)
 
 /// Copies `scenarios/<scenario>.json` into `scratch` and returns the copy's path.

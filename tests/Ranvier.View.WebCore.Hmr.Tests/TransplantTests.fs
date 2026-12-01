@@ -39,14 +39,14 @@ let private suffixedType (suffix: int) =
         )
 
     let tb =
-        asm
-            .DefineDynamicModule("m")
-            .DefineType ("Suffixed", System.Reflection.TypeAttributes.Public)
+        asm.DefineDynamicModule("m").DefineType("Suffixed", System.Reflection.TypeAttributes.Public)
 
     tb.DefineField ($"count@{suffix}", typeof<Signal<int>>, System.Reflection.FieldAttributes.Private)
     |> ignore
 
-    tb.DefineDefaultConstructor System.Reflection.MethodAttributes.Public |> ignore
+    tb.DefineDefaultConstructor System.Reflection.MethodAttributes.Public
+    |> ignore
+
     tb.CreateType ()
 
 type Rec = { Count: Signal<int>; Label: string }
@@ -74,16 +74,22 @@ let tests =
             testCase "fields named count@12 and count@15 pair by the name without the suffix"
             <| inGraph (fun () ->
                 let ot, nt = suffixedType 12, suffixedType 15
-                let field (ty: System.Type) = ty.GetField ($"count@{(if ty = ot then 12 else 15)}", System.Reflection.BindingFlags.Instance ||| System.Reflection.BindingFlags.NonPublic)
+
+                let field (ty: System.Type) =
+                    ty.GetField (
+                        $"count@{(if ty = ot then 12 else 15)}",
+                        System.Reflection.BindingFlags.Instance
+                        ||| System.Reflection.BindingFlags.NonPublic
+                    )
+
                 let o, f = System.Activator.CreateInstance ot, System.Activator.CreateInstance nt
                 let os, fs = Api.createSignal 9, Api.createSignal 0
-                (field ot).SetValue (o, os)
-                (field nt).SetValue (f, fs)
+                (field ot).SetValue(o, os)
+                (field nt).SetValue(f, fs)
                 let outcome = Transplant.Outcome.Create ()
                 Transplant.copyInto outcome o f
                 Expect.equal fs.Value 9 "value carried"
-                Expect.equal outcome.Copied 1 "one signal copied"
-            )
+                Expect.equal outcome.Copied 1 "one signal copied")
 
             testCase "a captured let-bound signal is copied"
             <| inGraph (fun () ->
@@ -93,8 +99,7 @@ let tests =
                 let outcome = Transplant.Outcome.Create ()
                 Transplant.copyInto outcome o f
                 Expect.equal f.Count.Value 2 "value carried"
-                Expect.equal outcome.Copied 1 "one signal copied"
-            )
+                Expect.equal outcome.Copied 1 "one signal copied")
 
             testCase "a signal held in an auto property is copied once"
             <| inGraph (fun () ->
@@ -103,8 +108,7 @@ let tests =
                 let outcome = Transplant.Outcome.Create ()
                 Transplant.copyInto outcome o f
                 Expect.equal f.Total.Value 3 "value carried"
-                Expect.equal outcome.Copied 1 "backing field and property are one signal"
-            )
+                Expect.equal outcome.Copied 1 "backing field and property are one signal")
 
             testCase "a getter that throws is skipped and the other signals still copy"
             <| inGraph (fun () ->
@@ -114,13 +118,22 @@ let tests =
                 Transplant.copyInto outcome o f
                 Expect.equal f.Other.Value 6 "other signal copied"
                 Expect.equal outcome.Copied 1 "only the readable one"
-                Expect.contains outcome.Skipped "ThrowingGetter.Broken" "the getter is reported"
-            )
+                Expect.contains outcome.Skipped "ThrowingGetter.Broken" "the getter is reported")
 
             testCase "records behave as before"
             <| inGraph (fun () ->
-                let o = { Count = Api.createSignal 5; Label = "a" }
-                let f = { Count = Api.createSignal 0; Label = "b" }
+                let o =
+                    {
+                        Count = Api.createSignal 5
+                        Label = "a"
+                    }
+
+                let f =
+                    {
+                        Count = Api.createSignal 0
+                        Label = "b"
+                    }
+
                 let outcome = Transplant.Outcome.Create ()
                 Transplant.copyInto outcome o f
                 Expect.equal f.Count.Value 5 "value carried"
@@ -143,6 +156,5 @@ let tests =
                 let outcome = Transplant.Outcome.Create ()
                 Transplant.copyInto outcome (Counter ()) (PropertyHolder ())
                 Expect.equal outcome.Copied 0 "nothing copied"
-                Expect.isEmpty outcome.Skipped "no report"
-            )
+                Expect.isEmpty outcome.Skipped "no report")
         ]

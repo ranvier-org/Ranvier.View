@@ -15,7 +15,10 @@ type RedefinedProps = { Start: int }
 type Counter = { Count: Signal<int>; Started: int }
 
 let private counterOf (start: int) =
-    { Count = Api.createSignal 0; Started = start }
+    {
+        Count = Api.createSignal 0
+        Started = start
+    }
 
 let private face = text (fun (c: Counter) -> $"{c.Started}:{c.Count.Value}")
 
@@ -52,11 +55,17 @@ let private instrumentOf (definition: Component<'props>) =
     let engine = Fine.Engine registry
     engine, engine.Instrument (definition, key)
 
-let private instrument () = instrumentOf counter
+let private instrument () =
+    instrumentOf counter
 
 /// Runs the instrumented setup in a root, as a backend does when it mounts the definition.
 let private mount (definition: TemplateComponent) (props: obj) =
-    let context = { OnCleanup = ignore; CreateId = fun () -> "test" }
+    let context =
+        {
+            OnCleanup = ignore
+            CreateId = fun () -> "test"
+        }
+
     Api.createRoot (fun _ -> definition.Setup.Invoke (context, props))
 
 /// Runs the instrumented setup as `mount` does; the second result unmounts the instance.
@@ -79,7 +88,7 @@ let private mountOwned (definition: TemplateComponent) (props: obj) =
 /// The text the template shows for `inst`, read through the engine's bridge.
 let private shown (definition: TemplateComponent) (inst: obj) =
     match definition.Root with
-    | TextSlotNode s -> unbox<string> (s.Read.Invoke inst)
+    | TextSlotNode s -> unbox<string>(s.Read.Invoke inst)
     | other -> failtest $"unexpected root %A{other}"
 
 [<Tests>]
@@ -128,7 +137,8 @@ let tests =
                 let first = mount d (box { Props.Start = 1 })
                 (unbox<Counter> first).Count.Value <- 4
 
-                let result = engine.Patch (key, counter, false, ValueSome (box { Props.Start = 30 }))
+                let result =
+                    engine.Patch (key, counter, false, ValueSome (box { Props.Start = 30 }))
 
                 Expect.equal result (Fine.Patched (0, 0, 0, 0, 1)) "one instance bridged"
                 Expect.equal (shown d first) "30:4" "setup read Start = 30, and Count is still 4")
@@ -171,7 +181,7 @@ let tests =
                 let editedText = ref ""
 
                 Api.createRoot (fun _ ->
-                    Api.createEffect (fun () -> editedText.Value <- unbox<string> (edited.Read.Invoke inst))
+                    Api.createEffect (fun () -> editedText.Value <- unbox<string>(edited.Read.Invoke inst))
                     Api.createEffect (fun () -> other.Read.Invoke inst |> ignore))
 
                 let runsBefore = otherRuns.Value
@@ -226,7 +236,12 @@ let tests =
                 let props = box { Props.Start = 5 }
 
                 failures.Value <- 1
-                Expect.throws (fun () -> engine.Patch (key, flaky, false, ValueSome props) |> ignore) "the first bridge fails"
+
+                Expect.throws
+                    (fun () ->
+                        engine.Patch (key, flaky, false, ValueSome props)
+                        |> ignore)
+                    "the first bridge fails"
 
                 Expect.equal (engine.Patch (key, flaky, false, ValueSome props)) (Fine.Patched (0, 0, 0, 0, 2)) "the retry bridges both"
                 Expect.equal (shown d a) "5:0" "the instance whose bridge failed took the props"
@@ -242,7 +257,10 @@ let tests =
                 Expect.isTrue (obj.ReferenceEquals ((engine.Props key).Value, mounted)) "the props of the mount"
 
                 let patched = box { Props.Start = 2 }
-                engine.Patch (key, counter, false, ValueSome patched) |> ignore
+
+                engine.Patch (key, counter, false, ValueSome patched)
+                |> ignore
+
                 Expect.isTrue (obj.ReferenceEquals ((engine.Props key).Value, patched)) "the props of the patch")
 
             testCase "after Reset and Forget every later instance starts from its setup, and Restore brings the saved state back"

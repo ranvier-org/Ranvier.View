@@ -133,7 +133,10 @@ let propsFileNamed (dir: string) (file: string) : string option =
 
         files
         |> List.tryFind (fun f -> f = full)
-        |> Option.orElse (files |> List.tryFind (fun f -> String.Equals (f, full, StringComparison.OrdinalIgnoreCase)))
+        |> Option.orElse (
+            files
+            |> List.tryFind (fun f -> String.Equals (f, full, StringComparison.OrdinalIgnoreCase))
+        )
 
 /// <summary>The preview the props file <c>file</c> defines, from its evaluation.</summary>
 /// <returns>An error unless the file defines exactly one module-level value of type <c>Preview</c>.</returns>

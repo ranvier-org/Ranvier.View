@@ -489,7 +489,10 @@ let modeTests =
                     types
                     |> Seq.collect (fun t -> t.GetMethods (BindingFlags.Public ||| BindingFlags.Static))
                     |> Seq.find (fun m -> m.Name = "dial")
-                    |> fun m -> Reflect.normalizeTypeName m.DeclaringType.FullName + "." + m.Name
+                    |> fun m ->
+                        Reflect.normalizeTypeName m.DeclaringType.FullName
+                        + "."
+                        + m.Name
 
                 Expect.equal value "PreviewLib.Gauges.GaugeModule.gauge" "the value's key carries the compiled module name"
                 Expect.equal functionKey "PreviewLib.Gauges.GaugeModule.dial" "so does the function's"

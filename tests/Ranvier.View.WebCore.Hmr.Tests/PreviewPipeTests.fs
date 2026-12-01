@@ -584,7 +584,14 @@ let tests =
                     Expect.equal (knobValue knobs "label") (Some "\"\"") "the counter's own props file"
 
                     let openFrom (file: string) =
-                        editor.Send (JsonSerializer.Serialize {| t = "open"; key = Counter; file = file |})
+                        editor.Send (
+                            JsonSerializer.Serialize
+                                {|
+                                    t = "open"
+                                    key = Counter
+                                    file = file
+                                |}
+                        )
 
                     let expectOpened (knob: string) (value: string) =
                         match

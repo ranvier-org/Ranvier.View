@@ -302,8 +302,7 @@ type Engine(registry: Remount.Registry) =
         let previousInst = i.Current
 
         let run () =
-            Api.untrack (fun () ->
-                runScoped setup i.Original props (fun fresh -> Transplant.copyInto outcome previousInst fresh))
+            Api.untrack (fun () -> runScoped setup i.Original props (fun fresh -> Transplant.copyInto outcome previousInst fresh))
 
         let fresh, scope =
             match i.Owner with
@@ -560,8 +559,7 @@ type Engine(registry: Remount.Registry) =
                         // new props re-run the setup of each instance whose props object they replace.
                         let typeChanged = typesChanged
 
-                        let rerun =
-                            if setupChanged || typeChanged then live else reprops
+                        let rerun = if setupChanged || typeChanged then live else reprops
 
                         for i in rerun do
                             bridge definition.Setup (ValueOption.defaultValue i.Props props) i

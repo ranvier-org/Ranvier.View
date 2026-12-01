@@ -77,7 +77,10 @@ let private signalFields (t: Type) =
 
 let private signalProperties (t: Type) =
     t.GetProperties inst
-    |> Array.filter (fun p -> isSignal p.PropertyType && p.CanRead && p.GetIndexParameters().Length = 0)
+    |> Array.filter (fun p ->
+        isSignal p.PropertyType
+        && p.CanRead
+        && p.GetIndexParameters().Length = 0)
 
 let copyInto (outcome: Outcome) (oldInst: obj) (fresh: obj) =
     if not (isNull oldInst || isNull fresh) then
@@ -99,7 +102,7 @@ let copyInto (outcome: Outcome) (oldInst: obj) (fresh: obj) =
                         copySignal outcome nt nf.Name ofield.PropertyType (ofield.GetValue oldInst) nf.PropertyType (nf.GetValue fresh)
                     | _ -> ()
         else
-            let olds = Collections.Generic.Dictionary<string, Type * obj> ()
+            let olds = Collections.Generic.Dictionary<string, Type * obj>()
 
             for f in signalFields ot do
                 olds.TryAdd (memberName f.Name, (f.FieldType, f.GetValue oldInst))
@@ -107,10 +110,14 @@ let copyInto (outcome: Outcome) (oldInst: obj) (fresh: obj) =
 
             // A signal reached by a field and by its property is one signal: copy it once.
             let written = Collections.Generic.HashSet<obj> HashIdentity.Reference
-            let paired = Collections.Generic.HashSet<string> ()
+            let paired = Collections.Generic.HashSet<string>()
 
             let copyPair name (oldType, oldSignal) (t: Type) (v: obj) =
-                if not (isNull v) && not (isNull oldSignal) && written.Add v then
+                if
+                    not (isNull v)
+                    && not (isNull oldSignal)
+                    && written.Add v
+                then
                     copySignal outcome nt name oldType oldSignal t v
 
             for f in signalFields nt do

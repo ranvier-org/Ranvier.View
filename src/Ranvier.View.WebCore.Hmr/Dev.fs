@@ -2079,7 +2079,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         let definesOther (outcome: PreviewMode.PropsOutcome) =
             not propsFile.IsEmpty
-            && not (outcome.Previews |> List.exists (fun p -> p.Key = key))
+            && not (
+                outcome.Previews
+                |> List.exists (fun p -> p.Key = key)
+            )
 
         let refuseOther () =
             propsFileOf.Remove key |> ignore
