@@ -14,6 +14,7 @@
     <ItemGroup>
         <Compile Include="Host.fs" />
         <Compile Include="ReloadTests.fs" />
+        <Compile Include="TransplantTests.fs" />
         <Compile Include="Main.fs" />
     </ItemGroup>
     <ItemGroup>
