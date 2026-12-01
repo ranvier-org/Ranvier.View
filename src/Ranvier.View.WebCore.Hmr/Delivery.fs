@@ -709,8 +709,17 @@ type CheckerGate(project: Project) =
     /// fixpoint. A use of a declaration `stops` says is a component does not propagate: components are found by key
     /// at mount, so what uses one needs no re-evaluation. `unread` receives each file checked whole, whose uses are
     /// unknown.
-    member _.Dependents
+    member this.Dependents
         (changed: HashSet<struct (string * string)>, stops: string -> bool, unread: HashSet<string>)
+        : HashSet<struct (string * string)> =
+        this.Dependents (changed, stops, unread, HashSet ())
+
+    /// <summary>
+    /// As the three-argument <c>Dependents</c>, where a use with no declaration key into one of <c>wholeFiles</c> (file
+    /// names) also counts: each declaration of a file evaluated whole is among <c>changed</c>.
+    /// </summary>
+    member _.Dependents
+        (changed: HashSet<struct (string * string)>, stops: string -> bool, unread: HashSet<string>, wholeFiles: HashSet<string>)
         : HashSet<struct (string * string)> =
         let byFile =
             project.Sources
@@ -778,7 +787,7 @@ type CheckerGate(project: Project) =
                                 |> Seq.exists (fun (file, key) ->
                                     match key with
                                     | Some k -> frontier.Contains (struct (Path.GetFileName file, k))
-                                    | None -> false)
+                                    | None -> wholeFiles.Contains (Path.GetFileName file))
 
                             if uses then
                                 found.Add me |> ignore

@@ -80,6 +80,13 @@ type private Step =
         json: string
     }
 
+/// An item of the reload worker's queue.
+type private Work =
+    /// Files saved together, and when the first of them was seen.
+    | Batch of files: string list * startedAt: int64
+    /// Opens the preview of a key, and passes the outcome on.
+    | Open of key: string * reply: (Result<string, string> -> unit)
+
 type private StepResult =
     {
         Name: string
@@ -174,7 +181,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let remounter = Remount.Remounter registry
     let engine = Fine.Engine registry
     let ui = ConcurrentQueue<unit -> unit>()
-    let work = new BlockingCollection<string list * int64> ()
+    let work = new BlockingCollection<Work> ()
     let pending = ConcurrentDictionary<string, int64>()
     let lastText = Dictionary<string, string>()
     /// The text of each file as last applied successfully: type-change decisions compare against it.
@@ -323,7 +330,6 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let remountWith (root: TemplateComponent) (rootProps: obj) =
         let sw = Stopwatch.StartNew ()
         props <- rootProps
-        rootBehind <- false
 
         let definition =
             match strategy with
@@ -334,6 +340,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         unmount ()
         mountDefinition definition
+        rootBehind <- false
 
         let outcome =
             if strategy = Fine then
@@ -720,7 +727,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// applied.
     let pendingEdit () =
         not pending.IsEmpty
-        || work.Count > 0
+        || work.ToArray ()
+           |> Array.exists (function
+               | Batch _ -> true
+               | Open _ -> false)
         || project.Sources
            |> List.exists (fun f -> f <> project.Entry && readText f <> applied[f])
         || (match mode with
@@ -733,10 +743,11 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             | DevMode.App _ -> false)
 
     /// Evaluates props files. A file that fails waits for the next applied reload, and its failure stands only after an
-    /// applied reload while the project has no pending edit.
-    let evaluateProps (files: string list) (afterReload: bool) : PreviewMode.PropsOutcome =
+    /// applied reload while the project has no pending edit. The outcome's status is that of the props file of
+    /// `openKey`; the failures of the others are logged.
+    let evaluateProps (openKey: string) (files: string list) (afterReload: bool) : PreviewMode.PropsOutcome =
         let sw = Stopwatch.StartNew ()
-        let opened = propsFileFor rootKey
+        let opened = propsFileFor openKey
         let loaded = ResizeArray<Preview>()
         let failures = ResizeArray<string * string list>()
 
@@ -759,14 +770,20 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 failures.Add ((f, (if specific.IsEmpty then errors else specific)))
                 log $"props file {Path.GetFileName f} failed: {String.Join (' ', errors |> List.truncate 3)}"
 
-        let status =
-            PreviewMode.propsStatus [ for (_, errors) in failures -> errors ] afterReload pendingEdit
+        let statusOf (errors: string list) =
+            PreviewMode.propsStatus [ errors ] afterReload pendingEdit
 
-        match status with
-        | PreviewMode.Failed _ ->
-            for (f, _) in failures do
-                waitingProps.Remove f |> ignore
-        | _ -> ()
+        let mutable status = PreviewMode.Loaded
+
+        for (f, errors) in failures do
+            let fileStatus = statusOf errors
+
+            match fileStatus with
+            | PreviewMode.Failed _ -> waitingProps.Remove f |> ignore
+            | _ -> ()
+
+            if Some f = opened then
+                status <- fileStatus
 
         {
             Previews = List.ofSeq loaded
@@ -778,8 +795,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         }
 
     /// The props files to evaluate after an applied reload: the open preview's, the waiting ones, and the batch's.
-    let reloadProps (batchProps: string list) : string list =
-        Option.toList (propsFileFor rootKey)
+    let reloadProps (openKey: string) (batchProps: string list) : string list =
+        Option.toList (propsFileFor openKey)
         @ List.ofSeq waitingProps
         @ batchProps
         |> List.distinct
@@ -787,8 +804,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
     /// Evaluates the props files of a batch without an applied reload; the open preview mounts again when its file
     /// loads. `report.Detail` holds the batch's notes, if any.
-    let deliverProps (report: Report) (files: string list) =
-        let outcome = evaluateProps files false
+    let deliverProps (openKey: string) (report: Report) (files: string list) =
+        let outcome = evaluateProps openKey files false
 
         let detail =
             match outcome.Status with
@@ -844,13 +861,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
     /// Window thread: stores the previews of props files evaluated after a reload, and runs the open one again. Returns
     /// the key its root's cells take, the newest definition of that key among `evaluated` and the registry's, and the
-    /// new props; None while no preview is open or its props file fails.
-    let rerunRoot (outcome: PreviewMode.PropsOutcome) (evaluated: (string * TemplateComponent) list) =
+    /// new props; None while no preview is open, while its props file fails, and when a component other than the one
+    /// of `openKey`, which the reload ran for, is open.
+    let rerunRoot (openKey: string) (outcome: PreviewMode.PropsOutcome) (evaluated: (string * TemplateComponent) list) =
         for p in outcome.Previews do
             previews[p.Key] <- p
 
         if
             rootKey = ""
+            || rootKey <> openKey
             || outcome.OpenFailed
             || not (previews.ContainsKey rootKey)
         then
@@ -877,8 +896,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// changed nor depend on a change are not touched at all.
     /// In preview mode, the files after the open component's file stay stale, the props files of the batch, the waiting
     /// ones and the open one are evaluated after the reload, and the open root takes the new props. An evaluation that
-    /// FSI fails after the check passed is a restart.
-    let deliverFine (report: Report) (files: string list) (drift: bool) (batchProps: string list) =
+    /// FSI fails after the check passed is a restart. `openKey` is the open component's key when the batch began.
+    let deliverFine (report: Report) (files: string list) (drift: bool) (batchProps: string list) (openKey: string) =
         let notes = ResizeArray<string>()
         let texts = Dictionary<string, string>()
         let fresh = Dictionary<string, Stamps.Stamp array>()
@@ -993,18 +1012,21 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             // Dependents through types and values (not through components, which are found by key).
             let unread = HashSet<string>()
 
-            let dependents =
+            // Preview mode: the names of the files evaluated whole, whose every declaration is in the changed set. A use
+            // into one of them counts even when the checker gives it no declaration key.
+            let wholeNames = HashSet<string>()
+
+            if isPreview then
+                for f in whole do
+                    wholeNames.Add (Path.GetFileName f) |> ignore
+
+            let walk () =
                 if checking && changedSet.Count > 0 then
-                    gate.Value.Dependents (changedSet, isComponent, unread)
+                    gate.Value.Dependents (changedSet, isComponent, unread, wholeNames)
                 else
                     HashSet ()
 
-            for f in unread do
-                if f <> project.Entry then
-                    notes.Add
-                        $"{Path.GetFileName f}: not checked by declaration, so what it uses of this edit is unknown and it was not evaluated again"
-
-            let plan =
+            let planOf (dependents: HashSet<struct (string * string)>) =
                 [
                     for f in project.Sources do
                         if f <> project.Entry then
@@ -1013,37 +1035,54 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                 | true, keys -> keys
                                 | _ -> []
 
+                            let name = Path.GetFileName f
+
                             let uses =
                                 [
                                     for (struct (file, k)) in dependents do
-                                        if file = Path.GetFileName f then
+                                        if file = name then
                                             yield k
                                 ]
+
+                            // A dependent evaluated whole has every declaration in the changed set, which the walk
+                            // then leaves out of what it finds: those declarations are its uses.
+                            let uses =
+                                if own.IsEmpty && wholeNames.Contains name then
+                                    [
+                                        for (struct (file, k)) in changedSet do
+                                            if file = name then
+                                                yield k
+                                    ]
+                                    @ uses
+                                    |> List.distinct
+                                else
+                                    uses
 
                             if not (own.IsEmpty && uses.IsEmpty) then
                                 yield f, own, uses
                 ]
 
+            let mutable dependents = walk ()
+            let mutable plan = planOf dependents
+
             // Preview mode: the open component reaches the files at or before its own, and these alone are evaluated.
             // The others stay stale until a reload reaches them.
-            let openKey = rootKey
             let opened = if isPreview then declaredAt openKey else None
 
-            let plan =
-                if isPreview then
-                    let kept, dropped, revived =
+            if isPreview then
+                let dropped = HashSet<string>()
+                // The files whose every declaration is in the changed set.
+                let expanded = HashSet<string>(whole)
+                let mutable settled = false
+
+                // A file evaluated whole redefines every declaration it holds, so the files that use any of them are
+                // found again, until the files evaluated whole stop growing.
+                while not settled do
+                    let kept, left, revived =
                         PreviewMode.reach project.Sources (opened |> Option.map _.File) leftStale plan
 
-                    for f in dropped do
-                        leftStale.Add f |> ignore
-
-                    if not dropped.IsEmpty then
-                        let after =
-                            match opened with
-                            | Some o -> Path.GetFileName o.File
-                            | None -> "the open component's file"
-
-                        notes.Add $"{String.Join (',', dropped |> List.map Path.GetFileName)}: after {after}, so left stale"
+                    for f in left do
+                        dropped.Add f |> ignore
 
                     for f in revived do
                         whole.Add f |> ignore
@@ -1051,7 +1090,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     // A reached dependent that a shadow module cannot evaluate again is evaluated whole. So is the
                     // file of a function's result: the props file calls the function through its module's name.
                     for (f, _, uses) in kept do
-                        if not (structural f uses).IsEmpty then
+                        if
+                            (parse f).IsNone
+                            || not (structural f uses).IsEmpty
+                        then
                             whole.Add f |> ignore
 
                     match opened with
@@ -1063,9 +1105,52 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         whole.Add o.File |> ignore
                     | _ -> ()
 
-                    kept
-                else
-                    plan
+                    plan <- kept
+
+                    let grown =
+                        whole
+                        |> Seq.filter (fun f -> not (expanded.Contains f))
+                        |> List.ofSeq
+
+                    if grown.IsEmpty then
+                        settled <- true
+                    else
+                        for f in grown do
+                            expanded.Add f |> ignore
+                            wholeNames.Add (Path.GetFileName f) |> ignore
+
+                            let stamps =
+                                match fresh.TryGetValue f with
+                                | true, stamps -> stamps
+                                | _ -> appliedStamps[f]
+
+                            for stamp in stamps do
+                                changedSet.Add (struct (Path.GetFileName f, stamp.Key))
+                                |> ignore
+
+                        dependents <- walk ()
+                        plan <- planOf dependents
+
+                for f in dropped do
+                    leftStale.Add f |> ignore
+
+                if dropped.Count > 0 then
+                    let after =
+                        match opened with
+                        | Some o -> Path.GetFileName o.File
+                        | None -> "the open component's file"
+
+                    let names =
+                        project.Sources
+                        |> List.filter dropped.Contains
+                        |> List.map Path.GetFileName
+
+                    notes.Add $"{String.Join (',', names)}: after {after}, so left stale"
+
+            for f in unread do
+                if f <> project.Entry then
+                    notes.Add
+                        $"{Path.GetFileName f}: not checked by declaration, so what it uses of this edit is unknown and it was not evaluated again"
 
             // A dependent in a file with several modules is evaluated with its whole file.
             for (f, _, _) in plan do
@@ -1162,6 +1247,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     if loads.Count = 0 then
                         if isPreview && not batchProps.IsEmpty then
                             deliverProps
+                                openKey
                                 { report with
                                     CheckMs = checkMs
                                     Detail = String.Join ("; ", notes) + ";"
@@ -1239,7 +1325,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         // reloaded, mounts again with its state reset.
                         let propsOutcome =
                             if isPreview then
-                                Some (evaluateProps (reloadProps batchProps) true)
+                                Some (evaluateProps openKey (reloadProps openKey batchProps) true)
                             else
                                 None
 
@@ -1291,11 +1377,20 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                 let rebind (f: string) (k: string) =
                                     forced.Contains (struct (Path.GetFileName f, k + ":Value"))
 
+                                let rootOpen = isPreview && rootKey <> ""
+
+                                // The root stays behind until it takes this reload: a props build, patch or mount that
+                                // throws, or a props file that fails, leaves it so, and the next reload rebinds all of it.
+                                let behind = rootBehind
+
+                                if rootOpen then
+                                    rootBehind <- true
+
                                 // Preview mode: the open root is patched apart from the others, with its new props.
                                 // While its props file fails, the root keeps its last render.
                                 let root =
                                     propsOutcome
-                                    |> Option.bind (fun outcome -> rerunRoot outcome [ for (_, k, d, _) in all -> k, d ])
+                                    |> Option.bind (fun outcome -> rerunRoot openKey outcome [ for (_, k, d, _) in all -> k, d ])
 
                                 let rootKeyOfCells =
                                     match root with
@@ -1303,7 +1398,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                     | None -> rootCells
 
                                 let isRoot (k: string) =
-                                    isPreview && rootKey <> "" && k = rootKeyOfCells
+                                    rootOpen && k = rootKeyOfCells
 
                                 let results =
                                     graph.Run (fun () ->
@@ -1316,16 +1411,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                             | Some (key, definition, rootProps) when reset.IsNone ->
                                                 let types =
                                                     anyWhole
-                                                    || rootBehind
+                                                    || behind
                                                     || patchable
                                                        |> List.exists (fun (f, k, _, _) -> k = key && rebind f k)
 
                                                 yield key, engine.Patch (key, definition, types, ValueSome rootProps)
                                             | _ -> ()
                                         ])
-
-                                if isPreview && rootKey <> "" then
-                                    rootBehind <- root.IsNone
 
                                 let untouched =
                                     if skipped > 0 then
@@ -1340,34 +1432,44 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                         | Fine.Structural why -> Some why
                                         | _ -> None)
 
-                                let remountRoot () =
-                                    match root with
-                                    | Some (_, definition, rootProps) -> remountWith definition rootProps
-                                    | None -> remount ()
+                                let summary () =
+                                    let patched =
+                                        results
+                                        |> List.choose (fun (k, r) ->
+                                            match r with
+                                            | Fine.Patched (s, f, h, rebound, bridged) ->
+                                                Some
+                                                    $"{k.Substring (k.LastIndexOf '.' + 1)}: {s} static, {f} reader, {h} handler changed; {rebound} rebound, {bridged} bridged"
+                                            | _ -> None)
+
+                                    if patched.IsEmpty then
+                                        "unchanged", untouched.TrimStart (';', ' ')
+                                    else
+                                        "patch", String.Join ("; ", patched) + untouched
 
                                 let path, detail =
                                     match root, reset, structural with
-                                    | Some _, Some why, _ ->
+                                    | Some (_, definition, rootProps), Some why, _ ->
                                         engine.Forget ()
-                                        let _, state = remountRoot ()
+                                        let _, state = remountWith definition rootProps
                                         "remount", $"{why}; {state}"
-                                    | _, _, Some why ->
-                                        let _, state = remountRoot ()
+                                    | Some (_, definition, rootProps), None, Some why ->
+                                        let _, state = remountWith definition rootProps
+                                        "fallback-remount", $"{why}; {state}"
+                                    | None, _, Some why when rootOpen ->
+                                        // A remount would run the root on the props of its last good render, which the
+                                        // reload's types can refuse: the root keeps that render, behind.
+                                        let path, detail = summary ()
+                                        let held = $"{why}; the root keeps its last render until its props file loads"
+                                        path, (if detail = "" then held else $"{detail}; {held}")
+                                    | None, _, Some why ->
+                                        let _, state = remount ()
                                         "fallback-remount", $"{why}; {state}"
                                     | _ ->
-                                        let patched =
-                                            results
-                                            |> List.choose (fun (k, r) ->
-                                                match r with
-                                                | Fine.Patched (s, f, h, rebound, bridged) ->
-                                                    Some
-                                                        $"{k.Substring (k.LastIndexOf '.' + 1)}: {s} static, {f} reader, {h} handler changed; {rebound} rebound, {bridged} bridged"
-                                                | _ -> None)
+                                        if root.IsSome then
+                                            rootBehind <- false
 
-                                        if patched.IsEmpty then
-                                            "unchanged", untouched.TrimStart (';', ' ')
-                                        else
-                                            "patch", String.Join ("; ", patched) + untouched
+                                        summary ()
 
                                 propsOutcome
                                 |> Option.bind (fun outcome -> PreviewMode.verdict outcome.Status)
@@ -1404,9 +1506,122 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         $"props {loaded.Count}/{files.Length} files {sw.Elapsed.TotalMilliseconds:F0} ms, {opened}"
 
+    /// Worker thread: the next report, for the files `named` and a change first seen at `startedAt`.
+    let newReport (named: string list) (startedAt: int64) (detectMs: float) : Report =
+        seq <- seq + 1
+
+        {
+            Seq = seq
+            Strategy = (sprintf "%A" strategy).ToLowerInvariant()
+            Files = String.Join (",", named |> List.map Path.GetFileName)
+            Path = ""
+            Detail = ""
+            DetectMs = detectMs
+            CheckMs = 0.0
+            DeliverMs = 0.0
+            ApplyMs = 0.0
+            TotalMs = 0.0
+            Started = startedAt
+        }
+
+    /// Worker thread: opens the preview of `key`. The files that earlier reloads left stale, at or before its component's
+    /// file, are evaluated whole in compile order, and then its props file. When either fails, the open component stays
+    /// mounted, and the failure is reported as a reload's would be.
+    let openFromWorker (key: string) : Result<string, string> =
+        let started = Time.now ()
+        let sw = Stopwatch.StartNew ()
+
+        let stale =
+            let entries, _, _ =
+                PreviewMode.reach project.Sources (declaredAt key |> Option.map _.File) leftStale []
+
+            entries |> List.map (fun (f, _, _) -> f)
+
+        let notes = ResizeArray<string>()
+        let components = ResizeArray<string * TemplateComponent>()
+        let mutable failure: string list = []
+
+        for f in stale do
+            if failure.IsEmpty then
+                let load, how = evaluate f (readText f) (HashSet ()) true
+                notes.Add $"{Path.GetFileName f}: left stale by an earlier reload; {how}"
+
+                match load with
+                | Ok e ->
+                    leftStale.Remove f |> ignore
+                    components.AddRange e.Components
+                | Error messages ->
+                    let specific =
+                        messages
+                        |> List.filter (fun m ->
+                            m
+                            <> "Operation could not be completed due to earlier error")
+
+                    failure <-
+                        $"{Path.GetFileName f} passed the check and FSI did not evaluate it ({how})"
+                        :: (if specific.IsEmpty then messages else specific)
+
+        let propsFile = propsFileFor key
+
+        let report () =
+            newReport (stale @ Option.toList propsFile) started 0.0
+
+        let mutable evalMs = 0.0
+
+        let present (path: string) (detail: string) =
+            let r = report ()
+
+            ui.Enqueue (fun () ->
+                presenting.Add
+                    { r with
+                        Path = path
+                        Detail = detail
+                        DeliverMs = evalMs
+                    })
+
+        if not failure.IsEmpty then
+            if useChecker && gateReady then
+                restart (report ()) (PreviewMode.restartReason failure)
+            else
+                fail (report ()) failure
+
+            let reasons = String.Join (" | ", failure |> List.truncate 3)
+            Error $"{key}: {reasons}; the open component stays mounted"
+        else
+            let outcome = evaluateProps key (Option.toList propsFile) (not stale.IsEmpty)
+            evalMs <- sw.Elapsed.TotalMilliseconds
+            let evaluated = String.Join ("; ", notes)
+
+            match PreviewMode.verdict outcome.Status with
+            | Some (path, detail) ->
+                present path detail
+                Error $"{key}: its props file failed; the open component stays mounted"
+            | None ->
+                let result =
+                    onUi (fun () ->
+                        for (k, d) in components do
+                            registry.Register (k, d)
+                            engine.MarkReloaded k
+
+                        for p in outcome.Previews do
+                            previews[p.Key] <- p
+
+                        openPreview key)
+
+                if not stale.IsEmpty then
+                    match result with
+                    | Ok detail -> present "remount" $"{evaluated}; {detail}"
+                    | Error reason -> present "error" reason
+
+                match result with
+                | Ok detail when not stale.IsEmpty -> Ok $"{detail}; {evaluated}"
+                | other -> other
+
     let processBatch (files: string list) (startedAt: int64) =
         let detected = Time.now ()
         let read = readText
+        // The component open when the batch began; an open that lands during the batch leaves its root behind.
+        let openKey = rootKey
 
         let changed, propsChanged =
             files
@@ -1417,21 +1632,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             |> List.partition (fun f -> not (isPropsFile f))
 
         let newReport (named: string list) =
-            seq <- seq + 1
-
-            {
-                Seq = seq
-                Strategy = (sprintf "%A" strategy).ToLowerInvariant()
-                Files = String.Join (",", named |> List.map Path.GetFileName)
-                Path = ""
-                Detail = ""
-                DetectMs = Time.ms startedAt detected
-                CheckMs = 0.0
-                DeliverMs = 0.0
-                ApplyMs = 0.0
-                TotalMs = 0.0
-                Started = startedAt
-            }
+            newReport named startedAt (Time.ms startedAt detected)
 
         // Props files evaluate after the project's files of the same batch, in its one report.
         for f in propsChanged do
@@ -1484,7 +1685,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 if propsChanged.IsEmpty then
                     post report (fun () -> "unchanged", "")
                 else
-                    deliverOrFail report (fun () -> deliverProps report propsChanged)
+                    deliverOrFail report (fun () -> deliverProps openKey report propsChanged)
             elif deliver.IsEmpty then
                 // Only the entry file was saved.
                 restart report entryNote
@@ -1496,10 +1697,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     match strategy with
                     | Alc -> deliverAlc report
                     | Fsi -> deliverFsi report deliver
-                    | Fine -> deliverFine report deliver false propsChanged)
+                    | Fine -> deliverFine report deliver false propsChanged openKey)
         elif not propsChanged.IsEmpty then
             let report = newReport propsChanged
-            deliverOrFail report (fun () -> deliverProps report propsChanged)
+            deliverOrFail report (fun () -> deliverProps openKey report propsChanged)
 
     let warm () =
         let sw = Stopwatch.StartNew ()
@@ -1623,10 +1824,36 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     Started = Time.now ()
                 }
 
-            deliverFine report driftFiles true []
+            deliverFine report driftFiles true [] rootKey
 
-        for (files, startedAt) in work.GetConsumingEnumerable () do
-            processBatch files startedAt
+        for item in work.GetConsumingEnumerable () do
+            match item with
+            | Batch (files, startedAt) -> processBatch files startedAt
+            | Open (key, reply) ->
+                reply (
+                    try
+                        openFromWorker key
+                    with e ->
+                        Error $"{key}: {e.Message}"
+                )
+
+    /// Opens the preview of `key` on the worker thread, after the reloads queued before it, and waits for the outcome.
+    /// Called from any thread but the worker's.
+    let requestOpen (key: string) : Result<string, string> =
+        use finished = new ManualResetEventSlim false
+        let outcome = ref (Error $"{key}: the reload worker stopped")
+
+        work.Add (
+            Open (
+                key,
+                fun result ->
+                    outcome.Value <- result
+                    finished.Set ()
+            )
+        )
+
+        finished.Wait ()
+        outcome.Value
 
     // -----------------------------------------------------------------------------------------------------------
     // Watching
@@ -1651,7 +1878,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         | _ -> Int64.MaxValue)
                     |> List.min
 
-                work.Add ((files, first)))
+                work.Add (Batch (files, first)))
 
     let onChange (path: string) =
         let full = Path.GetFullPath path
@@ -1969,7 +2196,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     let outcome = onUi (fun () -> setKnob step.path step.json)
                     results.Add (outcomeOf $"knob {step.path} = {step.json}" step outcome)
                 | "open" ->
-                    let outcome = onUi (fun () -> openPreview step.key)
+                    let outcome = requestOpen step.key
                     results.Add (outcomeOf $"open {step.key}" step outcome)
                 | "probe" ->
                     // AppDomain data written by the app's own probes (shared by every code generation).

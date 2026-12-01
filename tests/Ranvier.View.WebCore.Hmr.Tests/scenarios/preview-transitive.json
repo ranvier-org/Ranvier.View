@@ -1,0 +1,11 @@
+[
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "T1 a type of an earlier file, under a dependent evaluated whole whose other type the open component uses",
+    "file": "Counter.fs", "contains": "Cards.fs",
+    "find": "type CounterProps = { Count: Signal<int>; Label: string }",
+    "replace": "type CounterProps =\n    { Count: Signal<int>; Label: string }\n\n    member p.Caption = p.Label" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+  { "op": "expect", "selector": "#title", "text": "Card" }
+]

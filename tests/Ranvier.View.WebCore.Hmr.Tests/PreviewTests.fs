@@ -124,6 +124,28 @@ let tests =
             testCase "an edit of a component that a function returns remounts it with its state reset, and says so"
             <| fun () -> expectPreview "preview-function" "PreviewLib.Cards.card"
 
+            testCase "a dependent evaluated whole reaches the files that use any of its types"
+            <| fun () ->
+                let run = Host.runPreview "preview-transitive" "PreviewLib.Cards.card"
+                Host.expectExit 0 run
+                expectPath run "T1" [ "remount" ]
+                Host.expectAllPassed run
+
+            testCase "open evaluates the files left stale before its component's file, then mounts the edited code"
+            <| fun () ->
+                let run = Host.runPreview "preview-open-stale" Counter
+                Host.expectExit 0 run
+                expectPath run "O1" [ "unchanged" ]
+                Host.expectAllPassed run
+
+            testCase "another component's props file that fails is logged, and the report follows the open component"
+            <| fun () ->
+                let run = Host.runPreview "preview-other-props" Counter
+                Host.expectExit 0 run
+                expectPath run "P1" [ "unchanged" ]
+                expectPath run "P2" [ "patch" ]
+                Host.expectAllPassed run
+
             testCase "a props file ahead of its props type waits, and loads after the reload that adds the field"
             <| fun () -> expectPreview "preview-ahead" Counter
 
@@ -324,6 +346,7 @@ let modeTests =
                 Expect.equal (at "PreviewLib.ClassComp.Tally") (Some ("ClassComp.fs", true)) "an ofClass type"
                 Expect.equal (at "PreviewLib.Spaced.Badges.badge") (Some ("Spaced.fs", false)) "a value of a module in a namespace"
                 Expect.equal (at "PreviewLib.Cards.card") (Some ("Cards.fs", false)) "a function"
+                Expect.equal (at "PreviewLib.Later.pair") (Some ("Later.fs", false)) "a value after a type of the same file"
                 Expect.equal (at "PreviewLib.Nothing.here") None "an unknown key"
 
             testCase "a reload plan keeps the files the open component reaches, and revives the stale files it reaches now"
