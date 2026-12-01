@@ -40,7 +40,8 @@ type Preview =
 
 module Preview =
     /// <summary>A preview of the component <c>key</c>.</summary>
-    let create (key: string) (build: PreviewContext -> PreviewView) : Preview = { Key = key; Build = build }
+    let create (key: string) (build: PreviewContext -> PreviewView) : Preview =
+        { Key = key; Build = build }
 
     /// <summary>The view of <c>definition</c> mounted with <c>props</c>.</summary>
     let render (definition: Component<'props>) (props: 'props) : PreviewView =

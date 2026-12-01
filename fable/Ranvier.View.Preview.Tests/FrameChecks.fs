@@ -22,7 +22,8 @@ let private raises (run: unit -> unit) =
     with _ ->
         true
 
-let private payloadOf (length: int) = Array.init length (fun i -> byte (i % 251))
+let private payloadOf (length: int) =
+    Array.init length (fun i -> byte (i % 251))
 
 /// A JSON frame carrying the raw bytes as its payload.
 let private rawJson (payload: byte[]) =
@@ -31,14 +32,18 @@ let private rawJson (payload: byte[]) =
 
 let private decodeRaw (payload: byte[]) =
     let bytes = rawJson payload
-    FrameReader().Push (bytes, 0, bytes.Length)
+    FrameReader().Push(bytes, 0, bytes.Length)
 
-let private ascii (text: string) = Array.map byte (text.ToCharArray ())
+let private ascii (text: string) =
+    Array.map byte (text.ToCharArray ())
 
 /// The text of an invalid payload keeps the valid text around the damage and gains a U+FFFD.
 let private repaired (before: string) (damage: byte[]) (after: string) =
     match decodeRaw (Array.concat [ ascii before; damage; ascii after ]) with
-    | [ Json text ] -> text.StartsWith before && text.EndsWith after && text.Contains "\uFFFD"
+    | [ Json text ] ->
+        text.StartsWith before
+        && text.EndsWith after
+        && text.Contains "\uFFFD"
     | _ -> false
 
 /// <summary>The named checks, each a function that raises when it fails.</summary>
@@ -48,7 +53,7 @@ let cases: (string * (unit -> unit)) array =
         fun () ->
             for frame in frames do
                 let bytes = Frame.encode frame
-                expect (FrameReader().Push (bytes, 0, bytes.Length) = [ frame ]) "round trip"
+                expect (FrameReader().Push(bytes, 0, bytes.Length) = [ frame ]) "round trip"
 
         "the header is a little-endian length and a kind",
         fun () ->
@@ -57,7 +62,11 @@ let cases: (string * (unit -> unit)) array =
 
         "three frames split at every byte boundary come out whole and in order",
         fun () ->
-            let all = frames |> List.take 3 |> List.map Frame.encode |> Array.concat
+            let all =
+                frames
+                |> List.take 3
+                |> List.map Frame.encode
+                |> Array.concat
 
             for cut in 0 .. all.Length do
                 let reader = FrameReader ()
@@ -68,17 +77,27 @@ let cases: (string * (unit -> unit)) array =
         "a header announcing 64 MiB + 1 raises",
         fun () ->
             let header = [| 1uy; 0uy; 0uy; 4uy; 0uy |]
-            expect (raises (fun () -> FrameReader().Push (header, 0, header.Length) |> ignore)) "oversize"
+
+            expect
+                (raises (fun () ->
+                    FrameReader().Push(header, 0, header.Length)
+                    |> ignore))
+                "oversize"
 
         "a header announcing exactly 64 MiB waits for its payload",
         fun () ->
             let header = [| 0uy; 0uy; 0uy; 4uy; 1uy |]
-            expect (FrameReader().Push (header, 0, header.Length) = []) "waiting"
+            expect (FrameReader().Push(header, 0, header.Length) = []) "waiting"
 
         "kind 7 raises",
         fun () ->
             let header = [| 0uy; 0uy; 0uy; 0uy; 7uy |]
-            expect (raises (fun () -> FrameReader().Push (header, 0, header.Length) |> ignore)) "kind"
+
+            expect
+                (raises (fun () ->
+                    FrameReader().Push(header, 0, header.Length)
+                    |> ignore))
+                "kind"
 
         "a JSON text with non-ASCII characters and a character outside the BMP round-trips",
         fun () ->
@@ -86,7 +105,7 @@ let cases: (string * (unit -> unit)) array =
             let bytes = Frame.encode (Json text)
             // é is 2 bytes, → is 3, the emoji is 4, and the header is 5.
             expect (bytes.Length = 5 + 2 + 3 + 4) "UTF-8 length"
-            expect (FrameReader().Push (bytes, 0, bytes.Length) = [ Json text ]) "round trip"
+            expect (FrameReader().Push(bytes, 0, bytes.Length) = [ Json text ]) "round trip"
 
         "a payload over the initial buffer fed in 7-byte chunks comes out whole",
         fun () ->
@@ -119,7 +138,12 @@ let cases: (string * (unit -> unit)) array =
         fun () ->
             let first = Binary (payloadOf 400)
             let second = Binary (payloadOf 700)
-            let bytes = [ first; second ] |> List.map Frame.encode |> Array.concat
+
+            let bytes =
+                [ first; second ]
+                |> List.map Frame.encode
+                |> Array.concat
+
             let reader = FrameReader ()
             // 405 bytes of the first frame and 500 of the second: the rest overflows the 1024-byte buffer at start > 0.
             let early = reader.Push (bytes, 0, 905)
@@ -130,10 +154,14 @@ let cases: (string * (unit -> unit)) array =
         "a length with the top bit set raises",
         fun () ->
             let header = [| 255uy; 255uy; 255uy; 255uy; 0uy |]
-            expect (raises (fun () -> FrameReader().Push (header, 0, header.Length) |> ignore)) "huge"
 
-        "a stray continuation byte decodes to U+FFFD between the valid text",
-        fun () -> expect (repaired "ab" [| 0x80uy |] "cd") "continuation"
+            expect
+                (raises (fun () ->
+                    FrameReader().Push(header, 0, header.Length)
+                    |> ignore))
+                "huge"
+
+        "a stray continuation byte decodes to U+FFFD between the valid text", fun () -> expect (repaired "ab" [| 0x80uy |] "cd") "continuation"
 
         "a truncated sequence decodes to U+FFFD, inside and at the end of the payload",
         fun () ->
@@ -151,8 +179,7 @@ let cases: (string * (unit -> unit)) array =
             expect (repaired "ab" [| 0xF5uy; 0x80uy; 0x80uy; 0x80uy |] "cd") "F5"
             expect (repaired "ab" [| 0xFFuy |] "cd") "FF"
 
-        "an encoded surrogate in UTF-8 decodes to U+FFFD",
-        fun () -> expect (repaired "ab" [| 0xEDuy; 0xA0uy; 0x80uy |] "cd") "ED A0 80"
+        "an encoded surrogate in UTF-8 decodes to U+FFFD", fun () -> expect (repaired "ab" [| 0xEDuy; 0xA0uy; 0x80uy |] "cd") "ED A0 80"
 
         "an unpaired surrogate encodes to U+FFFD and keeps the text around it",
         fun () ->
@@ -160,7 +187,8 @@ let cases: (string * (unit -> unit)) array =
 
             for damaged in [ "ab" + high + "cd"; "ab" + low + "cd"; "ab" + high ] do
                 let bytes = Frame.encode (Json damaged)
-                match FrameReader().Push (bytes, 0, bytes.Length) with
+
+                match FrameReader().Push(bytes, 0, bytes.Length) with
                 | [ Json text ] -> expect (text.StartsWith "ab" && text.Contains "\uFFFD") damaged
                 | _ -> failwith damaged
     |]

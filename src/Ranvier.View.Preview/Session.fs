@@ -51,17 +51,17 @@ type internal Entry =
 type PreviewSession(graph: Graph) =
     let logCap = 5000
     let root: Owner = graph.Run (fun () -> createRoot id)
-    let entries = Dictionary<string, Entry> ()
-    let order = ResizeArray<string> ()
-    let sheets = Dictionary<string, unit -> string> ()
-    let sheetOrder = ResizeArray<string> ()
+    let entries = Dictionary<string, Entry>()
+    let order = ResizeArray<string>()
+    let sheets = Dictionary<string, unit -> string>()
+    let sheetOrder = ResizeArray<string>()
     let mutable published: (string * (unit -> string))[] = [||]
-    let log = ResizeArray<Protocol.Log> ()
-    let changed = Event<string * string> ()
+    let log = ResizeArray<Protocol.Log>()
+    let changed = Event<string * string>()
     // Values a Restore kept for paths no Run had registered yet.
-    let pending = Dictionary<string, string> ()
+    let pending = Dictionary<string, string>()
     // The paths the Run in progress has registered.
-    let seen = HashSet<string> ()
+    let seen = HashSet<string>()
     let mutable key = ""
     let mutable runOwner: Owner = Unchecked.defaultof<Owner>
 
@@ -78,12 +78,16 @@ type PreviewSession(graph: Graph) =
     let labelOf (path: string) =
         let afterSlash = path.Substring (path.LastIndexOf '/' + 1)
         let afterDot = afterSlash.Substring (afterSlash.LastIndexOf '.' + 1)
-        if afterDot.StartsWith "arg:" then afterDot.Substring 4 else afterDot
+
+        if afterDot.StartsWith "arg:" then
+            afterDot.Substring 4
+        else
+            afterDot
 
     let compatible (entry: Entry) (isSignal: bool) (knob: Knob<'T>) =
         entry.IsSignal = isSignal
         && entry.Compat = knob.Codec.Name
-        && Object.Equals (entry.ClrType, Clr.typeOf<'T> ())
+        && Object.Equals (entry.ClrType, Clr.typeOf<'T>())
 
     let refresh (entry: Entry) (knob: Knob<'T>) =
         entry.Kind <- knob.Kind
@@ -101,7 +105,10 @@ type PreviewSession(graph: Graph) =
         | _ -> ()
 
     let register (entry: Entry) =
-        if not (entries.ContainsKey entry.Path) && not (order.Contains entry.Path) then
+        if
+            not (entries.ContainsKey entry.Path)
+            && not (order.Contains entry.Path)
+        then
             order.Add entry.Path
 
         entries.[entry.Path] <- entry
@@ -128,8 +135,7 @@ type PreviewSession(graph: Graph) =
                 | ValueNone -> initial
 
             let owner, signal =
-                graph.Run (fun () ->
-                    runWithOwner root (fun () -> createRoot (fun scope -> scope, createSignal initial)))
+                graph.Run (fun () -> runWithOwner root (fun () -> createRoot (fun scope -> scope, createSignal initial)))
 
             let cell = ref Unchecked.defaultof<Entry>
 
@@ -138,7 +144,7 @@ type PreviewSession(graph: Graph) =
                     Path = path
                     IsSignal = true
                     Compat = knob.Codec.Name
-                    ClrType = Clr.typeOf<'T> ()
+                    ClrType = Clr.typeOf<'T>()
                     Kind = knob.Kind
                     Item = knob.Item
                     Choices = knob.Choices
@@ -181,7 +187,14 @@ type PreviewSession(graph: Graph) =
         match entries.TryGetValue path with
         | true, entry when compatible entry false knob ->
             refresh entry knob
-            entry.Read <- fun () -> if isNull entry.Stored then knob.Codec.Encode initial else entry.Stored
+
+            entry.Read <-
+                fun () ->
+                    if isNull entry.Stored then
+                        knob.Codec.Encode initial
+                    else
+                        entry.Stored
+
             entry.Write <- fun text -> knob.Codec.Decode text |> Result.map ignore
 
             if isNull entry.Stored then
@@ -195,14 +208,18 @@ type PreviewSession(graph: Graph) =
                 drop path
 
             let restored = takePending knob path
-            let initial = match restored with ValueSome value -> value | ValueNone -> initial
+
+            let initial =
+                match restored with
+                | ValueSome value -> value
+                | ValueNone -> initial
 
             let entry =
                 {
                     Path = path
                     IsSignal = false
                     Compat = knob.Codec.Name
-                    ClrType = Clr.typeOf<'T> ()
+                    ClrType = Clr.typeOf<'T>()
                     Kind = knob.Kind
                     Item = knob.Item
                     Choices = knob.Choices
@@ -216,7 +233,12 @@ type PreviewSession(graph: Graph) =
                 }
 
             // A Set or Restore stores text, and the knob list shows it before the run that rebuilds.
-            entry.Read <- fun () -> if isNull entry.Stored then knob.Codec.Encode initial else entry.Stored
+            entry.Read <-
+                fun () ->
+                    if isNull entry.Stored then
+                        knob.Codec.Encode initial
+                    else
+                        entry.Stored
 
             if restored.IsSome then
                 entry.Stored <- knob.Codec.Encode initial
@@ -303,7 +325,10 @@ type PreviewSession(graph: Graph) =
 
         this.DisposeRun ()
         runOwner <- owner
-        published <- sheetOrder.ToArray () |> Array.map (fun name -> name, sheets.[name])
+
+        published <-
+            sheetOrder.ToArray ()
+            |> Array.map (fun name -> name, sheets.[name])
 
         graph.Run (fun () ->
             for path in order.ToArray () do
@@ -328,6 +353,7 @@ type PreviewSession(graph: Graph) =
                     batch (fun () ->
                         // The write decodes before it touches the signal, so Known follows only a value that lands.
                         outcome <- entry.Write value)
+
                     flush ())
 
                 match outcome with
@@ -361,6 +387,7 @@ type PreviewSession(graph: Graph) =
     member this.Reset() : unit =
         pending.Clear ()
         this.DisposeRun ()
+
         graph.Run (fun () ->
             for path in order.ToArray () do
                 drop path)
@@ -372,11 +399,20 @@ type PreviewSession(graph: Graph) =
         published <- [||]
 
     interface IDisposable with
-        member _.Dispose() = root.Dispose ()
+        member _.Dispose() =
+            root.Dispose ()
 
 and private SessionContext(session: PreviewSession) =
     inherit PreviewContext()
-    override _.Signal<'T>(path: string, knob: Knob<'T>, initial: 'T) : Signal<'T> = session.RegisterSignal (path, knob, initial)
-    override _.Value<'T>(path: string, knob: Knob<'T>, initial: 'T) : 'T = session.RegisterValue (path, knob, initial)
-    override _.Log(path, args) = session.AddLog (path, args)
-    override _.Stylesheet(name, css) = session.AddStylesheet (name, css)
+
+    override _.Signal<'T>(path: string, knob: Knob<'T>, initial: 'T) : Signal<'T> =
+        session.RegisterSignal (path, knob, initial)
+
+    override _.Value<'T>(path: string, knob: Knob<'T>, initial: 'T) : 'T =
+        session.RegisterValue (path, knob, initial)
+
+    override _.Log(path, args) =
+        session.AddLog (path, args)
+
+    override _.Stylesheet(name, css) =
+        session.AddStylesheet (name, css)

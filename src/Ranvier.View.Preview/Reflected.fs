@@ -20,9 +20,15 @@ open Ranvier.View.Template
 /// the source names them, with <c>.</c> between a module and its members.
 /// </remarks>
 module Reflected =
-    let private statics = BindingFlags.Static ||| BindingFlags.Public ||| BindingFlags.NonPublic
+    let private statics =
+        BindingFlags.Static
+        ||| BindingFlags.Public
+        ||| BindingFlags.NonPublic
 
-    let private instances = BindingFlags.Instance ||| BindingFlags.Public ||| BindingFlags.NonPublic
+    let private instances =
+        BindingFlags.Instance
+        ||| BindingFlags.Public
+        ||| BindingFlags.NonPublic
 
     let private shadowSuffix = Regex @"__hmr\d+"
 
@@ -55,10 +61,7 @@ module Reflected =
     /// The FSI interaction number, then the shadow number; a compiled type with neither ranks below both.
     let private rank (t: Type) =
         let number (m: Match) =
-            if m.Success then
-                int m.Groups.[1].Value
-            else
-                -1
+            if m.Success then int m.Groups.[1].Value else -1
 
         number (fsiPrefix.Match t.FullName), number (shadowIndex.Match t.FullName)
 
@@ -80,7 +83,10 @@ module Reflected =
         // The higher interaction wins whichever assembly holds it; the later-loaded assembly breaks ties.
         match matches with
         | [||] -> null
-        | found -> found |> Array.maxBy (fun (t, index) -> rank t, index) |> fst
+        | found ->
+            found
+            |> Array.maxBy (fun (t, index) -> rank t, index)
+            |> fst
 
     /// <summary>
     /// The type with a full name, or <c>null</c> when no loaded type has it. By default it scans every loaded assembly
@@ -99,7 +105,7 @@ module Reflected =
         try
             run ()
         with :? TargetInvocationException as e when not (isNull e.InnerException) ->
-            ExceptionDispatchInfo.Capture(e.InnerException).Throw ()
+            ExceptionDispatchInfo.Capture(e.InnerException).Throw()
             null
 
     /// <summary>The value of the static property <c>property</c> of a type, public or not.</summary>
@@ -123,13 +129,15 @@ module Reflected =
             ps.Length = args.Length
             && Array.forall2 (fun (p: ParameterInfo) (a: obj) -> isNull a || p.ParameterType.IsInstanceOfType a) ps args
 
-        match t.GetMethods statics |> Array.filter (fun m -> m.Name = name) with
+        match
+            t.GetMethods statics
+            |> Array.filter (fun m -> m.Name = name)
+        with
         | [||] -> raise (InvalidOperationException (sprintf "%s has no static function %s" typeName name))
         | candidates ->
             match candidates |> Array.tryFind fits with
             | Some m -> invoke (fun () -> m.Invoke (null, args))
-            | None ->
-                raise (InvalidOperationException (sprintf "No overload of %s.%s takes %d such arguments" typeName name args.Length))
+            | None -> raise (InvalidOperationException (sprintf "No overload of %s.%s takes %d such arguments" typeName name args.Length))
 
     /// <summary>A record of a type with the field values <c>fields</c>, in declaration order.</summary>
     let record (typeName: string) (fields: obj[]) : obj =
@@ -139,42 +147,49 @@ module Reflected =
     let union (typeName: string) (case: string) (fields: obj[]) : obj =
         let t = typeOf typeName
 
-        match FSharpType.GetUnionCases (t, true) |> Array.tryFind (fun c -> c.Name = case) with
+        match
+            FSharpType.GetUnionCases (t, true)
+            |> Array.tryFind (fun c -> c.Name = case)
+        with
         | Some c -> FSharpValue.MakeUnion (c, fields, true)
         | None -> raise (InvalidOperationException (sprintf "%s has no case %s" typeName case))
 
     [<Sealed; AbstractClass>]
     type private Maker<'T> =
-        static member Signal(initial: obj) : obj = box (Api.createSignal (unbox<'T> initial))
+        static member Signal(initial: obj) : obj =
+            box (Api.createSignal (unbox<'T> initial))
 
     /// <summary>A signal holding <c>initial</c> whose value type is a type. Call it inside a graph and an owner.</summary>
     let signal (typeName: string) (initial: obj) : obj =
-        let maker = typedefof<Maker<_>>.MakeGenericType (typeOf typeName)
-        invoke (fun () -> maker.GetMethod("Signal", statics).Invoke (null, [| initial |]))
+        let maker = typedefof<Maker<_>>.MakeGenericType(typeOf typeName)
+        invoke (fun () -> maker.GetMethod("Signal", statics).Invoke(null, [| initial |]))
 
     [<Sealed; AbstractClass>]
     type private Definer<'props, 'inst> =
         static member Define(create: Func<Setup, obj, obj>, view: obj) : TemplateComponent =
-            Component.define (fun setup (props: 'props) -> unbox<'inst> (create.Invoke (setup, box props))) (fun _ ->
-                unbox<TemplateView<'inst>> view)
+            Component.define (fun setup (props: 'props) -> unbox<'inst>(create.Invoke (setup, box props))) (fun _ -> unbox<TemplateView<'inst>> view)
             :> TemplateComponent
 
     let private viewOf (t: Type) : obj =
         match t.GetProperty ("View", statics) with
         | null -> raise (InvalidOperationException (sprintf "%s has no static View" t.FullName))
         | p ->
-            if p.PropertyType <> typedefof<TemplateView<_>>.MakeGenericType t then
+            if
+                p.PropertyType
+                <> typedefof<TemplateView<_>>.MakeGenericType t
+            then
                 raise (InvalidOperationException (sprintf "%s.View is a %s, not a TemplateView<%s>" t.FullName p.PropertyType.Name t.Name))
 
             invoke (fun () -> p.GetValue null)
 
     let private define (t: Type) (propsType: Type) (create: Func<Setup, obj, obj>) : TemplateComponent =
-        let definer = typedefof<Definer<_, _>>.MakeGenericType (propsType, t)
+        let definer = typedefof<Definer<_, _>>.MakeGenericType(propsType, t)
         let view = viewOf t
-        invoke (fun () -> definer.GetMethod("Define", statics).Invoke (null, [| box create; view |])) :?> TemplateComponent
+        invoke (fun () -> definer.GetMethod("Define", statics).Invoke(null, [| box create; view |])) :?> TemplateComponent
 
     let private takesSetup (ps: ParameterInfo[]) =
-        ps.Length = 2 && ps.[0].ParameterType = typeof<Setup>
+        ps.Length = 2
+        && ps.[0].ParameterType = typeof<Setup>
 
     /// <summary>
     /// The component of a type with a static <c>Create</c> from a setup and props and a static <c>View</c>, built as
@@ -183,7 +198,12 @@ module Reflected =
     let ofMembers (typeName: string) : TemplateComponent =
         let t = typeOf typeName
 
-        match t.GetMethods statics |> Array.tryFind (fun m -> m.Name = "Create" && takesSetup (m.GetParameters ())) with
+        match
+            t.GetMethods statics
+            |> Array.tryFind (fun m ->
+                m.Name = "Create"
+                && takesSetup (m.GetParameters ()))
+        with
         | None -> raise (InvalidOperationException (sprintf "%s has no static Create (Setup, props)" typeName))
         | Some create ->
             let make (setup: Setup) (props: obj) =
@@ -198,7 +218,10 @@ module Reflected =
     let ofClass (typeName: string) : TemplateComponent =
         let t = typeOf typeName
 
-        match t.GetConstructors instances |> Array.tryFind (fun c -> takesSetup (c.GetParameters ())) with
+        match
+            t.GetConstructors instances
+            |> Array.tryFind (fun c -> takesSetup (c.GetParameters ()))
+        with
         | None -> raise (InvalidOperationException (sprintf "%s has no constructor (Setup, props)" typeName))
         | Some ctor ->
             let make (setup: Setup) (props: obj) =

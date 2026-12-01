@@ -19,7 +19,14 @@ let Minor = 0
 let version: string = "1.0"
 
 /// <summary>The first message of the host: its protocol, process, project and view version.</summary>
-type Hello = {| t: string; protocol: string; pid: int; project: string; ranvierView: string |}
+type Hello =
+    {|
+        t: string
+        protocol: string
+        pid: int
+        project: string
+        ranvierView: string
+    |}
 
 /// <summary>
 /// The host state. The host sends <c>ready</c> when its warm-up ends, and <c>applied</c>, <c>failed</c>, <c>waiting</c> or
@@ -30,7 +37,14 @@ type Hello = {| t: string; protocol: string; pid: int; project: string; ranvierV
 /// 0-based column, as FSharp.Compiler.Service gives them. Any other entry is prose with no position, such as the note
 /// that FSI did not evaluate a file the checker passed.
 /// </remarks>
-type Status = {| t: string; state: string; ms: float; diagnostics: string[]; detail: string |}
+type Status =
+    {|
+        t: string
+        state: string
+        ms: float
+        diagnostics: string[]
+        detail: string
+    |}
 
 /// <summary>
 /// One knob. <c>kind</c> is <c>int</c>, <c>float</c>, <c>decimal</c>, <c>string</c>, <c>bool</c>, <c>char</c>,
@@ -42,23 +56,42 @@ type Status = {| t: string; state: string; ms: float; diagnostics: string[]; det
 /// display text in F#'s <c>%A</c> format.
 /// </remarks>
 type KnobInfo =
-    {| path: string
-       label: string
-       kind: string
-       item: string
-       choices: string[]
-       value: string
-       readOnly: bool
-       signal: bool |}
+    {|
+        path: string
+        label: string
+        kind: string
+        item: string
+        choices: string[]
+        value: string
+        readOnly: bool
+        signal: bool
+    |}
 
 /// <summary>The knobs of the previewed component and the stylesheets it uses.</summary>
-type Knobs = {| t: string; key: string; items: KnobInfo[]; stylesheets: string[] |}
+type Knobs =
+    {|
+        t: string
+        key: string
+        items: KnobInfo[]
+        stylesheets: string[]
+    |}
 
 /// <summary>A knob value changed in the native window. <c>value</c> is JSON text.</summary>
-type Knob = {| t: string; path: string; value: string |}
+type Knob =
+    {|
+        t: string
+        path: string
+        value: string
+    |}
 
 /// <summary>A call of a function argument knob.</summary>
-type Log = {| t: string; path: string; args: string[]; at: float |}
+type Log =
+    {|
+        t: string
+        path: string
+        args: string[]
+        at: float
+    |}
 
 /// <summary>An exception the previewed component raised.</summary>
 type Fault = {| t: string; message: string |}
@@ -68,19 +101,40 @@ type Fault = {| t: string; message: string |}
 /// file in the host's props folder. With an empty <c>file</c>, the host uses the file that last defined the preview of
 /// <c>key</c>, else the file of that folder named <c>key</c> with <c>.fs</c> appended.
 /// </summary>
-type Open = {| t: string; key: string; file: string |}
+type Open =
+    {|
+        t: string
+        key: string
+        file: string
+    |}
 
 /// <summary>The extension sets a knob. <c>value</c> is JSON text.</summary>
-type Set = {| t: string; path: string; value: string |}
+type Set =
+    {|
+        t: string
+        path: string
+        value: string
+    |}
 
 /// <summary>The extension restores knob values saved for <c>key</c>.</summary>
-type Restore = {| t: string; key: string; values: {| path: string; value: string |}[] |}
+type Restore =
+    {|
+        t: string
+        key: string
+        values: {| path: string; value: string |}[]
+    |}
 
 /// <summary>The extension resets the knobs to their defaults.</summary>
 type Reset = {| t: string |}
 
 /// <summary>The extension sizes the preview surface in logical pixels at <c>scale</c>.</summary>
-type Resize = {| t: string; width: int; height: int; scale: float |}
+type Resize =
+    {|
+        t: string
+        width: int
+        height: int
+        scale: float
+    |}
 
 /// <summary>The extension raises the native window.</summary>
 type Front = {| t: string |}
@@ -97,7 +151,8 @@ let MaxPayload = 67108864
 let HeaderSize = 5
 
 #if FABLE_COMPILER
-let private invalid (message: string) : 'a = failwith message
+let private invalid (message: string) : 'a =
+    failwith message
 
 let private utf8Encode (text: string) : byte[] =
     // At most 3 bytes per UTF-16 unit: a surrogate pair is 2 units and 4 bytes.
@@ -110,10 +165,19 @@ let private utf8Encode (text: string) : byte[] =
         i <- i + 1
 
         let codePoint =
-            if unit >= 0xD800 && unit <= 0xDBFF && i < text.Length && int text.[i] >= 0xDC00 && int text.[i] <= 0xDFFF then
+            if
+                unit >= 0xD800
+                && unit <= 0xDBFF
+                && i < text.Length
+                && int text.[i] >= 0xDC00
+                && int text.[i] <= 0xDFFF
+            then
                 let low = int text.[i]
                 i <- i + 1
-                0x10000 + ((unit - 0xD800) <<< 10) + (low - 0xDC00)
+
+                0x10000
+                + ((unit - 0xD800) <<< 10)
+                + (low - 0xDC00)
             elif unit >= 0xD800 && unit <= 0xDFFF then
                 0xFFFD
             else
@@ -165,16 +229,33 @@ let private utf8Decode (bytes: byte[]) : string =
                 n <- n + 1
                 i <- i + 1
             else
-                let mutable codePoint = if need = 1 then lead &&& 0x1F elif need = 2 then lead &&& 0x0F else lead &&& 0x07
+                let mutable codePoint =
+                    if need = 1 then lead &&& 0x1F
+                    elif need = 2 then lead &&& 0x0F
+                    else lead &&& 0x07
+
                 let mutable taken = 0
 
-                while taken < need && i + 1 + taken < bytes.Length && (int bytes.[i + 1 + taken] &&& 0xC0) = 0x80 do
-                    codePoint <- (codePoint <<< 6) ||| (int bytes.[i + 1 + taken] &&& 0x3F)
+                while taken < need
+                      && i + 1 + taken < bytes.Length
+                      && (int bytes.[i + 1 + taken] &&& 0xC0) = 0x80 do
+                    codePoint <-
+                        (codePoint <<< 6)
+                        ||| (int bytes.[i + 1 + taken] &&& 0x3F)
+
                     taken <- taken + 1
 
-                let least = if need = 1 then 0x80 elif need = 2 then 0x800 else 0x10000
+                let least =
+                    if need = 1 then 0x80
+                    elif need = 2 then 0x800
+                    else 0x10000
 
-                if taken < need || codePoint < least || codePoint > 0x10FFFF || (codePoint >= 0xD800 && codePoint <= 0xDFFF) then
+                if
+                    taken < need
+                    || codePoint < least
+                    || codePoint > 0x10FFFF
+                    || (codePoint >= 0xD800 && codePoint <= 0xDFFF)
+                then
                     units.[n] <- char 0xFFFD
                     n <- n + 1
                     i <- i + 1 + taken
@@ -191,11 +272,14 @@ let private utf8Decode (bytes: byte[]) : string =
 
     String.init n (fun k -> string units.[k])
 #else
-let private invalid (message: string) : 'a = raise (System.IO.InvalidDataException message)
+let private invalid (message: string) : 'a =
+    raise (System.IO.InvalidDataException message)
 
-let private utf8Encode (text: string) : byte[] = System.Text.Encoding.UTF8.GetBytes text
+let private utf8Encode (text: string) : byte[] =
+    System.Text.Encoding.UTF8.GetBytes text
 
-let private utf8Decode (bytes: byte[]) : string = System.Text.Encoding.UTF8.GetString bytes
+let private utf8Decode (bytes: byte[]) : string =
+    System.Text.Encoding.UTF8.GetString bytes
 #endif
 
 /// <summary>A frame of the pipe: a JSON message or a binary payload.</summary>
@@ -281,13 +365,24 @@ type FrameReader() =
                 let kind = buffer.[start + 4]
 
                 if kind > 1uy then
-                    invalid ("A frame has the unknown kind " + string (int kind) + ".")
+                    invalid (
+                        "A frame has the unknown kind "
+                        + string (int kind)
+                        + "."
+                    )
 
                 if filled - start < HeaderSize + length then
                     more <- false
                 else
                     let payload = Array.sub buffer (start + HeaderSize) length
-                    frames <- (if kind = 0uy then Json (utf8Decode payload) else Binary payload) :: frames
+
+                    frames <-
+                        (if kind = 0uy then
+                             Json (utf8Decode payload)
+                         else
+                             Binary payload)
+                        :: frames
+
                     start <- start + HeaderSize + length
 
         if start = filled then

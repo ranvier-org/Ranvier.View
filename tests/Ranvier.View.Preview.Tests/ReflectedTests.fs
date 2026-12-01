@@ -28,9 +28,10 @@ module Fixtures =
         static member View: TemplateView<_> =
             div () { text (fun (c: Card) -> sprintf "%s:%d" c.Held.Name c.Held.Count) }
 
-    let private card = Component.ofMembers<Card, Props> ()
+    let private card = Component.ofMembers<Card, Props>()
 
-    let private greet (name: string) (times: int) = String.replicate times name
+    let private greet (name: string) (times: int) =
+        String.replicate times name
 
     let private shapeLabel (shape: Shape) =
         match shape with
@@ -72,7 +73,16 @@ type private Mount<'props> =
 let private html (definition: TemplateComponent) (props: obj) =
     let propsType = definition.GetType().GetGenericArguments().[0]
     let mount = typedefof<Mount<_>>.MakeGenericType propsType
-    mount.GetMethod("Html", BindingFlags.Static ||| BindingFlags.Public ||| BindingFlags.NonPublic).Invoke (null, [| box definition; props |]) :?> string
+
+    mount
+        .GetMethod(
+            "Html",
+            BindingFlags.Static
+            ||| BindingFlags.Public
+            ||| BindingFlags.NonPublic
+        )
+        .Invoke(null, [| box definition; props |])
+    :?> string
 
 let private props (name: string) (count: int) =
     Reflected.record (Fx + ".Props") [| box name; box count |]
@@ -83,7 +93,9 @@ let private dynamicTypes (assemblyName: string) (typeNames: string list) =
 
     let module' = assembly.DefineDynamicModule assemblyName
 
-    [ for typeName in typeNames -> module'.DefineType(typeName, TypeAttributes.Public).CreateType () ]
+    [
+        for typeName in typeNames -> module'.DefineType(typeName, TypeAttributes.Public).CreateType()
+    ]
 
 let private dynamicType assemblyName typeName =
     List.head (dynamicTypes assemblyName [ typeName ])
@@ -117,14 +129,20 @@ let tests =
                 Expect.equal (Reflected.call Fx "shapeLabel" [| dot |] :?> string) "dot" "Dot")
 
             testCase "union refuses an unknown case" (fun () ->
-                Expect.throws (fun () -> Reflected.union (Fx + ".Shape") "Circle" [||] |> ignore) "no such case")
+                Expect.throws
+                    (fun () ->
+                        Reflected.union (Fx + ".Shape") "Circle" [||]
+                        |> ignore)
+                    "no such case")
 
             testCase "call runs a private module function" (fun () ->
                 Expect.equal (Reflected.call Fx "greet" [| box "ab"; box 2 |] :?> string) "abab" "greet")
 
             testCase "call raises the function's own exception" (fun () ->
                 Expect.throwsT<ArgumentException>
-                    (fun () -> Reflected.call Fx "greet" [| box "ab"; box -1 |] |> ignore)
+                    (fun () ->
+                        Reflected.call Fx "greet" [| box "ab"; box -1 |]
+                        |> ignore)
                     "not a TargetInvocationException")
 
             testCase "an unknown type names the type" (fun () ->
@@ -180,7 +198,10 @@ let tests =
                 let id = Guid.NewGuid().ToString "N"
                 let n = "N" + id + ".M.T"
                 let high = dynamicType ("High" + id) ("FSI_0003." + n)
-                dynamicType ("Low" + id) ("FSI_0002." + n) |> ignore
+
+                dynamicType ("Low" + id) ("FSI_0002." + n)
+                |> ignore
+
                 Expect.equal (Reflected.resolver n) high "FSI_0003 in the older assembly")
 
             testCase "the default resolver ranks an interaction above a compiled type loaded later" (fun () ->
@@ -201,11 +222,7 @@ let tests =
             testCase "the default resolver ranks a higher shadow above a lower one at the same interaction" (fun () ->
                 let id = Guid.NewGuid().ToString "N"
 
-                match
-                    dynamicTypes
-                        ("Shadows" + id)
-                        [ "FSI_0002.N" + id + "__hmr2.T"; "FSI_0002.N" + id + "__hmr1.T" ]
-                with
+                match dynamicTypes ("Shadows" + id) [ "FSI_0002.N" + id + "__hmr2.T"; "FSI_0002.N" + id + "__hmr1.T" ] with
                 | [ high; _ ] -> Expect.equal (Reflected.resolver ("N" + id + ".T")) high "__hmr2"
                 | _ -> failwith "unreachable")
 

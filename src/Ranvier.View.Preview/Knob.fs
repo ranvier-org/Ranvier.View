@@ -26,11 +26,16 @@ module internal KnobJson =
     let private isSpace (c: char) =
         c = ' ' || c = '\t' || c = '\n' || c = '\r'
 
-    let private isDigit (c: char) = c >= '0' && c <= '9'
+    let private isDigit (c: char) =
+        c >= '0' && c <= '9'
 
-    let private isHigh (c: char) = Operators.int c >= 0xD800 && Operators.int c <= 0xDBFF
+    let private isHigh (c: char) =
+        Operators.int c >= 0xD800
+        && Operators.int c <= 0xDBFF
 
-    let private isLow (c: char) = Operators.int c >= 0xDC00 && Operators.int c <= 0xDFFF
+    let private isLow (c: char) =
+        Operators.int c >= 0xDC00
+        && Operators.int c <= 0xDFFF
 
     /// <summary>The text without its leading and trailing JSON whitespace.</summary>
     let trim (text: string) : string =
@@ -77,11 +82,20 @@ module internal KnobJson =
                 sb.Append "\\b" |> ignore
             elif c = '\012' then
                 sb.Append "\\f" |> ignore
-            elif isHigh c && i + 1 < text.Length && isLow text.[i + 1] then
-                sb.Append(c).Append (text.[i + 1]) |> ignore
+            elif
+                isHigh c
+                && i + 1 < text.Length
+                && isLow text.[i + 1]
+            then
+                sb.Append(c).Append(text.[i + 1]) |> ignore
                 i <- i + 1
             elif code < 0x20 || isHigh c || isLow c then
-                sb.Append("\\u").Append(hex.[(code >>> 12) &&& 15]).Append(hex.[(code >>> 8) &&& 15]).Append(hex.[(code >>> 4) &&& 15]).Append (hex.[code &&& 15])
+                sb
+                    .Append("\\u")
+                    .Append(hex.[(code >>> 12) &&& 15])
+                    .Append(hex.[(code >>> 8) &&& 15])
+                    .Append(hex.[(code >>> 4) &&& 15])
+                    .Append(hex.[code &&& 15])
                 |> ignore
             else
                 sb.Append c |> ignore
@@ -92,10 +106,14 @@ module internal KnobJson =
         sb.ToString ()
 
     let private hexValue (c: char) : int =
-        if c >= '0' && c <= '9' then Operators.int c - Operators.int '0'
-        elif c >= 'a' && c <= 'f' then Operators.int c - Operators.int 'a' + 10
-        elif c >= 'A' && c <= 'F' then Operators.int c - Operators.int 'A' + 10
-        else -1
+        if c >= '0' && c <= '9' then
+            Operators.int c - Operators.int '0'
+        elif c >= 'a' && c <= 'f' then
+            Operators.int c - Operators.int 'a' + 10
+        elif c >= 'A' && c <= 'F' then
+            Operators.int c - Operators.int 'A' + 10
+        else
+            -1
 
     /// <summary>
     /// Reads the JSON string whose opening quote is at <c>start</c>, and returns its text and the index after the
@@ -183,8 +201,10 @@ module internal KnobJson =
                         | Result.Ok (_, next) -> i <- next
                         | Result.Error m -> failure <- m
                     else
-                        if d = '[' then depth <- depth + 1
-                        elif d = ']' then depth <- depth - 1
+                        if d = '[' then
+                            depth <- depth + 1
+                        elif d = ']' then
+                            depth <- depth - 1
 
                         i <- i + 1
 
@@ -195,7 +215,10 @@ module internal KnobJson =
         else
             let mutable i = start
 
-            while i < text.Length && text.[i] <> ',' && text.[i] <> ']' && not (isSpace text.[i]) do
+            while i < text.Length
+                  && text.[i] <> ','
+                  && text.[i] <> ']'
+                  && not (isSpace text.[i]) do
                 i <- i + 1
 
             Result.Ok i
@@ -204,10 +227,14 @@ module internal KnobJson =
     let splitArray (text: string) : Result<string[], string> =
         let text = trim text
 
-        if text.Length < 2 || text.[0] <> '[' || text.[text.Length - 1] <> ']' then
+        if
+            text.Length < 2
+            || text.[0] <> '['
+            || text.[text.Length - 1] <> ']'
+        then
             Result.Error "The text is not a JSON array."
         else
-            let items = ResizeArray<string> ()
+            let items = ResizeArray<string>()
             let mutable i = skipSpaces text 1
             let mutable failure: string = null
             let mutable finished = false
@@ -235,10 +262,14 @@ module internal KnobJson =
                             else
                                 failure <- "The array elements are not separated by commas."
 
-            if isNull failure then Result.Ok (items.ToArray ()) else Result.Error failure
+            if isNull failure then
+                Result.Ok (items.ToArray ())
+            else
+                Result.Error failure
 
     /// <summary>The array text of the element texts.</summary>
-    let joinArray (items: string seq) : string = "[" + String.concat "," items + "]"
+    let joinArray (items: string seq) : string =
+        "[" + String.concat "," items + "]"
 
     /// <summary>
     /// What a number token is: 0 for not a JSON number, 1 for an integer without a fraction or exponent, 2 for any
@@ -273,7 +304,11 @@ module internal KnobJson =
                 while i < n && isDigit token.[i] do
                     i <- i + 1
 
-            if valid && i < n && (token.[i] = 'e' || token.[i] = 'E') then
+            if
+                valid
+                && i < n
+                && (token.[i] = 'e' || token.[i] = 'E')
+            then
                 shape <- 2
                 i <- i + 1
 
@@ -288,7 +323,8 @@ module internal KnobJson =
 
             if valid && i = n then shape else 0
 
-    let intText (value: int) : string = Operators.string value
+    let intText (value: int) : string =
+        Operators.string value
 
     let tryInt (text: string) : int voption =
         let token = trim text
@@ -308,9 +344,12 @@ module internal KnobJson =
 
     /// <summary>A finite float is a JSON number. NaN and the infinities are the strings of their names.</summary>
     let floatText (value: float) : string =
-        if System.Double.IsNaN value then quote "NaN"
-        elif System.Double.IsPositiveInfinity value then quote "Infinity"
-        elif System.Double.IsNegativeInfinity value then quote "-Infinity"
+        if System.Double.IsNaN value then
+            quote "NaN"
+        elif System.Double.IsPositiveInfinity value then
+            quote "Infinity"
+        elif System.Double.IsNegativeInfinity value then
+            quote "-Infinity"
         else
 #if FABLE_COMPILER
             Operators.string value
@@ -402,7 +441,13 @@ module Knob =
         }
 
     let private wrong (what: string) (text: string) : Result<'T, string> =
-        Result.Error ("The text " + KnobJson.quote text + " is not " + what + ".")
+        Result.Error (
+            "The text "
+            + KnobJson.quote text
+            + " is not "
+            + what
+            + "."
+        )
 
     /// <summary>A <c>int</c> knob.</summary>
     let int: Knob<int> =
@@ -453,7 +498,11 @@ module Knob =
 
     /// <summary>A knob of an option of <c>item</c>. <c>None</c> is <c>null</c>.</summary>
     let option (item: Knob<'T>) : Knob<'T option> =
-        make "option" item.Kind item.Choices ("option<" + item.Codec.Name + ">")
+        make
+            "option"
+            item.Kind
+            item.Choices
+            ("option<" + item.Codec.Name + ">")
             (fun value ->
                 match value with
                 | Some inner -> item.Codec.Encode inner
@@ -468,7 +517,7 @@ module Knob =
         match KnobJson.splitArray text with
         | Result.Error m -> Result.Error m
         | Result.Ok parts ->
-            let values = ResizeArray<'T> ()
+            let values = ResizeArray<'T>()
             let mutable failure: string = null
             let mutable i = 0
 
@@ -479,17 +528,28 @@ module Knob =
 
                 i <- i + 1
 
-            if isNull failure then Result.Ok (values.ToArray ()) else Result.Error failure
+            if isNull failure then
+                Result.Ok (values.ToArray ())
+            else
+                Result.Error failure
 
     /// <summary>A knob of a list of <c>item</c>.</summary>
     let list (item: Knob<'T>) : Knob<'T list> =
-        make "list" item.Kind item.Choices ("list<" + item.Codec.Name + ">")
+        make
+            "list"
+            item.Kind
+            item.Choices
+            ("list<" + item.Codec.Name + ">")
             (fun values -> KnobJson.joinArray (List.map item.Codec.Encode values))
             (fun text -> decodeItems item text |> Result.map List.ofArray)
 
     /// <summary>A knob of an array of <c>item</c>. It shows as a <c>list</c>.</summary>
     let array (item: Knob<'T>) : Knob<'T[]> =
-        make "list" item.Kind item.Choices ("array<" + item.Codec.Name + ">")
+        make
+            "list"
+            item.Kind
+            item.Choices
+            ("array<" + item.Codec.Name + ">")
             (fun values -> KnobJson.joinArray (Array.map item.Codec.Encode values))
             (decodeItems item)
 

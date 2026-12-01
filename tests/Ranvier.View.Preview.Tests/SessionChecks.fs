@@ -39,10 +39,11 @@ let private withSession (body: Graph -> PreviewSession -> unit) =
     try
         body graph session
     finally
-        (session :> System.IDisposable).Dispose ()
+        (session :> System.IDisposable).Dispose()
 
 let private find (session: PreviewSession) (path: string) =
-    session.Knobs |> Array.find (fun k -> k.path = path)
+    session.Knobs
+    |> Array.find (fun k -> k.path = path)
 
 let private expectRejected (result: SetResult) =
     match result with
@@ -54,17 +55,24 @@ let cases: (string * (unit -> unit)) list =
         "two runs give the same signal",
         fun () ->
             withSession (fun _ session ->
-                let seen = ResizeArray<Signal<int>> ()
+                let seen = ResizeArray<Signal<int>>()
                 let preview = dummy "k" (fun p -> seen.Add (p.Signal ("count", Knob.int, 0)))
                 session.Run preview |> ignore
                 session.Run preview |> ignore
-                expect (seen.Count = 2 && obj.ReferenceEquals (seen.[0], seen.[1])) "the signal was created twice")
+
+                expect
+                    (seen.Count = 2
+                     && obj.ReferenceEquals (seen.[0], seen.[1]))
+                    "the signal was created twice")
 
         "set writes a signal knob",
         fun () ->
             withSession (fun _ session ->
-                let seen = ResizeArray<Signal<int>> ()
-                session.Run (dummy "k" (fun p -> seen.Add (p.Signal ("count", Knob.int, 0)))) |> ignore
+                let seen = ResizeArray<Signal<int>>()
+
+                session.Run (dummy "k" (fun p -> seen.Add (p.Signal ("count", Knob.int, 0))))
+                |> ignore
+
                 expectEqual (session.Set ("count", "5")) Written "Set"
                 expectEqual seen.[0].Value 5 "signal"
                 expectEqual (find session "count").value "5" "knob value")
@@ -72,7 +80,7 @@ let cases: (string * (unit -> unit)) list =
         "set on a value knob rebuilds with the new value",
         fun () ->
             withSession (fun _ session ->
-                let seen = ResizeArray<string> ()
+                let seen = ResizeArray<string>()
                 let preview = dummy "k" (fun p -> seen.Add (p.Value ("label", Knob.string, "a")))
                 session.Run preview |> ignore
                 expectEqual (session.Set ("label", "\"x\"")) Rebuild "Set"
@@ -90,15 +98,17 @@ let cases: (string * (unit -> unit)) list =
         "set rejects text of the wrong kind and unknown paths",
         fun () ->
             withSession (fun _ session ->
-                session.Run (dummy "k" (fun p -> p.Signal ("count", Knob.int, 0) |> ignore)) |> ignore
+                session.Run (dummy "k" (fun p -> p.Signal ("count", Knob.int, 0) |> ignore))
+                |> ignore
+
                 expectRejected (session.Set ("count", "\"x\""))
                 expectRejected (session.Set ("nothing", "1")))
 
         "restore skips a rejected pair and applies the others",
         fun () ->
             withSession (fun _ session ->
-                let counts = ResizeArray<Signal<int>> ()
-                let labels = ResizeArray<string> ()
+                let counts = ResizeArray<Signal<int>>()
+                let labels = ResizeArray<string>()
 
                 let preview =
                     dummy "k" (fun p ->
@@ -114,8 +124,8 @@ let cases: (string * (unit -> unit)) list =
         "a restore before the first run starts the knob from its value",
         fun () ->
             withSession (fun _ session ->
-                let counts = ResizeArray<Signal<int>> ()
-                let labels = ResizeArray<string> ()
+                let counts = ResizeArray<Signal<int>>()
+                let labels = ResizeArray<string>()
                 session.Restore [| "count", "5"; "label", "\"z\"" |]
 
                 session.Run (
@@ -129,29 +139,40 @@ let cases: (string * (unit -> unit)) list =
                 expectEqual labels.[0] "z" "label"
 
                 // A value knob keeps the restored value over later runs.
-                session.Run (dummy "k" (fun p -> labels.Add (p.Value ("label", Knob.string, "a")))) |> ignore
+                session.Run (dummy "k" (fun p -> labels.Add (p.Value ("label", Knob.string, "a"))))
+                |> ignore
+
                 expectEqual labels.[1] "z" "label after a second run")
 
         "a restore before the first run that does not decode falls back to the initial value",
         fun () ->
             withSession (fun _ session ->
-                let counts = ResizeArray<Signal<int>> ()
+                let counts = ResizeArray<Signal<int>>()
                 session.Restore [| "count", "\"x\"" |]
-                session.Run (dummy "k" (fun p -> counts.Add (p.Signal ("count", Knob.int, 2)))) |> ignore
+
+                session.Run (dummy "k" (fun p -> counts.Add (p.Signal ("count", Knob.int, 2))))
+                |> ignore
+
                 expectEqual counts.[0].Value 2 "count"
 
                 // The pending value is dropped, not retried.
                 session.Reset ()
-                session.Run (dummy "k" (fun p -> counts.Add (p.Signal ("count", Knob.int, 2)))) |> ignore
+
+                session.Run (dummy "k" (fun p -> counts.Add (p.Signal ("count", Knob.int, 2))))
+                |> ignore
+
                 expectEqual counts.[1].Value 2 "count after a reset")
 
         "reset clears the restores kept for later runs",
         fun () ->
             withSession (fun _ session ->
-                let counts = ResizeArray<Signal<int>> ()
+                let counts = ResizeArray<Signal<int>>()
                 session.Restore [| "count", "5" |]
                 session.Reset ()
-                session.Run (dummy "k" (fun p -> counts.Add (p.Signal ("count", Knob.int, 1)))) |> ignore
+
+                session.Run (dummy "k" (fun p -> counts.Add (p.Signal ("count", Knob.int, 1))))
+                |> ignore
+
                 expectEqual counts.[0].Value 1 "count")
 
         "a run drops the knobs it did not register",
@@ -165,23 +186,39 @@ let cases: (string * (unit -> unit)) list =
                 |> ignore
 
                 expectEqual (session.Knobs |> Array.map (fun k -> k.path)) [| "a"; "b" |] "first run"
-                session.Run (dummy "k" (fun p -> p.Signal ("a", Knob.int, 1) |> ignore)) |> ignore
+
+                session.Run (dummy "k" (fun p -> p.Signal ("a", Knob.int, 1) |> ignore))
+                |> ignore
+
                 expectEqual (session.Knobs |> Array.map (fun k -> k.path)) [| "a" |] "second run"
                 expectRejected (session.Set ("b", "3")))
 
         "a refreshed signal knob decodes with its new choices",
         fun () ->
             withSession (fun _ session ->
-                session.Run (dummy "k" (fun p -> p.Signal ("pick", Knob.cases [| "a" |], "a") |> ignore)) |> ignore
+                session.Run (
+                    dummy "k" (fun p ->
+                        p.Signal ("pick", Knob.cases [| "a" |], "a")
+                        |> ignore)
+                )
+                |> ignore
+
                 expectRejected (session.Set ("pick", "\"b\""))
-                session.Run (dummy "k" (fun p -> p.Signal ("pick", Knob.cases [| "a"; "b" |], "a") |> ignore)) |> ignore
+
+                session.Run (
+                    dummy "k" (fun p ->
+                        p.Signal ("pick", Knob.cases [| "a"; "b" |], "a")
+                        |> ignore)
+                )
+                |> ignore
+
                 expectEqual (session.Set ("pick", "\"b\"")) Written "Set after the choices grew"
                 expectEqual (find session "pick").value "\"b\"" "value")
 
         "a run disposes what the previous run built",
         fun () ->
             withSession (fun graph session ->
-                let signals = ResizeArray<Signal<int>> ()
+                let signals = ResizeArray<Signal<int>>()
                 let runs = [| 0; 0 |]
                 let builds = ref 0
 
@@ -208,7 +245,7 @@ let cases: (string * (unit -> unit)) list =
         "a build that throws keeps the previous run",
         fun () ->
             withSession (fun graph session ->
-                let seen = ResizeArray<Signal<int>> ()
+                let seen = ResizeArray<Signal<int>>()
                 let runs = [| 0 |]
 
                 session.Run (
@@ -224,7 +261,9 @@ let cases: (string * (unit -> unit)) list =
 
                 let failed =
                     try
-                        session.Run (dummy "k" (fun _ -> failwith "boom")) |> ignore
+                        session.Run (dummy "k" (fun _ -> failwith "boom"))
+                        |> ignore
+
                         false
                     with _ ->
                         true
@@ -238,11 +277,17 @@ let cases: (string * (unit -> unit)) list =
         "a path whose type changed is created again from the new initial value",
         fun () ->
             withSession (fun _ session ->
-                let ints = ResizeArray<Signal<int>> ()
-                let strings = ResizeArray<Signal<string>> ()
-                session.Run (dummy "k" (fun p -> ints.Add (p.Signal ("count", Knob.int, 1)))) |> ignore
+                let ints = ResizeArray<Signal<int>>()
+                let strings = ResizeArray<Signal<string>>()
+
+                session.Run (dummy "k" (fun p -> ints.Add (p.Signal ("count", Knob.int, 1))))
+                |> ignore
+
                 session.Set ("count", "9") |> ignore
-                session.Run (dummy "k" (fun p -> strings.Add (p.Signal ("count", Knob.string, "fresh")))) |> ignore
+
+                session.Run (dummy "k" (fun p -> strings.Add (p.Signal ("count", Knob.string, "fresh"))))
+                |> ignore
+
                 expectEqual strings.[0].Value "fresh" "new signal"
                 expectEqual (find session "count").kind "string" "kind"
                 expectEqual session.Knobs.Length 1 "knob count")
@@ -250,7 +295,9 @@ let cases: (string * (unit -> unit)) list =
         "log drains as text",
         fun () ->
             withSession (fun _ session ->
-                session.Run (dummy "k" (fun p -> p.Log ("onIncrement", [| box 1 |]))) |> ignore
+                session.Run (dummy "k" (fun p -> p.Log ("onIncrement", [| box 1 |])))
+                |> ignore
+
                 let drained = session.DrainLog ()
                 expectEqual drained.Length 1 "entries"
                 expectEqual drained.[0].path "onIncrement" "path"
@@ -260,10 +307,13 @@ let cases: (string * (unit -> unit)) list =
         "a direct write fires KnobChanged and Set does not",
         fun () ->
             withSession (fun graph session ->
-                let seen = ResizeArray<Signal<int>> ()
-                let fired = ResizeArray<string * string> ()
+                let seen = ResizeArray<Signal<int>>()
+                let fired = ResizeArray<string * string>()
                 session.KnobChanged.Add fired.Add
-                session.Run (dummy "k" (fun p -> seen.Add (p.Signal ("count", Knob.int, 0)))) |> ignore
+
+                session.Run (dummy "k" (fun p -> seen.Add (p.Signal ("count", Knob.int, 0))))
+                |> ignore
+
                 session.Set ("count", "4") |> ignore
                 expectEqual fired.Count 0 "fired after Set"
                 graph.Run (fun () -> seen.[0].Value <- 7)
@@ -281,7 +331,11 @@ let cases: (string * (unit -> unit)) list =
                 )
                 |> ignore
 
-                expectEqual (session.Stylesheets |> Array.map (fun (n, css) -> n, css ())) [| "a", "3"; "b", "2" |] "sheets")
+                expectEqual
+                    (session.Stylesheets
+                     |> Array.map (fun (n, css) -> n, css ()))
+                    [| "a", "3"; "b", "2" |]
+                    "sheets")
 
         "a run lists only the stylesheets it registered",
         fun () ->
@@ -293,15 +347,29 @@ let cases: (string * (unit -> unit)) list =
                 )
                 |> ignore
 
-                session.Run (dummy "k" (fun p -> p.Stylesheet ("a", fun () -> "1"))) |> ignore
-                expectEqual (session.Stylesheets |> Array.map (fun (n, css) -> n, css ())) [| "a", "1" |] "sheets")
+                session.Run (dummy "k" (fun p -> p.Stylesheet ("a", fun () -> "1")))
+                |> ignore
+
+                expectEqual
+                    (session.Stylesheets
+                     |> Array.map (fun (n, css) -> n, css ()))
+                    [| "a", "1" |]
+                    "sheets")
 
         "a run calls the function it registered for a stylesheet",
         fun () ->
             withSession (fun _ session ->
-                session.Run (dummy "k" (fun p -> p.Stylesheet ("a", fun () -> "old"))) |> ignore
-                session.Run (dummy "k" (fun p -> p.Stylesheet ("a", fun () -> "new"))) |> ignore
-                expectEqual (session.Stylesheets |> Array.map (fun (n, css) -> n, css ())) [| "a", "new" |] "sheets")
+                session.Run (dummy "k" (fun p -> p.Stylesheet ("a", fun () -> "old")))
+                |> ignore
+
+                session.Run (dummy "k" (fun p -> p.Stylesheet ("a", fun () -> "new")))
+                |> ignore
+
+                expectEqual
+                    (session.Stylesheets
+                     |> Array.map (fun (n, css) -> n, css ()))
+                    [| "a", "new" |]
+                    "sheets")
 
         "a build that throws keeps the previous stylesheets",
         fun () ->
@@ -315,22 +383,37 @@ let cases: (string * (unit -> unit)) list =
 
                 let failed =
                     try
-                        session.Run (dummy "k" (fun p -> p.Stylesheet ("c", fun () -> "3"); failwith "boom")) |> ignore
+                        session.Run (
+                            dummy "k" (fun p ->
+                                p.Stylesheet ("c", fun () -> "3")
+                                failwith "boom")
+                        )
+                        |> ignore
+
                         false
                     with _ ->
                         true
 
                 expect failed "the build did not throw"
-                expectEqual (session.Stylesheets |> Array.map (fun (n, css) -> n, css ())) [| "a", "1"; "b", "2" |] "sheets")
+
+                expectEqual
+                    (session.Stylesheets
+                     |> Array.map (fun (n, css) -> n, css ()))
+                    [| "a", "1"; "b", "2" |]
+                    "sheets")
 
         "knobs report kind, item and choices",
         fun () ->
             withSession (fun _ session ->
                 session.Run (
                     dummy "k" (fun p ->
-                        p.Value ("opt", Knob.option Knob.int, None) |> ignore
-                        p.Value ("pick", Knob.cases [| "a"; "b" |], "a") |> ignore
-                        p.Value ("ro", Knob.readOnly<int> (), 1) |> ignore)
+                        p.Value ("opt", Knob.option Knob.int, None)
+                        |> ignore
+
+                        p.Value ("pick", Knob.cases [| "a"; "b" |], "a")
+                        |> ignore
+
+                        p.Value ("ro", Knob.readOnly<int>(), 1) |> ignore)
                 )
                 |> ignore
 
@@ -343,7 +426,9 @@ let cases: (string * (unit -> unit)) list =
         "reset drops the knobs",
         fun () ->
             withSession (fun _ session ->
-                session.Run (dummy "k" (fun p -> p.Signal ("count", Knob.int, 1) |> ignore)) |> ignore
+                session.Run (dummy "k" (fun p -> p.Signal ("count", Knob.int, 1) |> ignore))
+                |> ignore
+
                 session.Reset ()
                 expectEqual session.Knobs.Length 0 "knobs")
 
@@ -379,7 +464,12 @@ let cases: (string * (unit -> unit)) list =
             decodes (Knob.list Knob.int) " [ 1 , 2 ] " [ 1; 2 ]
             decodes (Knob.option Knob.string) "null" None
             decodes Knob.float "2" 2.0
-            expect (match Knob.float.Codec.Decode "\"NaN\"" with Result.Ok v -> System.Double.IsNaN v | _ -> false) "NaN"
+
+            expect
+                (match Knob.float.Codec.Decode "\"NaN\"" with
+                 | Result.Ok v -> System.Double.IsNaN v
+                 | _ -> false)
+                "NaN"
 
         "codecs reject text of another kind",
         fun () ->
@@ -394,5 +484,5 @@ let cases: (string * (unit -> unit)) list =
             rejects (Knob.list Knob.int) "[1,]"
             rejects (Knob.list Knob.int) "[1 2]"
             rejects (Knob.list Knob.int) "1"
-            rejects (Knob.readOnly<int> ()) "1"
+            rejects (Knob.readOnly<int>()) "1"
     ]
