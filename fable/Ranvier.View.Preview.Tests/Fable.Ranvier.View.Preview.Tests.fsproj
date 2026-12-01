@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-    The frame codec of Protocol.fs, and the knobs and the session over Ranvier.View, compiled with Fable and run under the Node test runner (npm test), and built on .NET
-    over the same source. The VS Code extension compiles a copy of Protocol.fs on its own, so the file is compiled here
-    without the package around it.
+    The frame codec of Protocol.fs, and the knobs and the session over Ranvier.View, compiled with Fable and run under
+    the Node test runner (npm test), and built on .NET over the same source. The sources are those the package ships as
+    Fable sources, Reflected.fs included, so a Fable consumer compiles what this project compiles. The VS Code extension
+    compiles a copy of Protocol.fs on its own, so the file is compiled here without the package around it.
     -->
     <PropertyGroup>
         <OutputType>Library</OutputType>
@@ -18,6 +19,7 @@
         <Compile Include="../../src/Ranvier.View.Preview/Knob.fs" Link="Knob.fs" />
         <Compile Include="../../src/Ranvier.View.Preview/Preview.fs" Link="Preview.fs" />
         <Compile Include="../../src/Ranvier.View.Preview/Session.fs" Link="Session.fs" />
+        <Compile Include="../../src/Ranvier.View.Preview/Reflected.fs" Link="Reflected.fs" />
         <Compile Include="FrameChecks.fs" />
         <Compile Include="../../tests/Ranvier.View.Preview.Tests/SessionChecks.fs" Link="SessionChecks.fs" />
     </ItemGroup>

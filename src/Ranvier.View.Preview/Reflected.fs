@@ -1,6 +1,7 @@
-#if !FABLE_COMPILER
 namespace Ranvier.View.Preview
 
+// .NET only. Under Fable the file is its namespace declaration alone, which every file of a library needs.
+#if !FABLE_COMPILER
 open System
 open System.Reflection
 open System.Runtime.ExceptionServices
