@@ -242,6 +242,87 @@ let cases: (string * (unit -> unit)) list =
                 expectEqual runs.[0] before.[0] "the first build's effect ran again"
                 expect (runs.[1] > before.[1]) "the second build's effect did not run")
 
+        "a staged run keeps the previous run until it is committed",
+        fun () ->
+            withSession (fun graph session ->
+                let signals = ResizeArray<Signal<int>>()
+                let runs = [| 0; 0 |]
+                let builds = ref 0
+
+                let preview =
+                    dummy "k" (fun p ->
+                        let signal = p.Signal ("count", Knob.int, 0)
+                        signals.Add signal
+                        let index = builds.Value
+                        builds.Value <- index + 1
+
+                        createEffect (fun () ->
+                            signal.Value |> ignore
+                            runs.[index] <- runs.[index] + 1))
+
+                let write (value: int) =
+                    graph.Run (fun () -> signals.[0].Value <- value)
+                    graph.Run (fun () -> flush ())
+
+                session.Run preview |> ignore
+                session.Stage preview |> ignore
+                let staged = Array.copy runs
+                write 7
+                expect (runs.[0] > staged.[0]) "the previous run's effect was disposed before the commit"
+                expect (runs.[1] > staged.[1]) "the staged run's effect did not run"
+
+                session.Commit ()
+                let committed = Array.copy runs
+                write 8
+                expectEqual runs.[0] committed.[0] "the previous run's effect ran after the commit"
+                expect (runs.[1] > committed.[1]) "the committed run's effect did not run"
+
+                // A commit with no staged run leaves the current run.
+                session.Commit ()
+                let again = runs.[1]
+                write 9
+                expect (runs.[1] > again) "a second commit disposed the current run")
+
+        "a rollback disposes the staged run and brings back the previous one, with its stylesheets",
+        fun () ->
+            withSession (fun graph session ->
+                let signals = ResizeArray<Signal<int>>()
+                let runs = [| 0; 0; 0 |]
+                let builds = ref 0
+
+                let preview =
+                    dummy "k" (fun p ->
+                        let signal = p.Signal ("count", Knob.int, 0)
+                        signals.Add signal
+                        let index = builds.Value
+                        builds.Value <- index + 1
+                        p.Stylesheet ((if index = 0 then "First.sheet" else "Second.sheet"), (fun () -> ""))
+
+                        createEffect (fun () ->
+                            signal.Value |> ignore
+                            runs.[index] <- runs.[index] + 1))
+
+                let write (value: int) =
+                    graph.Run (fun () -> signals.[0].Value <- value)
+                    graph.Run (fun () -> flush ())
+
+                session.Run preview |> ignore
+                session.Stage preview |> ignore
+                expectEqual (session.Stylesheets |> Array.map fst) [| "Second.sheet" |] "the staged run's stylesheets"
+
+                session.Rollback ()
+                expectEqual (session.Stylesheets |> Array.map fst) [| "First.sheet" |] "the previous run's stylesheets"
+                let before = Array.copy runs
+                write 7
+                expect (runs.[0] > before.[0]) "the previous run's effect was disposed"
+                expectEqual runs.[1] before.[1] "the staged run's effect ran after the rollback"
+
+                // The run brought back is the current one: the next run disposes it.
+                session.Run preview |> ignore
+                let after = runs.[0]
+                write 8
+                expectEqual runs.[0] after "the run brought back outlived the next run")
+
         "a build that throws keeps the previous run",
         fun () ->
             withSession (fun graph session ->
@@ -485,4 +566,20 @@ let cases: (string * (unit -> unit)) list =
             rejects (Knob.list Knob.int) "[1 2]"
             rejects (Knob.list Knob.int) "1"
             rejects (Knob.readOnly<int>()) "1"
+
+        "a refusal says which text was refused, and what a knob's value is",
+        fun () ->
+            let reason (knob: Knob<'T>) (text: string) =
+                match knob.Codec.Decode text with
+                | Result.Ok value -> failwithf "%s decoded as %A" text value
+                | Result.Error reason -> reason
+
+            let bare = reason Knob.string "red"
+            expect (bare.Contains "red") ("the text: " + bare)
+            expect (bare.Contains "JSON text") ("what a value is: " + bare)
+            expect (bare.Contains "\"red\"") ("the text that would fit: " + bare)
+
+            let objects = reason (Knob.list Knob.int) "[{\"a\":1,\"b\":2}]"
+            expect (objects.Contains "object") ("an object is named as one: " + objects)
+            expect (not (objects.Contains "commas")) ("no word of commas: " + objects)
     ]

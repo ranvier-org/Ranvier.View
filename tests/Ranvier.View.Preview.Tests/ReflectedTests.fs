@@ -145,6 +145,55 @@ let tests =
                         |> ignore)
                     "not a TargetInvocationException")
 
+            testCase "a record with the wrong fields is refused with the type and the fields it takes" (fun () ->
+                let failure (fields: obj[]) =
+                    try
+                        Reflected.record (Fx + ".Props") fields |> ignore
+                        failwith "expected InvalidOperationException"
+                    with :? InvalidOperationException as e ->
+                        e.Message
+
+                let count = failure [| box "ada" |]
+                Expect.stringContains count (Fx + ".Props") "the type"
+                Expect.stringContains count "Name: String, Count: Int32" "the fields it takes"
+                Expect.stringContains count "1" "the number given"
+
+                let kind = failure [| box "ada"; box "three" |]
+                Expect.stringContains kind (Fx + ".Props") "the type"
+                Expect.stringContains kind "Count" "the field"
+                Expect.stringContains kind "Int32" "the type the field takes"
+                Expect.stringContains kind "String" "the type given")
+
+            testCase "a union case that is missing or has the wrong fields is refused with what would fit" (fun () ->
+                let failure (case: string) (fields: obj[]) =
+                    try
+                        Reflected.union (Fx + ".Shape") case fields
+                        |> ignore
+
+                        failwith "expected InvalidOperationException"
+                    with :? InvalidOperationException as e ->
+                        e.Message
+
+                let missing = failure "Circle" [||]
+                Expect.stringContains missing "Circle" "the case asked for"
+                Expect.stringContains missing "Dot, Box" "the cases the type has"
+
+                let count = failure "Box" [| box 4 |]
+                Expect.stringContains count "Box" "the case"
+                Expect.stringContains count "width: Int32, label: String" "the fields it takes"
+
+                let kind = failure "Box" [| box "wide"; box "wide" |]
+                Expect.stringContains kind "width" "the field"
+                Expect.stringContains kind "Int32" "the type the field takes")
+
+            testCase "a call no overload fits is refused with the arguments given and the signatures there are" (fun () ->
+                try
+                    Reflected.call Fx "greet" [| box "ab" |] |> ignore
+                    failwith "expected InvalidOperationException"
+                with :? InvalidOperationException as e ->
+                    Expect.stringContains e.Message "greet(String)" "the arguments given"
+                    Expect.stringContains e.Message "greet(String, Int32)" "the function there is")
+
             testCase "an unknown type names the type" (fun () ->
                 try
                     Reflected.value "No.Such.Type" "x" |> ignore

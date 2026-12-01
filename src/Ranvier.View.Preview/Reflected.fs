@@ -16,8 +16,10 @@ open Ranvier.View.Template
 /// internal, through the type's full name.
 /// </summary>
 /// <remarks>
-/// The preview host replaces <c>resolver</c> with one that sees the newest FSI interaction. Type names are written as
-/// the source names them, with <c>.</c> between a module and its members.
+/// The preview host replaces <c>resolver</c> with one that sees the newest FSI interaction. Each function's
+/// <c>typeName</c> is the full name of a type or a module as the source names it, with <c>.</c> between a namespace, a
+/// module and its members: <c>App.Cards.CardProps</c> for the type <c>CardProps</c> of the module <c>App.Cards</c>, and
+/// <c>App.Cards</c> for that module's own values and functions.
 /// </remarks>
 module Reflected =
     let private statics =
@@ -108,7 +110,10 @@ module Reflected =
             ExceptionDispatchInfo.Capture(e.InnerException).Throw()
             null
 
-    /// <summary>The value of the static property <c>property</c> of a type, public or not.</summary>
+    /// <summary>
+    /// The value of the module-level value or static property <c>property</c> of the module or type <c>typeName</c>,
+    /// public or not.
+    /// </summary>
     let value (typeName: string) (property: string) : obj =
         let t = typeOf typeName
 
@@ -119,7 +124,43 @@ module Reflected =
             | field -> field.GetValue null
         | p -> invoke (fun () -> p.GetValue null)
 
-    /// <summary>The result of the module function <c>name</c> of a type applied to <c>args</c>.</summary>
+    let private kindOf (value: obj) : string =
+        if isNull value then "null" else value.GetType().Name
+
+    /// Raises InvalidOperationException unless `values` fit `fields`, the fields of `what`, one for one.
+    let private checkFields (what: string) (fields: PropertyInfo[]) (values: obj[]) : unit =
+        if fields.Length <> values.Length then
+            let listed =
+                String.Join (
+                    ", ",
+                    fields
+                    |> Array.map (fun f -> sprintf "%s: %s" f.Name f.PropertyType.Name)
+                )
+
+            raise (InvalidOperationException (sprintf "%s takes %d fields (%s), not %d" what fields.Length listed values.Length))
+
+        for i in 0 .. fields.Length - 1 do
+            let field = fields.[i]
+            let value = values.[i]
+
+            let fits =
+                if isNull value then
+                    not field.PropertyType.IsValueType
+                    || not (isNull (Nullable.GetUnderlyingType field.PropertyType))
+                else
+                    field.PropertyType.IsInstanceOfType value
+
+            if not fits then
+                raise (
+                    InvalidOperationException (
+                        sprintf "%s: the field %s is a %s, and the value given for it is a %s" what field.Name field.PropertyType.Name (kindOf value)
+                    )
+                )
+
+    /// <summary>
+    /// The result of the function <c>name</c> of the module <c>typeName</c>, or of the static method of that name of a
+    /// type, applied to <c>args</c>.
+    /// </summary>
     let call (typeName: string) (name: string) (args: obj[]) : obj =
         let t = typeOf typeName
 
@@ -137,29 +178,70 @@ module Reflected =
         | candidates ->
             match candidates |> Array.tryFind fits with
             | Some m -> invoke (fun () -> m.Invoke (null, args))
-            | None -> raise (InvalidOperationException (sprintf "No overload of %s.%s takes %d such arguments" typeName name args.Length))
+            | None ->
+                let given = String.Join (", ", args |> Array.map kindOf)
 
-    /// <summary>A record of a type with the field values <c>fields</c>, in declaration order.</summary>
+                let signatures =
+                    String.Join (
+                        "; ",
+                        candidates
+                        |> Array.map (fun m ->
+                            sprintf
+                                "%s(%s)"
+                                name
+                                (String.Join (
+                                    ", ",
+                                    m.GetParameters ()
+                                    |> Array.map (fun p -> p.ParameterType.Name)
+                                )))
+                    )
+
+                raise (InvalidOperationException (sprintf "%s has no %s(%s); it has %s" typeName name given signatures))
+
+    /// <summary>A record of the record type <c>typeName</c> with the field values <c>fields</c>, in declaration order.</summary>
+    /// <exception cref="T:System.InvalidOperationException">
+    /// No loaded type has the name, the type is not a record, or <c>fields</c> do not fit its fields; the message lists
+    /// the fields the record takes.
+    /// </exception>
     let record (typeName: string) (fields: obj[]) : obj =
-        FSharpValue.MakeRecord (typeOf typeName, fields, true)
+        let t = typeOf typeName
 
-    /// <summary>The union case <c>case</c> of a type with the field values <c>fields</c>.</summary>
+        if not (FSharpType.IsRecord (t, true)) then
+            raise (InvalidOperationException (sprintf "%s is not a record type" typeName))
+
+        checkFields typeName (FSharpType.GetRecordFields (t, true)) fields
+        FSharpValue.MakeRecord (t, fields, true)
+
+    /// <summary>The case <c>case</c> of the union type <c>typeName</c> with the field values <c>fields</c>.</summary>
+    /// <exception cref="T:System.InvalidOperationException">
+    /// No loaded type has the name, the type is not a union or has no such case, or <c>fields</c> do not fit the case's
+    /// fields; the message lists the cases, or the fields the case takes.
+    /// </exception>
     let union (typeName: string) (case: string) (fields: obj[]) : obj =
         let t = typeOf typeName
 
-        match
-            FSharpType.GetUnionCases (t, true)
-            |> Array.tryFind (fun c -> c.Name = case)
-        with
-        | Some c -> FSharpValue.MakeUnion (c, fields, true)
-        | None -> raise (InvalidOperationException (sprintf "%s has no case %s" typeName case))
+        if not (FSharpType.IsUnion (t, true)) then
+            raise (InvalidOperationException (sprintf "%s is not a union type" typeName))
+
+        let cases = FSharpType.GetUnionCases (t, true)
+
+        match cases |> Array.tryFind (fun c -> c.Name = case) with
+        | Some c ->
+            checkFields (sprintf "the case %s of %s" case typeName) (c.GetFields ()) fields
+            FSharpValue.MakeUnion (c, fields, true)
+        | None ->
+            let listed = String.Join (", ", cases |> Array.map (fun c -> c.Name))
+            raise (InvalidOperationException (sprintf "%s has no case %s; its cases are %s" typeName case listed))
 
     [<Sealed; AbstractClass>]
     type private Maker<'T> =
         static member Signal(initial: obj) : obj =
             box (Api.createSignal (unbox<'T> initial))
 
-    /// <summary>A signal holding <c>initial</c> whose value type is a type. Call it inside a graph and an owner.</summary>
+    /// <summary>
+    /// A signal holding <c>initial</c> whose value type is the type <c>typeName</c>. Call it inside a graph and an
+    /// owner.
+    /// </summary>
     let signal (typeName: string) (initial: obj) : obj =
         let maker = typedefof<Maker<_>>.MakeGenericType(typeOf typeName)
         invoke (fun () -> maker.GetMethod("Signal", statics).Invoke(null, [| initial |]))
@@ -192,8 +274,8 @@ module Reflected =
         && ps.[0].ParameterType = typeof<Setup>
 
     /// <summary>
-    /// The component of a type with a static <c>Create</c> from a setup and props and a static <c>View</c>, built as
-    /// <c>Component.ofMembers</c> builds it.
+    /// The component of the type <c>typeName</c>, which has a static <c>Create</c> from a setup and props and a static
+    /// <c>View</c>, built as <c>Component.ofMembers</c> builds it.
     /// </summary>
     let ofMembers (typeName: string) : TemplateComponent =
         let t = typeOf typeName
@@ -212,8 +294,8 @@ module Reflected =
             define t (create.GetParameters().[1].ParameterType) (Func<_, _, _> make)
 
     /// <summary>
-    /// The component of a type with a constructor from a setup and props and a static <c>View</c>, built as
-    /// <c>Component.ofClass</c> builds it.
+    /// The component of the type <c>typeName</c>, which has a constructor from a setup and props and a static
+    /// <c>View</c>, built as <c>Component.ofClass</c> builds it.
     /// </summary>
     let ofClass (typeName: string) : TemplateComponent =
         let t = typeOf typeName

@@ -64,6 +64,10 @@ type PreviewSession(graph: Graph) =
     let seen = HashSet<string>()
     let mutable key = ""
     let mutable runOwner: Owner = Unchecked.defaultof<Owner>
+    // The run before a staged one, with the stylesheets it registered, until Commit or Rollback.
+    let mutable heldOwner: Owner = Unchecked.defaultof<Owner>
+    let mutable heldPublished: (string * (unit -> string))[] = [||]
+    let mutable staged = false
 
     let takePending (knob: Knob<'T>) (path: string) : 'T voption =
         match pending.TryGetValue path with
@@ -305,6 +309,22 @@ type PreviewSession(graph: Graph) =
     /// dropped. A preview with another key than the last one starts without knobs.
     /// </summary>
     member this.Run(preview: Preview) : PreviewView =
+        let view = this.Stage preview
+        this.Commit ()
+        view
+
+    /// <summary>
+    /// Builds <c>preview</c> as <c>Run</c> does, and keeps the previous run until <c>Commit</c> disposes it or
+    /// <c>Rollback</c> brings it back: a host stages a run, mounts its view, and rolls back when the mount fails, so
+    /// the view it mounts again still has the live props of the previous run.
+    /// </summary>
+    /// <remarks>
+    /// A previous run that was itself staged is committed first. A preview with another key than the last one starts
+    /// without knobs and with no previous run to bring back.
+    /// </remarks>
+    member this.Stage(preview: Preview) : PreviewView =
+        this.Commit ()
+
         // The first run keeps the restores that arrived before it.
         if key <> "" && preview.Key <> key then
             this.Reset ()
@@ -323,7 +343,9 @@ type PreviewSession(graph: Graph) =
                 graph.Run (fun () -> owner.Dispose ())
                 reraise ()
 
-        this.DisposeRun ()
+        heldOwner <- runOwner
+        heldPublished <- published
+        staged <- true
         runOwner <- owner
 
         published <-
@@ -377,7 +399,34 @@ type PreviewSession(graph: Graph) =
             else
                 pending.[path] <- value
 
-    member private _.DisposeRun() =
+    /// <summary>Disposes the run before a staged one. Without a staged run, it does nothing.</summary>
+    member _.Commit() : unit =
+        if staged then
+            staged <- false
+            heldPublished <- [||]
+
+            if not (isNull (box heldOwner)) then
+                let old = heldOwner
+                heldOwner <- Unchecked.defaultof<Owner>
+                graph.Run (fun () -> old.Dispose ())
+
+    /// <summary>
+    /// Disposes a staged run and brings back the run before it, with the stylesheets it registered. The knobs keep the
+    /// values and the paths of the staged run. Without a staged run, or when no run came before it, it does nothing.
+    /// </summary>
+    member _.Rollback() : unit =
+        if staged && not (isNull (box heldOwner)) then
+            let failed = runOwner
+            runOwner <- heldOwner
+            published <- heldPublished
+            heldOwner <- Unchecked.defaultof<Owner>
+            heldPublished <- [||]
+            staged <- false
+            graph.Run (fun () -> failed.Dispose ())
+
+    member private this.DisposeRun() =
+        this.Commit ()
+
         if not (isNull (box runOwner)) then
             let old = runOwner
             runOwner <- Unchecked.defaultof<Owner>
