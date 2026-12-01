@@ -271,7 +271,7 @@ module Stage =
                 }
         }
 
-    /// The view layer: the .NET representation checks, the docs samples, the playground's jsdom and Chromium suites,
+    /// The view layer: the .NET representation checks, the docs samples, the preview package tests, the playground's jsdom and Chromium suites,
     /// and the conformance cases on the DOM twin compared with the jsdom artefacts.
     let view =
         input {
@@ -287,6 +287,13 @@ module Stage =
                     stage "docs view samples" {
                         run "dotnet run --project docs/samples/view/Ranvier.Docs.ViewSamples.fsproj -c Release"
                         run "dotnet fsi docs/samples/view/Generate.fsx --check"
+                    }
+
+                    stage "preview package tests" { run "dotnet test tests/Ranvier.View.Preview.Tests -c Release" }
+
+                    stage "preview frame and session tests" {
+                        workingDir (Path.Combine (Spec.root, "fable/Ranvier.View.Preview.Tests"))
+                        run "npm test"
                     }
 
                     npm
