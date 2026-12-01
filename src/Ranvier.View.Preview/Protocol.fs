@@ -22,16 +22,25 @@ let version: string = "1.0"
 type Hello = {| t: string; protocol: string; pid: int; project: string; ranvierView: string |}
 
 /// <summary>
-/// The host state. <c>state</c> is <c>building</c>, <c>ready</c>, <c>applying</c>, <c>applied</c>, <c>failed</c>,
-/// <c>waiting</c> or <c>restarting</c>.
+/// The host state. The host sends <c>ready</c> when its warm-up ends, and <c>applied</c>, <c>failed</c>, <c>waiting</c> or
+/// <c>restarting</c> for each change it reports. <c>building</c> and <c>applying</c> are reserved for an editor's own use.
 /// </summary>
+/// <remarks>
+/// An entry of <c>diagnostics</c> is <c>path(line,column): message</c>, with the file's full path, a 1-based line and a
+/// 0-based column, as FSharp.Compiler.Service gives them. Any other entry is prose with no position, such as the note
+/// that FSI did not evaluate a file the checker passed.
+/// </remarks>
 type Status = {| t: string; state: string; ms: float; diagnostics: string[]; detail: string |}
 
 /// <summary>
 /// One knob. <c>kind</c> is <c>int</c>, <c>float</c>, <c>decimal</c>, <c>string</c>, <c>bool</c>, <c>char</c>,
-/// <c>choice</c>, <c>option</c>, <c>list</c> or <c>readonly</c>. <c>item</c> is the element kind of an <c>option</c> or
-/// a <c>list</c>, and null otherwise. <c>value</c> is JSON text.
+/// <c>choice</c>, <c>option</c>, <c>list</c> or <c>readonly</c>.
 /// </summary>
+/// <remarks>
+/// <c>item</c> is the element kind of an <c>option</c> or a <c>list</c>, one level deep (<c>list</c> for an option of a
+/// list), and null for any other kind. <c>value</c> is JSON text, except for a <c>readonly</c> knob, whose value is
+/// display text in F#'s <c>%A</c> format.
+/// </remarks>
 type KnobInfo =
     {| path: string
        label: string
@@ -54,7 +63,11 @@ type Log = {| t: string; path: string; args: string[]; at: float |}
 /// <summary>An exception the previewed component raised.</summary>
 type Fault = {| t: string; message: string |}
 
-/// <summary>The extension asks the host to preview the component <c>key</c> declared in <c>file</c>.</summary>
+/// <summary>
+/// The extension asks the host to preview the component <c>key</c> from the props file <c>file</c>, the full path of a
+/// file in the host's props folder. With an empty <c>file</c>, the host uses the file that last defined the preview of
+/// <c>key</c>, else the file of that folder named <c>key</c> with <c>.fs</c> appended.
+/// </summary>
 type Open = {| t: string; key: string; file: string |}
 
 /// <summary>The extension sets a knob. <c>value</c> is JSON text.</summary>
@@ -216,7 +229,7 @@ module Frame =
         bytes
 
 /// <summary>Assembles frames from the chunks a stream delivers.</summary>
-/// <remarks>After <see cref="M:Push"/> raises, the reader is unusable and the connection should be dropped.</remarks>
+/// <remarks>After <c>Push</c> raises, the reader is unusable and the connection should be dropped.</remarks>
 type FrameReader() =
     let mutable buffer: byte[] = Array.zeroCreate 1024
     let mutable start = 0
