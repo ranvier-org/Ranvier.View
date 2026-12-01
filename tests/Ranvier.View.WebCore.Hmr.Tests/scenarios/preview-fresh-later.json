@@ -1,0 +1,13 @@
+[
+  { "op": "expect", "selector": "#tag", "text": "Tag: none" },
+  { "op": "click", "selector": "#hit", "times": 2 },
+  { "op": "expect", "selector": "#hits", "text": "Hits: 2" },
+
+  { "op": "knob", "path": "arg:tag", "value": "\"red\"", "contains": "state reset: a function's result" },
+  { "op": "expect", "selector": "#tag", "text": "Tag: red" },
+  { "op": "expect", "selector": "#hits", "text": "Hits: 0" },
+
+  { "op": "click", "selector": "#clear" },
+  { "op": "click", "selector": "#add" },
+  { "op": "expect", "selector": "#hits", "text": "Hits: 0" }
+]

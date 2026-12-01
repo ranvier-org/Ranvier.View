@@ -1,0 +1,19 @@
+[
+  { "op": "click", "selector": "#inc", "times": 2 },
+
+  { "op": "edit", "name": "S1 the props file registers a stylesheet whose file is one declaration",
+    "file": "../props/PreviewLib.Counter.counter.fs",
+    "find": "(fun p ->\n", "replace": "(fun p ->\n        p.Stylesheet(\"PreviewLib.Accent.sheet\", fun () -> PreviewLib.Accent.sheet ())\n\n" },
+  { "op": "expect", "selector": "#label", "style": "color", "text": "rgb(0, 0, 255)" },
+
+  { "op": "edit", "name": "S2 the stylesheet's colour", "file": "Accent.fs", "contains": "Accent.fs",
+    "find": "rgb(0, 0, 255)", "replace": "rgb(0, 128, 0)" },
+  { "op": "expect", "selector": "#label", "style": "color", "text": "rgb(0, 128, 0)" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "S3 a template edit of the counter", "file": "Counter.fs", "contains": "lets-only eval",
+    "find": "{ \"+\" }", "replace": "{ \"Add\" }" },
+  { "op": "expect", "selector": "#inc", "text": "Add" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+  { "op": "expect", "selector": "#label", "style": "color", "text": "rgb(0, 128, 0)" }
+]

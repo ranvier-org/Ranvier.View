@@ -1,0 +1,27 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+
+  { "op": "knob", "path": "count", "value": 5, "contains": "written" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 5" },
+
+  { "op": "knob", "path": "label", "value": "\"Taps\"", "contains": "bridged" },
+  { "op": "expect", "selector": "#label", "text": "Taps: 5" },
+
+  { "op": "knob", "path": "count", "value": "\"five\"", "error": true },
+  { "op": "knob", "path": "missing", "value": 1, "error": true },
+  { "op": "expect", "selector": "#label", "text": "Taps: 5" },
+
+  { "op": "open", "key": "PreviewLib.Members.Board" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 1" },
+  { "op": "knob", "path": "title", "value": "\"Scores\"", "contains": "bridged" },
+  { "op": "expect", "selector": "#title", "text": "Scores" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 1" },
+
+  { "op": "open", "key": "PreviewLib.ClassComp.Tally" },
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+  { "op": "knob", "path": "name", "value": "\"Count\"", "contains": "bridged" },
+  { "op": "expect", "selector": "#title", "text": "Count" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" }
+]

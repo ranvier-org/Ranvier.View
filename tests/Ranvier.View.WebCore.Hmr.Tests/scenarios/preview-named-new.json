@@ -1,0 +1,16 @@
+[
+  { "op": "click", "selector": "#inc", "times": 2 },
+
+  { "op": "edit", "name": "N1 a new stylesheet function in the counter's file", "file": "Counter.fs",
+    "find": "{ \"+\" }\n        })\n",
+    "replace": "{ \"+\" }\n        })\n\n/// The label's accent, as CSS text.\nlet accent () : string =\n    \"#label { color: rgb(0, 0, 255); }\"\n" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "N2 the props file registers the new function", "file": "../props/PreviewLib.Counter.counter.fs",
+    "contains": "eval 1 props files",
+    "find": "(fun p ->\n", "replace": "(fun p ->\n        p.Stylesheet(\"PreviewLib.Counter.accent\", fun () -> PreviewLib.Counter.accent ())\n\n" },
+  { "op": "expect", "selector": "#label", "style": "color", "text": "rgb(0, 0, 255)" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" }
+]

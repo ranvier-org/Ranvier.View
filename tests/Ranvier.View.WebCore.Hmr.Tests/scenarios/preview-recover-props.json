@@ -1,0 +1,26 @@
+[
+  { "op": "expect", "selector": "#pair", "text": "Pair: /" },
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "R1 the open props file reads a field that the props type does not have yet",
+    "file": "../props/PreviewLib.Later.pair.fs", "contains": "waiting for the project to reload",
+    "find": "Label = p.Value(\"right.label\", Knob.string, \"\") } }",
+    "replace": "Label = p.Value(\"right.label\", Knob.string, \"\") }\n              Note = p.Value(\"note\", Knob.string, \"\") }" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: /" },
+
+  { "op": "edit", "name": "R2 the props type gains the field, the template a new element, and the setup throws", "file": "Later.fs",
+    "error": true, "contains": "pair broke",
+    "find": "        Right: CounterProps\n", "replace": "        Right: CounterProps\n        Note: string\n",
+    "find2": "(fun _ (props: Pair) -> props)\n        (div () {\n",
+    "replace2": "(fun _ (_: Pair) -> failwith \"pair broke\")\n        (div () {\n            span (span.id \"extra\") { \"extra\" }\n" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: /" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+
+  { "op": "edit", "name": "R3 the setup mounts again", "file": "Later.fs",
+    "find": "(fun _ (_: Pair) -> failwith \"pair broke\")", "replace": "(fun _ (props: Pair) -> props)" },
+  { "op": "expect", "selector": "#extra", "text": "extra" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: /" }
+]

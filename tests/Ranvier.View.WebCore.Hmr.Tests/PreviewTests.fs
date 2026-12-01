@@ -1,0 +1,810 @@
+module Ranvier.View.WebCore.Hmr.Tests.PreviewTests
+
+open System
+open System.IO
+open System.Reflection
+open System.Reflection.Emit
+open System.Text.Json
+open Expecto
+open Ranvier.View.Preview
+open Ranvier.View.WebCore.Hmr
+
+[<Literal>]
+let private Counter = "PreviewLib.Counter.counter"
+
+/// Plays the scenario with the component `key` open, and expects every step to pass and the host to exit with 0.
+let private expectPreview (scenario: string) (key: string) =
+    let run = Host.runPreview scenario key
+    Host.expectExit 0 run
+    Host.expectAllPassed run
+
+/// Fails with the host's log unless the outcome of the step whose name starts with `step` starts with one of `paths`.
+let private expectPath (run: Host.Run) (step: string) (paths: string list) =
+    match
+        run.Steps
+        |> List.tryFind (fun s -> s.Name.StartsWith step)
+    with
+    | Some s when
+        paths
+        |> List.exists (fun path -> s.Detail.StartsWith (path + ":"))
+        ->
+        ()
+    | found ->
+        let detail =
+            found
+            |> Option.map _.Detail
+            |> Option.defaultValue "no such step"
+
+        failwith $"{step}: expected one of %A{paths}, got {detail}\nHost log:\n{run.Log}\nScratch copy: {run.Scratch}"
+
+/// The command line of the stand-in for ranvier-css-compile.
+let private cssStub =
+    $"""dotnet "{Path.Combine (AppContext.BaseDirectory, "CssStub.dll")}" """.TrimEnd()
+
+/// The variables that make the host run the stand-in, which copies `<scratch>/stub.css` and logs each run in
+/// `<scratch>/stub.log`.
+let private cssStubEnv (scratch: string) =
+    [
+        "RANVIER_PREVIEW_CSS_TOOL", cssStub
+        "RANVIER_CSS_STUB_FROM", Path.Combine (scratch, "stub.css")
+        "RANVIER_CSS_STUB_LOG", Path.Combine (scratch, "stub.log")
+    ]
+
+/// A type named `typeName` in a new dynamic assembly, as an FSI evaluation emits one.
+let private emitted (typeName: string) =
+    let name = "Emitted" + Guid.NewGuid().ToString "N"
+
+    let assembly =
+        AssemblyBuilder.DefineDynamicAssembly (AssemblyName name, AssemblyBuilderAccess.Run)
+
+    let t =
+        assembly.DefineDynamicModule(name).DefineType(typeName, TypeAttributes.Public).CreateType()
+
+    assembly :> Assembly, t
+
+/// A type `inner` nested in a type `outer`, in a new dynamic assembly: an FSI-named type from outside the host's session.
+let private emittedNested (outer: string) (inner: string) =
+    let name = "Decoy" + Guid.NewGuid().ToString "N"
+
+    let assembly =
+        AssemblyBuilder.DefineDynamicAssembly (AssemblyName name, AssemblyBuilderAccess.Run)
+
+    let outerType =
+        assembly
+            .DefineDynamicModule(name)
+            .DefineType(
+                outer,
+                TypeAttributes.Public
+                ||| TypeAttributes.Abstract
+                ||| TypeAttributes.Sealed
+            )
+
+    let innerType = outerType.DefineNestedType (inner, TypeAttributes.NestedPublic)
+    outerType.CreateType () |> ignore
+    innerType.CreateType ()
+
+/// A project file (`<name>.fsproj` holding `content`) and a props folder that exist, in a temporary folder that
+/// disposing deletes.
+type private TempProject(?name: string, ?content: string) =
+    let dir = Directory.CreateTempSubdirectory("ranvier-preview-args").FullName
+    let fsproj = Path.Combine (dir, defaultArg name "Lib" + ".fsproj")
+    do File.WriteAllText (fsproj, defaultArg content "<Project />")
+
+    member _.Paths = fsproj, dir
+
+    interface IDisposable with
+        member _.Dispose() =
+            try
+                Directory.Delete (dir, true)
+            with _ ->
+                ()
+
+[<Tests>]
+let tests =
+    // One host at a time, as for the reload scenarios.
+    testSequenced
+    <| testList
+        "Preview"
+        [
+            testCase "a signal knob is written in place, and a value knob rebuilds the props and bridges the instance"
+            <| fun () -> Host.expectAllPassed (Host.runPreview "preview-knobs" Counter)
+
+            testCase "open switches to a component of each shape without a restart"
+            <| fun () -> Host.expectAllPassed (Host.runPreview "preview-open" Counter)
+
+            testCase "a private component mounts from a props file that reaches it and its props through reflection"
+            <| fun () -> Host.expectAllPassed (Host.runPreview "preview-private" "PreviewLib.Secret.secret")
+
+            testCase "a template edit keeps a counter's count, with its props type in its own file, and bridges new props"
+            <| fun () -> expectPreview "preview-state-template" Counter
+
+            testCase "a template edit of an ofMembers record type keeps its own click count"
+            <| fun () -> expectPreview "preview-state-members" "PreviewLib.Members.Board"
+
+            testCase "a template edit of an ofClass type keeps its own click count"
+            <| fun () -> expectPreview "preview-state-class" "PreviewLib.ClassComp.Tally"
+
+            testCase "a props-type edit applies without a restart, and leaves stale the later file whose type uses it"
+            <| fun () ->
+                let run = Host.runPreview "preview-later" Counter
+                Host.expectExit 0 run
+                expectPath run "L1" [ "patch"; "fallback-remount" ]
+                Host.expectAllPassed run
+
+            testCase "an edit of a component in a namespace file remounts it with its state reset, and says so"
+            <| fun () -> expectPreview "preview-namespace" "PreviewLib.Spaced.Badges.badge"
+
+            testCase "an edit of a component that a function returns remounts it with its state reset, and says so"
+            <| fun () -> expectPreview "preview-function" "PreviewLib.Cards.card"
+
+            testCase "an edit of a function in a module that compiles with the Module suffix remounts it with its state reset"
+            <| fun () -> expectPreview "preview-suffixed-function" "PreviewLib.Gauges.GaugeModule.dial"
+
+            testCase "an edit of a source in a subfolder of the project applies"
+            <| fun () -> expectPreview "preview-subfolder" "PreviewLib.Widgets.Tile.tile"
+
+            testCase "a dependent evaluated whole reaches the files that use any of its types"
+            <| fun () ->
+                let run = Host.runPreview "preview-transitive" "PreviewLib.Cards.card"
+                Host.expectExit 0 run
+                expectPath run "T1" [ "remount" ]
+                Host.expectAllPassed run
+
+            testCase "open evaluates the files left stale before its component's file, then mounts the edited code"
+            <| fun () ->
+                let run = Host.runPreview "preview-open-stale" Counter
+                Host.expectExit 0 run
+                expectPath run "O1" [ "unchanged" ]
+                Host.expectAllPassed run
+
+            testCase "open reloads the stale files before its component's file, and the files that use their types"
+            <| fun () -> expectPreview "preview-open-stale-user" Counter
+
+            testCase "open refuses a stale file that does not compile, keeps the open component, and the host goes on"
+            <| fun () -> expectPreview "preview-open-broken-stale" Counter
+
+            testCase "a child's structural change held while the open props file fails remounts once the root gets props"
+            <| fun () ->
+                let run = Host.runPreview "preview-held-structural" "PreviewLib.Later.pair"
+                Host.expectExit 0 run
+                expectPath run "H3" [ "fallback-remount" ]
+                Host.expectAllPassed run
+
+            testCase "a knob change waits while a structural change waits for the props file, and applies with it"
+            <| fun () ->
+                let run = Host.runPreview "preview-knob-pending" "PreviewLib.Later.pair"
+                Host.expectExit 0 run
+                expectPath run "K4" [ "fallback-remount" ]
+                Host.expectAllPassed run
+
+            testCase "a remount that throws mounts the last good view again with its state, and reports the error"
+            <| fun () -> expectPreview "preview-mount-fails" Counter
+
+            testCase "a remount that throws under a redefined props type mounts the last good view with the props it ran on"
+            <| fun () -> expectPreview "preview-recover-props" "PreviewLib.Later.pair"
+
+            testCase "an open that fails after a remount that failed keeps the last good view, with fresh knobs"
+            <| fun () -> expectPreview "preview-open-after-failed-mount" Counter
+
+            testCase "a function's argument that is not a scalar remounts the component fresh, and says so"
+            <| fun () -> expectPreview "preview-function-option" "PreviewLib.Cards.tagged"
+
+            testCase "after a fresh remount, a child mounted later starts from its setup"
+            <| fun () -> expectPreview "preview-fresh-later" "PreviewLib.Cards.framed"
+
+            testCase "an argument that is not a scalar, set while a remount is pending, makes that remount fresh"
+            <| fun () -> expectPreview "preview-arg-pending" "PreviewLib.Cards.framed"
+
+            testCase "a failed open mounts a function's result fresh when its knobs hold an argument that is not a scalar"
+            <| fun () -> expectPreview "preview-open-arg-default" "PreviewLib.Cards.tagged"
+
+            testCase "a state reset held while the props file fails applies when a function's result mounts again"
+            <| fun () -> expectPreview "preview-held-reset" "PreviewLib.Cards.tagged"
+
+            testCase "a state reset held while the props file fails keeps the reason of a namespace file"
+            <| fun () -> expectPreview "preview-held-reset-namespace" "PreviewLib.Spaced.Badges.badge"
+
+            testCase "another component's props file that fails is logged, and the report follows the open component"
+            <| fun () ->
+                let run = Host.runPreview "preview-other-props" Counter
+                Host.expectExit 0 run
+                expectPath run "P1" [ "unchanged" ]
+                expectPath run "P2" [ "patch" ]
+                Host.expectAllPassed run
+
+            testCase "a props file ahead of its props type waits, and loads after the reload that adds the field"
+            <| fun () -> expectPreview "preview-ahead" Counter
+
+            testCase "an edit that FSI cannot evaluate though the check passed reports a restart, and the host exits with 3"
+            <| fun () ->
+                let run = Host.runPreview "preview-restart" "PreviewLib.Secret.secret"
+                Host.expectExit Dev.RestartExitCode run
+                expectPath run "R1" [ "restart" ]
+                Host.expectAllPassed run
+
+            testCase "with -css, the extracted CSS styles the first mount, and a reload of a file holding styles { } extracts it again"
+            <| fun () ->
+                let run =
+                    Host.runPreviewWith
+                        [ "-css" ]
+                        cssStubEnv
+                        (fun scratch -> File.WriteAllText (Path.Combine (scratch, "stub.css"), "#label { color: rgb(255, 0, 0); }\n"))
+                        "preview-css"
+                        Counter
+
+                let log = Path.Combine (run.Scratch, "stub.log")
+
+                let calls =
+                    if File.Exists log then
+                        File.ReadAllLines log |> List.ofArray
+                    else
+                        []
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+
+                let lib = Path.Combine (run.Scratch, "lib")
+
+                let expected =
+                    String.Join (
+                        "\t",
+                        [
+                            lib
+                            "--project"
+                            Path.Combine (lib, "PreviewLib.fsproj")
+                            "--output"
+                            Path.Combine (AppContext.BaseDirectory, "preview-css")
+                            "--single"
+                            "app.css"
+                            "--no-content-hash"
+                            "--configuration"
+                            "Debug"
+                        ]
+                    )
+
+                Expect.equal calls [ expected; expected ] "one run after the first mount, and one after the reload of a file holding styles {"
+
+            testCase "a named stylesheet in a file after the component's file applies, shows its edits, and one that throws is skipped"
+            <| fun () -> expectPreview "preview-named-css" Counter
+
+            testCase "a stylesheet function added to a reached file loads when the props file names it"
+            <| fun () -> expectPreview "preview-named-new" Counter
+
+            testCase "a stylesheet in a file of one declaration reaches that file alone: its edit shows, and a template edit patches"
+            <| fun () ->
+                let run = Host.runPreview "preview-named-single" Counter
+                Host.expectExit 0 run
+                expectPath run "S3" [ "patch" ]
+                Host.expectAllPassed run
+        ]
+
+[<Tests>]
+let modeTests =
+    testList
+        "PreviewMode"
+        [
+            testCase "parse reads the flags, and the size defaults to 480x640"
+            <| fun () ->
+                use project = new TempProject ()
+                let fsproj, dir = project.Paths
+
+                let withSeparator = dir + string Path.DirectorySeparatorChar
+
+                match
+                    PreviewMode.parse
+                        [|
+                            "-project"
+                            fsproj
+                            "-props"
+                            withSeparator
+                            "-open"
+                            "A.b"
+                            "-css"
+                            "-hidden"
+                        |]
+                with
+                | Ok args ->
+                    Expect.equal args.Project fsproj "project"
+                    Expect.equal args.Props dir "props, without its trailing separator"
+                    Expect.equal (args.Width, args.Height) (480, 640) "size"
+                    Expect.equal args.Open (Some "A.b") "open"
+                    Expect.equal args.Pipe None "pipe"
+                    Expect.isTrue args.Css "css"
+                    Expect.isTrue (PreviewMode.isPropsFile args.Props (Path.Combine (dir, "A.b.fs"))) "a props file"
+                    Expect.isFalse (PreviewMode.isPropsFile args.Props (Path.Combine (dir, "sub", "A.b.fs"))) "a file below it"
+                | Error reason -> failtest reason
+
+            testCase "parse reads -size and -pipe"
+            <| fun () ->
+                use project = new TempProject ()
+                let fsproj, dir = project.Paths
+
+                match
+                    PreviewMode.parse
+                        [|
+                            "-project"
+                            fsproj
+                            "-props"
+                            dir
+                            "-size"
+                            "375x812"
+                            "-pipe"
+                            "ranvier-preview-0"
+                        |]
+                with
+                | Ok args ->
+                    Expect.equal (args.Width, args.Height) (375, 812) "size"
+                    Expect.equal args.Pipe (Some "ranvier-preview-0") "pipe"
+                | Error reason -> failtest reason
+
+            testCase "parse names what is missing or malformed"
+            <| fun () ->
+                use project = new TempProject ()
+                let fsproj, dir = project.Paths
+
+                let reason argv =
+                    match PreviewMode.parse argv with
+                    | Ok _ -> failtest $"expected an error for %A{argv}"
+                    | Error reason -> reason
+
+                Expect.stringContains (reason [| "-props"; dir |]) "-project is required" "no project"
+                Expect.stringContains (reason [| "-project"; fsproj |]) "-props is required" "no props"
+                Expect.stringContains (reason [| "-project"; fsproj; "-props" |]) "-props needs a value" "no value"
+                Expect.stringContains (reason [| "-project"; fsproj + ".missing"; "-props"; dir |]) "no file" "missing project"
+                Expect.stringContains (reason [| "-project"; fsproj; "-props"; Path.Combine (dir, "missing") |]) "no folder" "missing props"
+                Expect.stringContains (reason [| "-project"; fsproj; "-props"; dir; "-size"; "375" |]) "-size" "size"
+                Expect.stringContains (reason [| "-project"; fsproj; "-props"; dir; "-size"; "0x812" |]) "-size" "zero width"
+
+            testCase "the resolver takes the newest evaluation's type, and a compiled type when no evaluation has one"
+            <| fun () ->
+                // Host.Step is compiled into this assembly; the emitted copies carry FSI's interaction prefix.
+                let name = "Ranvier.View.WebCore.Hmr.Tests.Host.Step"
+                let older, olderType = emitted ("FSI_0002." + name)
+                let newer, newerType = emitted ("FSI_0005." + name)
+                let unrelated, _ = emitted "FSI_0009.Other.Type"
+
+                Expect.equal (PreviewMode.resolver (fun () -> []) name) typeof<Host.Step> "compiled"
+                Expect.equal (PreviewMode.resolver (fun () -> [ older ]) name) olderType "an evaluation over the compiled type"
+                Expect.equal (PreviewMode.resolver (fun () -> [ newer; older ]) name) newerType "the newest evaluation"
+                Expect.equal (PreviewMode.resolver (fun () -> [ unrelated ]) name) typeof<Host.Step> "an evaluation without it"
+                Expect.isNull (PreviewMode.resolver (fun () -> [ newer ]) "No.Such.Type") "unknown"
+
+            testCase "a bench knob value is the text of a JSON string, or the JSON text of any other value"
+            <| fun () ->
+                use doc = JsonDocument.Parse """{ "n": 5, "s": "\"Taps\"", "o": { "a": [1, 2] } }"""
+
+                let at (name: string) =
+                    PreviewMode.knobText (doc.RootElement.GetProperty name)
+
+                Expect.equal (at "n") "5" "number"
+                Expect.equal (at "s") "\"Taps\"" "string"
+                Expect.equal (at "o") """{ "a": [1, 2] }""" "object"
+
+            testCase "a project whose assembly the host does not load fails with the assembly's name"
+            <| fun () ->
+                let missing = "NoSuchPreviewLib" + Guid.NewGuid().ToString "N"
+                use project = new TempProject (missing)
+                let fsproj, _ = project.Paths
+
+                let failure =
+                    Expect.throwsC (fun () -> Delivery.loadProjectFile fsproj |> ignore) id
+
+                Expect.isTrue (failure :? InvalidOperationException) $"an InvalidOperationException, got {failure.GetType().Name}"
+                Expect.stringContains failure.Message $"The host does not load assembly {missing}" "names the assembly"
+
+            testCase "the assembly name comes from an unconditional property group, and otherwise the project file's name"
+            <| fun () ->
+                let named = "NamedPreviewLib" + Guid.NewGuid().ToString "N"
+
+                let content =
+                    $"""<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'"><AssemblyName>ConditionalGroup</AssemblyName></PropertyGroup>
+  <PropertyGroup>
+    <AssemblyName Condition="'$(X)' == 'y'">ConditionalElement</AssemblyName>
+    <AssemblyName>{named}</AssemblyName>
+  </PropertyGroup>
+</Project>"""
+
+                let failureOf (project: TempProject) =
+                    let fsproj, _ = project.Paths
+                    (Expect.throwsC (fun () -> Delivery.loadProjectFile fsproj |> ignore) id).Message
+
+                use literal = new TempProject ("Literal", content)
+                Expect.stringContains (failureOf literal) $"assembly {named}," "the unconditional AssemblyName"
+
+                use onlyConditional =
+                    new TempProject (
+                        "FileNamed",
+                        """<Project><PropertyGroup Condition="true"><AssemblyName>Other</AssemblyName></PropertyGroup></Project>"""
+                    )
+
+                Expect.stringContains (failureOf onlyConditional) "assembly FileNamed," "the file's name"
+
+            testCase "a library project loads with its own assembly first, and no entry file"
+            <| fun () ->
+                let project =
+                    Delivery.loadProjectFile (Path.Combine (AppContext.BaseDirectory, "preview", "lib", "PreviewLib.fsproj"))
+
+                Expect.equal project.Name "PreviewLib" "the library's assembly"
+                Expect.equal project.Entry "" "no entry file"
+                Expect.equal project.Sources.Length 11 "every source"
+                Expect.equal (Path.GetFileName project.References.Head) "PreviewLib.dll" "its own assembly first"
+
+            testCase "a component's key gives the file that declares it, and whether the key names a type"
+            <| fun () ->
+                let lib = Path.Combine (AppContext.BaseDirectory, "preview", "lib")
+
+                let sources =
+                    [
+                        "Counter.fs"
+                        "Members.fs"
+                        "ClassComp.fs"
+                        "Spaced.fs"
+                        "Secret.fs"
+                        "Later.fs"
+                        "Cards.fs"
+                    ]
+                    |> List.map (fun f -> Path.Combine (lib, f))
+
+                let namesOf (f: string) =
+                    Delivery.declaredNames f (File.ReadAllText f)
+
+                let at (key: string) =
+                    PreviewMode.declaredAt namesOf sources key
+                    |> Option.map (fun d -> Path.GetFileName d.File, d.IsType)
+
+                Expect.equal
+                    (namesOf (Path.Combine (lib, "Spaced.fs")))
+                    [
+                        "PreviewLib.Spaced.BadgeProps"
+                        "PreviewLib.Spaced.Badges"
+                        "PreviewLib.Spaced.Badges.Badge"
+                    ]
+                    "a namespace's types and modules, and the namespace left out"
+
+                Expect.equal (at Counter) (Some ("Counter.fs", false)) "a module value"
+                Expect.equal (at "PreviewLib.Members.Board") (Some ("Members.fs", true)) "an ofMembers type"
+                Expect.equal (at "PreviewLib.ClassComp.Tally") (Some ("ClassComp.fs", true)) "an ofClass type"
+                Expect.equal (at "PreviewLib.Spaced.Badges.badge") (Some ("Spaced.fs", false)) "a value of a module in a namespace"
+                Expect.equal (at "PreviewLib.Cards.card") (Some ("Cards.fs", false)) "a function"
+                Expect.equal (at "PreviewLib.Later.pair") (Some ("Later.fs", false)) "a value after a type of the same file"
+                Expect.equal (at "PreviewLib.Nothing.here") None "an unknown key"
+
+            testCase "a module beside a type of its name is found by its compiled name, as reflection keys its components"
+            <| fun () ->
+                let gauges = Path.Combine (AppContext.BaseDirectory, "preview", "lib", "Gauges.fs")
+
+                let at (key: string) =
+                    PreviewMode.declaredAt (fun f -> Delivery.declaredNames f (File.ReadAllText f)) [ gauges ] key
+                    |> Option.map (fun d -> Path.GetFileName d.File, d.IsType)
+
+                let types = Reflect.safeTypes (Assembly.Load "PreviewLib")
+
+                let value =
+                    Reflect.componentsOf types
+                    |> List.map fst
+                    |> List.find (fun k -> k.EndsWith ".gauge")
+
+                let functionKey =
+                    types
+                    |> Seq.collect (fun t -> t.GetMethods (BindingFlags.Public ||| BindingFlags.Static))
+                    |> Seq.find (fun m -> m.Name = "dial")
+                    |> fun m ->
+                        Reflect.normalizeTypeName m.DeclaringType.FullName
+                        + "."
+                        + m.Name
+
+                Expect.equal value "PreviewLib.Gauges.GaugeModule.gauge" "the value's key carries the compiled module name"
+                Expect.equal functionKey "PreviewLib.Gauges.GaugeModule.dial" "so does the function's"
+                Expect.equal (at value) (Some ("Gauges.fs", false)) "the value"
+                Expect.equal (at functionKey) (Some ("Gauges.fs", false)) "the function"
+                Expect.equal (at "PreviewLib.Gauges.Gauge.dial") (Some ("Gauges.fs", false)) "the source name, as a stylesheet names it"
+                Expect.equal (at "PreviewLib.Gauges.Gauge") (Some ("Gauges.fs", true)) "the type"
+
+            testCase "a module compiles with the Module suffix beside a non-generic type of its scope, or under its attribute"
+            <| fun () ->
+                let text =
+                    String.concat
+                        "\n"
+                        [
+                            "namespace Ns"
+                            "type A = { X: int }"
+                            "module A ="
+                            "    let v = 1"
+                            "type B<'T> = { Y: 'T }"
+                            "module B ="
+                            "    let v = 2"
+                            "module C ="
+                            "    let v = 3"
+                            "type C = int"
+                            "[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]"
+                            "module D ="
+                            "    type E = { E: int }"
+                            "    module E ="
+                            "        let v = 4"
+                        ]
+
+                Expect.equal
+                    (Delivery.declaredNames "Probe.fs" text)
+                    [
+                        "Ns.A"
+                        "Ns.AModule"
+                        "Ns.B"
+                        "Ns.C"
+                        "Ns.CModule"
+                        "Ns.D"
+                        "Ns.DModule"
+                        "Ns.D.E"
+                        "Ns.DModule.E"
+                        "Ns.D.EModule"
+                        "Ns.DModule.EModule"
+                    ]
+                    "the source names, then the compiled ones where they differ"
+
+            testCase "an open request carries the props file it names, or an empty one"
+            <| fun () ->
+                Expect.equal
+                    (PreviewMessage.decode """{"t":"open","key":"A.b","file":"/props/A.b.fs"}""")
+                    (Request.Open ("A.b", "/props/A.b.fs"))
+                    "with a file"
+
+                Expect.equal (PreviewMessage.decode """{"t":"open","key":"A.b"}""") (Request.Open ("A.b", "")) "without one"
+
+            testCase "a props file named by its path is the folder's own spelling of it, and only a file of the folder"
+            <| fun () ->
+                let dir = Directory.CreateTempSubdirectory("ranvier-preview-props").FullName
+
+                try
+                    let file = Path.Combine (dir, "A.b.fs")
+                    File.WriteAllText (file, "")
+                    Expect.equal (PreviewMode.propsFileNamed dir file) (Some file) "the file"
+                    Expect.equal (PreviewMode.propsFileNamed dir (file.ToUpperInvariant ())) (Some file) "the file in another case"
+                    Expect.equal (PreviewMode.propsFileNamed dir (Path.Combine (dir, "Missing.fs"))) None "a missing file"
+                    Expect.equal (PreviewMode.propsFileNamed dir (Path.Combine (dir, "..", "A.b.fs"))) None "a file outside the folder"
+                finally
+                    Directory.Delete (dir, true)
+
+            testCase "a reload plan keeps the files the open component reaches, and revives the stale files it reaches now"
+            <| fun () ->
+                let sources = [ "A.fs"; "B.fs"; "C.fs"; "D.fs" ]
+                let plan = [ "A.fs", [ "A.T:Type" ], []; "C.fs", [], [ "C.U:Type" ] ]
+
+                Expect.equal
+                    (PreviewMode.reach sources (Some "B.fs") [] [] plan)
+                    ([ "A.fs", [ "A.T:Type" ], [] ], [ "C.fs" ], [])
+                    "C.fs comes after the component's file"
+
+                Expect.equal
+                    (PreviewMode.reach sources (Some "D.fs") [] [ "C.fs" ] [ "A.fs", [ "A.x:Value" ], [] ])
+                    ([ "A.fs", [ "A.x:Value" ], []; "C.fs", [], [] ], [], [ "C.fs" ])
+                    "a stale file reached now joins the plan in compile order"
+
+                Expect.equal
+                    (PreviewMode.reach sources (Some "D.fs") [] [ "C.fs" ] plan)
+                    (plan, [], [ "C.fs" ])
+                    "a stale file in the plan keeps its entry"
+
+                Expect.equal (PreviewMode.reach sources None [] [] plan) (plan, [], []) "an unknown component file reaches every file"
+
+                Expect.equal
+                    (PreviewMode.reach sources (Some "A.fs") [ "C.fs" ] [ "D.fs"; "C.fs" ] plan)
+                    (plan, [], [ "C.fs" ])
+                    "a file reached through a stylesheet, as a planned and as a stale file"
+
+            testCase "the files a stylesheet reaches are its own and those it uses, or its own alone when its uses are unknown"
+            <| fun () ->
+                let sources = [ "A.fs"; "B.fs"; "C.fs"; "D.fs"; "E.fs" ]
+
+                let usesOf =
+                    function
+                    | "E.fs" -> Some [ "C.fs" ]
+                    | "C.fs" -> Some [ "A.fs" ]
+                    | "D.fs" -> None
+                    | _ -> Some []
+
+                Expect.equal (PreviewMode.through sources usesOf [ "E.fs" ]) [ "A.fs"; "C.fs"; "E.fs" ] "the uses, transitively"
+                Expect.equal (PreviewMode.through sources usesOf [ "D.fs" ]) [ "D.fs" ] "unknown uses"
+                Expect.equal (PreviewMode.through sources usesOf []) [] "no stylesheet"
+                Expect.equal (PreviewMode.through sources usesOf [ "Other.fs" ]) [] "a file outside the project"
+
+            testCase "a styles note repeats the last status's state and diagnostics, with the notes its detail lacks"
+            <| fun () ->
+                let failed =
+                    PreviewMessage.status "error" "Counter.fs(1,1): no" 120.0 [ "/lib/Counter.fs(1,1): no" ]
+
+                let noted =
+                    PreviewMessage.styles (Some failed) [ "ranvier-css-compile exited with 3" ]
+
+                Expect.equal noted.state "failed" "the state"
+                Expect.equal noted.diagnostics failed.diagnostics "the diagnostics"
+                Expect.equal noted.ms failed.ms "the time"
+                Expect.equal noted.detail "Counter.fs(1,1): no; ranvier-css-compile exited with 3" "the note after the detail"
+
+                let applied = PreviewMessage.status "patch" "x; stylesheet S: boom" 10.0 []
+                Expect.equal (PreviewMessage.styles (Some applied) [ "stylesheet S: boom" ]) applied "a note the detail holds"
+
+                let first = PreviewMessage.styles None [ "a"; "b" ]
+                Expect.equal (first.state, first.detail, first.diagnostics) ("applied", "a; b", [||]) "before any status"
+
+            testCase "a props file's stylesheet names come from its Stylesheet calls, in order"
+            <| fun () ->
+                let text =
+                    """let preview: Preview =
+    Preview.create "A.b" (fun p ->
+        p.Stylesheet("App.Styles.sheet", fun () -> App.Styles.sheet ())
+        p.Stylesheet ( "App.Theme.css" , fun () -> App.Theme.css)
+        p.Stylesheet("App.Styles.sheet", fun () -> App.Styles.sheet ())
+        Preview.render A.b ())"""
+
+                Expect.equal (PreviewMode.stylesheetNames text) [ "App.Styles.sheet"; "App.Theme.css" ] "each name once, in order"
+                Expect.equal (PreviewMode.stylesheetNames "let x = 1") [] "none"
+
+            testCase "an edit adds the keys its file did not have, opens left out"
+            <| fun () ->
+                let before = [ "M.a:Value"; "M.T:Type"; "M:Open" ]
+
+                Expect.equal (PreviewMode.addedNames before before) [] "nothing new"
+
+                Expect.equal
+                    (PreviewMode.addedNames before [ "M.a:Value"; "M.b:Value"; "M.Inner.c:Value"; "M.Other:Open" ])
+                    [ "M.b:Value"; "M.Inner.c:Value" ]
+                    "a value, a nested one, and an open left out"
+
+                Expect.equal (PreviewMode.addedNames before [ "M.T:Type" ]) [] "a removal adds nothing"
+
+            testCase "a file holds a styles application when its text holds styles { or styles{"
+            <| fun () ->
+                Expect.isTrue (PreviewMode.hasStyles "let card = div (styles { padding 4 })") "styles {"
+                Expect.isTrue (PreviewMode.hasStyles "styles{ x }") "styles{"
+                Expect.isFalse (PreviewMode.hasStyles "let stylesheet = 1") "another word"
+
+            testCase "a command line splits at white space outside double quotes"
+            <| fun () ->
+                Expect.equal
+                    (PreviewMode.commandLine "dotnet \"C:\\a b\\CssStub.dll\" --x  y")
+                    [ "dotnet"; "C:\\a b\\CssStub.dll"; "--x"; "y" ]
+                    "a quoted path with a space"
+
+                Expect.equal (PreviewMode.commandLine "  ") [] "blank"
+                Expect.equal (PreviewMode.commandLine null) [] "unset"
+
+            testCase "the CSS tool is the variable's command line, else the manifest's tool, else the global tool"
+            <| fun () ->
+                let root = Directory.CreateTempSubdirectory("ranvier-preview-css").FullName
+
+                try
+                    let project = Path.Combine (root, "src", "App", "App.fsproj")
+
+                    Directory.CreateDirectory (Path.GetDirectoryName project)
+                    |> ignore
+
+                    let output = Path.Combine (root, "out")
+
+                    let arguments =
+                        [
+                            "--project"
+                            project
+                            "--output"
+                            output
+                            "--single"
+                            "app.css"
+                            "--no-content-hash"
+                            "--configuration"
+                            "Debug"
+                        ]
+
+                    Expect.equal
+                        (PreviewMode.cssCommand "dotnet \"C:\\a b\\CssStub.dll\"" project output)
+                        ("dotnet", "C:\\a b\\CssStub.dll" :: arguments)
+                        "the variable's command line"
+
+                    let manifest (dir: string) (commands: string list) =
+                        let config = Path.Combine (dir, ".config")
+                        Directory.CreateDirectory config |> ignore
+                        let listed = String.Join (", ", commands |> List.map (fun c -> $"\"{c}\""))
+
+                        File.WriteAllText (
+                            Path.Combine (config, "dotnet-tools.json"),
+                            $$"""{ "version": 1, "isRoot": true, "tools": { "some.tool": { "version": "1.0.0", "commands": [ {{listed}} ] } } }"""
+                        )
+
+                    manifest root [ "other-tool" ]
+                    Expect.equal (PreviewMode.cssCommand null project output) ("ranvier-css-compile", arguments) "a root manifest without the tool"
+
+                    manifest (Path.Combine (root, "src")) [ "ranvier-css-compile" ]
+
+                    Expect.equal
+                        (PreviewMode.cssCommand "" project output)
+                        ("dotnet",
+                         [ "tool"; "run"; "ranvier-css-compile" ]
+                         @ arguments)
+                        "a manifest above the project's folder that lists the tool"
+                finally
+                    Directory.Delete (root, true)
+
+            testCase "a props file that fails waits, and fails for good only after a reload with no pending edit"
+            <| fun () ->
+                let errors = [ [ "P.fs(1,1): no" ] ]
+                Expect.equal (PreviewMode.propsStatus [] true (fun () -> false)) PreviewMode.Loaded "none failed"
+                Expect.equal (PreviewMode.propsStatus errors false (fun () -> false)) PreviewMode.Waiting "on its own change"
+
+                Expect.equal (PreviewMode.propsStatus errors true (fun () -> true)) PreviewMode.Waiting "an edit is pending"
+
+                Expect.equal
+                    (PreviewMode.propsStatus errors true (fun () -> false))
+                    (PreviewMode.Failed [ "P.fs(1,1): no" ])
+                    "after a reload, with no pending edit"
+
+            testCase "a function's argument remounts fresh unless it is a string or a primitive"
+            <| fun () ->
+                Expect.isFalse (PreviewMode.argumentResets "arg:caption" "string") "a string"
+                Expect.isFalse (PreviewMode.argumentResets "arg:size" "int") "an int"
+                Expect.isFalse (PreviewMode.argumentResets "arg:on" "bool") "a bool"
+                Expect.isTrue (PreviewMode.argumentResets "arg:tag" "option") "an option"
+                Expect.isTrue (PreviewMode.argumentResets "arg:price" "decimal") "a decimal"
+                Expect.isTrue (PreviewMode.argumentResets "arg:mode" "choice") "a case of a union"
+                Expect.isTrue (PreviewMode.argumentResets "arg:opts.size" "int") "a field of a record argument"
+                Expect.isTrue (PreviewMode.argumentResets "arg:shape/Circle/radius" "float") "a field of a union argument"
+                Expect.isFalse (PreviewMode.argumentResets "label" "string") "a props field"
+                Expect.isFalse (PreviewMode.argumentResets "left.count" "option") "a nested props field"
+
+            testCase "a restart for an undefined name says that FSI reaches only public declarations"
+            <| fun () ->
+                let failure =
+                    [
+                        "Secret.fs passed the check and FSI did not evaluate it (lets-only eval)"
+                        "Secret.fs(10,30): The type 'SecretProps' is not defined."
+                    ]
+
+                let reason = PreviewMode.restartReason failure
+                Expect.stringStarts reason "restart needed: Secret.fs passed the check" "what failed"
+                Expect.stringContains reason "private or internal" "why"
+
+                Expect.isFalse
+                    ((PreviewMode.restartReason [ "X.fs passed the check"; "X.fs(1,1): other" ]).Contains "private")
+                    "no reason for another error"
+
+            testCase "the host's resolver reaches the private type and value of its FSI session's newest evaluation"
+            <| fun () ->
+                let lib = Path.Combine (AppContext.BaseDirectory, "preview", "lib")
+
+                let args: PreviewMode.PreviewArgs =
+                    {
+                        Project = Path.Combine (lib, "PreviewLib.fsproj")
+                        Props = lib
+                        Open = None
+                        Pipe = None
+                        Css = false
+                        Width = 480
+                        Height = 640
+                    }
+
+                // The default resolver would rank this type, with the highest interaction number, above the session's.
+                let decoy = emittedNested "FSI_9999.PreviewLib.Secret" "SecretProps"
+                let compiled = Assembly.Load("PreviewLib").GetType "PreviewLib.Secret+SecretProps"
+                let fsi = Delivery.FsiDelivery (PreviewMode.loadProject args)
+
+                // As a whole-file reload does: the module PreviewLib.Secret again, private record and private value.
+                match fsi.Load (Path.Combine (lib, "Secret.fs")) with
+                | Ok _ -> ()
+                | Error errors -> failtest (String.Join ("\n", errors))
+
+                let previous = Reflected.resolver
+
+                try
+                    PreviewMode.resolveThrough fsi
+                    let found = Reflected.resolver "PreviewLib.Secret.SecretProps"
+                    Expect.isNotNull found "found"
+                    Expect.stringStarts found.FullName "FSI_" "FSI's own name, before normalising"
+                    Expect.contains fsi.Emitted found.Assembly "an assembly the host's session emitted"
+                    Expect.notEqual found compiled "not the compiled type"
+                    Expect.notEqual found decoy "not the FSI-named type from outside the session"
+
+                    let record = Reflected.record "PreviewLib.Secret.SecretProps" [| box "psst" |]
+                    Expect.equal (record.GetType ()) found "Reflected.record builds the evaluated type"
+
+                    let secret = Reflected.value "PreviewLib.Secret" "secret"
+                    Expect.equal (secret.GetType().GetGenericArguments().[0]) found "Reflected.value reads the evaluated component"
+                finally
+                    Reflected.resolver <- previous
+        ]

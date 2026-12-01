@@ -1,0 +1,231 @@
+namespace Ranvier.View.Preview
+
+// .NET only. Under Fable the file is its namespace declaration alone, which every file of a library needs.
+#if !FABLE_COMPILER
+open System
+open System.Reflection
+open System.Runtime.ExceptionServices
+open System.Text.RegularExpressions
+open Microsoft.FSharp.Reflection
+open Ranvier
+open Ranvier.View
+open Ranvier.View.Template
+
+/// <summary>
+/// Reaches components, props types and values that a generated props file cannot name because they are private or
+/// internal, through the type's full name.
+/// </summary>
+/// <remarks>
+/// The preview host replaces <c>resolver</c> with one that sees the newest FSI interaction. Type names are written as
+/// the source names them, with <c>.</c> between a module and its members.
+/// </remarks>
+module Reflected =
+    let private statics =
+        BindingFlags.Static
+        ||| BindingFlags.Public
+        ||| BindingFlags.NonPublic
+
+    let private instances =
+        BindingFlags.Instance
+        ||| BindingFlags.Public
+        ||| BindingFlags.NonPublic
+
+    let private shadowSuffix = Regex @"__hmr\d+"
+
+    let private fsiPrefix = Regex @"^FSI_(\d+)\."
+
+    let private shadowIndex = Regex @"__hmr(\d+)"
+
+    /// <summary>
+    /// The name of a type with what differs between compilations of the same source removed: nesting becomes
+    /// <c>.</c>, a <c>__hmrN</c> shadow suffix goes, and so does a leading <c>FSI_nnnn.</c>.
+    /// </summary>
+    /// <remarks>Agrees with the host's <c>Reflect.normalizeTypeName</c>, which this package cannot reference.</remarks>
+    let normalizeTypeName (name: string) =
+        let name = shadowSuffix.Replace (name.Replace ('+', '.'), "")
+
+        if name.StartsWith "FSI_" then
+            match name.IndexOf '.' with
+            | -1 -> name
+            | i -> name.Substring (i + 1)
+        else
+            name
+
+    let private safeTypes (assembly: Assembly) : Type[] =
+        try
+            assembly.GetTypes ()
+        with
+        | :? ReflectionTypeLoadException as e -> e.Types |> Array.filter (fun t -> not (isNull t))
+        | _ -> [||]
+
+    /// The FSI interaction number, then the shadow number; a compiled type with neither ranks below both.
+    let private rank (t: Type) =
+        let number (m: Match) =
+            if m.Success then int m.Groups.[1].Value else -1
+
+        number (fsiPrefix.Match t.FullName), number (shadowIndex.Match t.FullName)
+
+    let private defaultResolver (name: string) : Type =
+        let wanted = normalizeTypeName name
+        let tail = wanted.Substring (wanted.LastIndexOf '.' + 1)
+
+        let matches =
+            AppDomain.CurrentDomain.GetAssemblies ()
+            |> Array.mapi (fun index assembly ->
+                safeTypes assembly
+                |> Array.filter (fun t ->
+                    not (isNull t.FullName)
+                    && t.FullName.Contains tail
+                    && normalizeTypeName t.FullName = wanted)
+                |> Array.map (fun t -> t, index))
+            |> Array.concat
+
+        // The higher interaction wins whichever assembly holds it; the later-loaded assembly breaks ties.
+        match matches with
+        | [||] -> null
+        | found ->
+            found
+            |> Array.maxBy (fun (t, index) -> rank t, index)
+            |> fst
+
+    /// <summary>
+    /// The type with a full name, or <c>null</c> when no loaded type has it. By default it scans every loaded assembly
+    /// for the types whose normalised name matches, and takes the one of the highest FSI interaction, then of the highest
+    /// shadow number, then of the assembly loaded last. A compiled type has neither number and ranks below both.
+    /// </summary>
+    let mutable resolver: string -> Type = defaultResolver
+
+    let private typeOf (typeName: string) : Type =
+        match resolver typeName with
+        | null -> raise (InvalidOperationException (sprintf "No loaded type is named %s" typeName))
+        | t -> t
+
+    /// Runs the member and raises its own exception rather than a TargetInvocationException.
+    let private invoke (run: unit -> obj) : obj =
+        try
+            run ()
+        with :? TargetInvocationException as e when not (isNull e.InnerException) ->
+            ExceptionDispatchInfo.Capture(e.InnerException).Throw()
+            null
+
+    /// <summary>The value of the static property <c>property</c> of a type, public or not.</summary>
+    let value (typeName: string) (property: string) : obj =
+        let t = typeOf typeName
+
+        match t.GetProperty (property, statics) with
+        | null ->
+            match t.GetField (property, statics) with
+            | null -> raise (InvalidOperationException (sprintf "%s has no static value %s" typeName property))
+            | field -> field.GetValue null
+        | p -> invoke (fun () -> p.GetValue null)
+
+    /// <summary>The result of the module function <c>name</c> of a type applied to <c>args</c>.</summary>
+    let call (typeName: string) (name: string) (args: obj[]) : obj =
+        let t = typeOf typeName
+
+        let fits (m: MethodInfo) =
+            let ps = m.GetParameters ()
+
+            ps.Length = args.Length
+            && Array.forall2 (fun (p: ParameterInfo) (a: obj) -> isNull a || p.ParameterType.IsInstanceOfType a) ps args
+
+        match
+            t.GetMethods statics
+            |> Array.filter (fun m -> m.Name = name)
+        with
+        | [||] -> raise (InvalidOperationException (sprintf "%s has no static function %s" typeName name))
+        | candidates ->
+            match candidates |> Array.tryFind fits with
+            | Some m -> invoke (fun () -> m.Invoke (null, args))
+            | None -> raise (InvalidOperationException (sprintf "No overload of %s.%s takes %d such arguments" typeName name args.Length))
+
+    /// <summary>A record of a type with the field values <c>fields</c>, in declaration order.</summary>
+    let record (typeName: string) (fields: obj[]) : obj =
+        FSharpValue.MakeRecord (typeOf typeName, fields, true)
+
+    /// <summary>The union case <c>case</c> of a type with the field values <c>fields</c>.</summary>
+    let union (typeName: string) (case: string) (fields: obj[]) : obj =
+        let t = typeOf typeName
+
+        match
+            FSharpType.GetUnionCases (t, true)
+            |> Array.tryFind (fun c -> c.Name = case)
+        with
+        | Some c -> FSharpValue.MakeUnion (c, fields, true)
+        | None -> raise (InvalidOperationException (sprintf "%s has no case %s" typeName case))
+
+    [<Sealed; AbstractClass>]
+    type private Maker<'T> =
+        static member Signal(initial: obj) : obj =
+            box (Api.createSignal (unbox<'T> initial))
+
+    /// <summary>A signal holding <c>initial</c> whose value type is a type. Call it inside a graph and an owner.</summary>
+    let signal (typeName: string) (initial: obj) : obj =
+        let maker = typedefof<Maker<_>>.MakeGenericType(typeOf typeName)
+        invoke (fun () -> maker.GetMethod("Signal", statics).Invoke(null, [| initial |]))
+
+    [<Sealed; AbstractClass>]
+    type private Definer<'props, 'inst> =
+        static member Define(create: Func<Setup, obj, obj>, view: obj) : TemplateComponent =
+            Component.define (fun setup (props: 'props) -> unbox<'inst>(create.Invoke (setup, box props))) (fun _ -> unbox<TemplateView<'inst>> view)
+            :> TemplateComponent
+
+    let private viewOf (t: Type) : obj =
+        match t.GetProperty ("View", statics) with
+        | null -> raise (InvalidOperationException (sprintf "%s has no static View" t.FullName))
+        | p ->
+            if
+                p.PropertyType
+                <> typedefof<TemplateView<_>>.MakeGenericType t
+            then
+                raise (InvalidOperationException (sprintf "%s.View is a %s, not a TemplateView<%s>" t.FullName p.PropertyType.Name t.Name))
+
+            invoke (fun () -> p.GetValue null)
+
+    let private define (t: Type) (propsType: Type) (create: Func<Setup, obj, obj>) : TemplateComponent =
+        let definer = typedefof<Definer<_, _>>.MakeGenericType(propsType, t)
+        let view = viewOf t
+        invoke (fun () -> definer.GetMethod("Define", statics).Invoke(null, [| box create; view |])) :?> TemplateComponent
+
+    let private takesSetup (ps: ParameterInfo[]) =
+        ps.Length = 2
+        && ps.[0].ParameterType = typeof<Setup>
+
+    /// <summary>
+    /// The component of a type with a static <c>Create</c> from a setup and props and a static <c>View</c>, built as
+    /// <c>Component.ofMembers</c> builds it.
+    /// </summary>
+    let ofMembers (typeName: string) : TemplateComponent =
+        let t = typeOf typeName
+
+        match
+            t.GetMethods statics
+            |> Array.tryFind (fun m ->
+                m.Name = "Create"
+                && takesSetup (m.GetParameters ()))
+        with
+        | None -> raise (InvalidOperationException (sprintf "%s has no static Create (Setup, props)" typeName))
+        | Some create ->
+            let make (setup: Setup) (props: obj) =
+                invoke (fun () -> create.Invoke (null, [| box setup; props |]))
+
+            define t (create.GetParameters().[1].ParameterType) (Func<_, _, _> make)
+
+    /// <summary>
+    /// The component of a type with a constructor from a setup and props and a static <c>View</c>, built as
+    /// <c>Component.ofClass</c> builds it.
+    /// </summary>
+    let ofClass (typeName: string) : TemplateComponent =
+        let t = typeOf typeName
+
+        match
+            t.GetConstructors instances
+            |> Array.tryFind (fun c -> takesSetup (c.GetParameters ()))
+        with
+        | None -> raise (InvalidOperationException (sprintf "%s has no constructor (Setup, props)" typeName))
+        | Some ctor ->
+            let make (setup: Setup) (props: obj) =
+                invoke (fun () -> ctor.Invoke [| box setup; props |])
+
+            define t (ctor.GetParameters().[1].ParameterType) (Func<_, _, _> make)
+#endif

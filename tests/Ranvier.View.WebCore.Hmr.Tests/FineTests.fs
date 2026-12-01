@@ -1,0 +1,291 @@
+module Ranvier.View.WebCore.Hmr.Tests.FineTests
+
+open System
+open Expecto
+open Ranvier
+open Ranvier.View
+open Ranvier.View.Dsl
+open Ranvier.View.WebCore.Hmr
+
+type Props = { Start: int }
+
+/// Stands in for `Props` after a reload evaluates its declaration again: same field, another CLR type.
+type RedefinedProps = { Start: int }
+
+type Counter = { Count: Signal<int>; Started: int }
+
+let private counterOf (start: int) =
+    {
+        Count = Api.createSignal 0
+        Started = start
+    }
+
+let private face = text (fun (c: Counter) -> $"{c.Started}:{c.Count.Value}")
+
+let private counter: Component<Props> =
+    Component.template (fun _ (p: Props) -> counterOf p.Start) face
+
+let private redefined: Component<RedefinedProps> =
+    Component.template (fun _ (p: RedefinedProps) -> counterOf p.Start) face
+
+// `__hmr<n>` is the suffix of a declaration-scoped reload's shadow module, and fingerprints drop it: the two
+// `counter`s share a setup fingerprint, as one source evaluated twice does, while their `Props` are distinct types.
+module Shadow__hmr1 =
+    type Props = { Start: int }
+
+    let counter: Component<Props> =
+        Component.template (fun _ (p: Props) -> counterOf p.Start) face
+
+module Shadow__hmr2 =
+    type Props = { Start: int }
+
+    let counter: Component<Props> =
+        Component.template (fun _ (p: Props) -> counterOf p.Start) face
+
+let private key = "Tests.counter"
+
+let private inGraph (body: unit -> unit) () =
+    use graph = new Graph ()
+    use _ = graph.Activate ()
+    body ()
+
+let private instrumentOf (definition: Component<'props>) =
+    let registry = Remount.Registry ()
+    registry.Register (key, definition)
+    let engine = Fine.Engine registry
+    engine, engine.Instrument (definition, key)
+
+let private instrument () =
+    instrumentOf counter
+
+/// Runs the instrumented setup in a root, as a backend does when it mounts the definition.
+let private mount (definition: TemplateComponent) (props: obj) =
+    let context =
+        {
+            OnCleanup = ignore
+            CreateId = fun () -> "test"
+        }
+
+    Api.createRoot (fun _ -> definition.Setup.Invoke (context, props))
+
+/// Runs the instrumented setup as `mount` does; the second result unmounts the instance.
+let private mountOwned (definition: TemplateComponent) (props: obj) =
+    let cleanups = ResizeArray<unit -> unit>()
+
+    let context =
+        {
+            OnCleanup = cleanups.Add
+            CreateId = fun () -> "test"
+        }
+
+    let inst = Api.createRoot (fun _ -> definition.Setup.Invoke (context, props))
+
+    inst,
+    fun () ->
+        for cleanup in cleanups do
+            cleanup ()
+
+/// The text the template shows for `inst`, read through the engine's bridge.
+let private shown (definition: TemplateComponent) (inst: obj) =
+    match definition.Root with
+    | TextSlotNode s -> unbox<string>(s.Read.Invoke inst)
+    | other -> failtest $"unexpected root %A{other}"
+
+[<Tests>]
+let tests =
+    testList
+        "Fine"
+        [
+            testCase "Rebridge re-runs setup with the new props, and the instance keeps its signals"
+            <| inGraph (fun () ->
+                let engine, d = instrument ()
+                let first = mount d (box { Props.Start = 1 })
+                (unbox<Counter> first).Count.Value <- 4
+
+                let result = engine.Rebridge (key, box { Props.Start = 10 })
+
+                Expect.equal result (Fine.Patched (0, 0, 0, 0, 1)) "one instance bridged"
+                Expect.equal (shown d first) "10:4" "setup read Start = 10, and Count is still 4")
+
+            testCase "Rebridge of a key with no live instance bridges nothing"
+            <| inGraph (fun () ->
+                let engine, _ = instrument ()
+                Expect.equal (engine.Rebridge ("Tests.unknown", box { Props.Start = 1 })) (Fine.Patched (0, 0, 0, 0, 0)) "unknown key"
+                Expect.equal (engine.Rebridge (key, box { Props.Start = 1 })) (Fine.Patched (0, 0, 0, 0, 0)) "nothing mounted")
+
+            testCase "Patch with a redefined props type gives the bridge the new props, and Count is kept"
+            <| inGraph (fun () ->
+                let engine, d = instrument ()
+                let first = mount d (box { Props.Start = 1 })
+                (unbox<Counter> first).Count.Value <- 4
+
+                let result =
+                    try
+                        Ok (engine.Patch (key, redefined, true, ValueSome (box { RedefinedProps.Start = 20 })))
+                    with :? InvalidCastException as e ->
+                        Error e.Message
+
+                match result with
+                | Ok (Fine.Patched (_, _, _, _, bridged)) -> Expect.equal bridged 1 "one instance bridged"
+                | other -> failtest $"expected Patched, got %A{other}"
+
+                Expect.equal (shown d first) "20:4" "setup read the redefined props, and Count is still 4")
+
+            testCase "Patch with a new props object and the same code bridges the instance"
+            <| inGraph (fun () ->
+                let engine, d = instrument ()
+                let first = mount d (box { Props.Start = 1 })
+                (unbox<Counter> first).Count.Value <- 4
+
+                let result =
+                    engine.Patch (key, counter, false, ValueSome (box { Props.Start = 30 }))
+
+                Expect.equal result (Fine.Patched (0, 0, 0, 0, 1)) "one instance bridged"
+                Expect.equal (shown d first) "30:4" "setup read Start = 30, and Count is still 4")
+
+            testCase "Patch with the instance's own props object and the same code is unchanged"
+            <| inGraph (fun () ->
+                let engine, d = instrument ()
+                let props = box { Props.Start = 1 }
+                let first = mount d props
+
+                Expect.equal (engine.Patch (key, counter, false, ValueSome props)) Fine.Unchanged "same reference"
+                Expect.equal (shown d first) "1:0" "the first setup run is still current")
+
+            testCase "a reader edit under the three-argument Patch re-runs that reader and leaves the other slot alone"
+            <| inGraph (fun () ->
+                let otherRuns = ref 0
+
+                let make (first: Counter -> string) : Component<Props> =
+                    Component.template
+                        (fun _ (p: Props) -> counterOf p.Start)
+                        (fragment
+                            [|
+                                text first
+                                text (fun (c: Counter) ->
+                                    otherRuns.Value <- otherRuns.Value + 1
+                                    string c.Count.Value)
+                            |])
+
+                let before = make (fun _ -> "a")
+                let after = make (fun _ -> "b")
+                let engine, d = instrumentOf before
+                let inst = mount d (box { Props.Start = 1 })
+
+                let edited, other =
+                    match d.Root with
+                    | FragmentNode [| TextSlotNode a; TextSlotNode b |] -> a, b
+                    | root -> failtest $"unexpected root %A{root}"
+
+                // One effect per slot, as an isolated slot gets in a mounted template.
+                let editedText = ref ""
+
+                Api.createRoot (fun _ ->
+                    Api.createEffect (fun () -> editedText.Value <- unbox<string>(edited.Read.Invoke inst))
+                    Api.createEffect (fun () -> other.Read.Invoke inst |> ignore))
+
+                let runsBefore = otherRuns.Value
+                let result = engine.Patch (key, after, false)
+                Api.flush ()
+
+                Expect.equal result (Fine.Patched (0, 1, 0, 1, 0)) "one reader rebound, nothing bridged"
+                Expect.equal editedText.Value "b" "the edited reader re-ran"
+                Expect.equal otherRuns.Value runsBefore "the other slot's reader did not re-run")
+
+            testCase "after new props of a same-named redefined type, Rebridge and a new mount run the new setup"
+            <| inGraph (fun () ->
+                Expect.equal
+                    (Fingerprint.ofObject Shadow__hmr2.counter.Setup)
+                    (Fingerprint.ofObject Shadow__hmr1.counter.Setup)
+                    "the setups share a fingerprint"
+
+                let engine, d = instrumentOf Shadow__hmr1.counter
+                let first = mount d (box { Shadow__hmr1.Props.Start = 1 })
+                (unbox<Counter> first).Count.Value <- 4
+
+                let patched =
+                    engine.Patch (key, Shadow__hmr2.counter, false, ValueSome (box { Shadow__hmr2.Props.Start = 20 }))
+
+                Expect.equal patched (Fine.Patched (0, 0, 0, 0, 1)) "the new props bridge the instance"
+                Expect.equal (shown d first) "20:4" "the instance runs the new setup"
+
+                let rebridged = engine.Rebridge (key, box { Shadow__hmr2.Props.Start = 30 })
+                Expect.equal rebridged (Fine.Patched (0, 0, 0, 0, 1)) "Rebridge runs the setup the instance runs"
+                Expect.equal (shown d first) "30:4" "Rebridge took the new props"
+
+                let second = mount d (box { Shadow__hmr2.Props.Start = 40 })
+                Expect.equal (shown d second) "40:0" "a new instance runs the new setup")
+
+            testCase "a Patch whose bridge failed bridges every instance when retried with the same props"
+            <| inGraph (fun () ->
+                let failures = ref 0
+
+                let flaky: Component<Props> =
+                    Component.template
+                        (fun _ (p: Props) ->
+                            if failures.Value > 0 then
+                                failures.Value <- failures.Value - 1
+                                failwith "setup failed"
+
+                            counterOf p.Start)
+                        face
+
+                let engine, d = instrumentOf flaky
+                let a = mount d (box { Props.Start = 1 })
+                let b = mount d (box { Props.Start = 2 })
+                let props = box { Props.Start = 5 }
+
+                failures.Value <- 1
+
+                Expect.throws
+                    (fun () ->
+                        engine.Patch (key, flaky, false, ValueSome props)
+                        |> ignore)
+                    "the first bridge fails"
+
+                Expect.equal (engine.Patch (key, flaky, false, ValueSome props)) (Fine.Patched (0, 0, 0, 0, 2)) "the retry bridges both"
+                Expect.equal (shown d a) "5:0" "the instance whose bridge failed took the props"
+                Expect.equal (shown d b) "5:0" "the instance after it took the props")
+
+            testCase "Props is the props the first live instance last ran its setup with"
+            <| inGraph (fun () ->
+                let engine, d = instrument ()
+                Expect.equal (engine.Props key) ValueNone "nothing mounted"
+
+                let mounted = box { Props.Start = 1 }
+                mount d mounted |> ignore
+                Expect.isTrue (obj.ReferenceEquals ((engine.Props key).Value, mounted)) "the props of the mount"
+
+                let patched = box { Props.Start = 2 }
+
+                engine.Patch (key, counter, false, ValueSome patched)
+                |> ignore
+
+                Expect.isTrue (obj.ReferenceEquals ((engine.Props key).Value, patched)) "the props of the patch")
+
+            testCase "after Reset and Forget every later instance starts from its setup, and Restore brings the saved state back"
+            <| inGraph (fun () ->
+                let engine, d = instrument ()
+                let first, unmountFirst = mountOwned d (box { Props.Start = 1 })
+                (unbox<Counter> first).Count.Value <- 4
+
+                let saved = engine.Save ()
+                engine.Reset ()
+                engine.Forget ()
+                unmountFirst ()
+
+                let fresh = engine.Instrument (counter, key)
+                let second, unmountSecond = mountOwned fresh (box { Props.Start = 2 })
+                Expect.equal (shown fresh second) "2:0" "the fresh mount's instance"
+                unmountSecond ()
+
+                let later, unmountLater = mountOwned fresh (box { Props.Start = 3 })
+                Expect.equal (shown fresh later) "3:0" "an instance mounted after the fresh mount"
+                unmountLater ()
+
+                engine.Restore saved
+                let restored = engine.Instrument (counter, key)
+                Expect.isTrue (obj.ReferenceEquals (restored, d)) "the saved instrumented definition"
+                let back, _ = mountOwned restored (box { Props.Start = 5 })
+                Expect.equal (shown restored back) "5:4" "the saved instance's Count")
+        ]

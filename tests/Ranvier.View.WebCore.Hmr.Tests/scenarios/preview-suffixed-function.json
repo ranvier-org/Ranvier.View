@@ -1,0 +1,11 @@
+[
+  { "op": "expect", "selector": "#caption", "text": "Gauge" },
+  { "op": "click", "selector": "#up", "times": 2 },
+  { "op": "expect", "selector": "#level", "text": "Level: 2" },
+
+  { "op": "edit", "name": "S1 template text of a function in a module that compiles with the Module suffix", "file": "Gauges.fs",
+    "contains": "state reset: a function's result", "find": "{ fun (g: Gauge) -> g.Caption }",
+    "replace": "{ fun (g: Gauge) -> \"Dial: \" + g.Caption }" },
+  { "op": "expect", "selector": "#caption", "text": "Dial: Gauge" },
+  { "op": "expect", "selector": "#level", "text": "Level: 0" }
+]

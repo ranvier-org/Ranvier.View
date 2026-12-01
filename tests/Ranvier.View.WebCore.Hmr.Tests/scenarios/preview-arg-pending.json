@@ -1,0 +1,25 @@
+[
+  { "op": "expect", "selector": "#tag", "text": "Tag: none" },
+  { "op": "click", "selector": "#hit", "times": 2 },
+  { "op": "expect", "selector": "#hits", "text": "Hits: 2" },
+
+  { "op": "edit", "name": "A1 the open props file sets a field that the props type does not have",
+    "file": "../props/PreviewLib.Cards.framed.fs", "contains": "waiting for the project to reload",
+    "find": "{ Start = p.Value(\"start\", Knob.int, 0) }", "replace": "{ Start = p.Value(\"start\", Knob.int, 0); Extra = 1 }" },
+
+  { "op": "edit", "name": "A2 a new element in the row's template while the props file fails", "file": "Cards.fs",
+    "error": true,
+    "find": "span (span.id \"hits\") {", "replace": "span (span.id \"extra\") { \"extra\" }\n            span (span.id \"hits\") {" },
+  { "op": "expect", "selector": "#hits", "text": "Hits: 2" },
+
+  { "op": "knob", "path": "arg:tag", "value": "\"red\"", "contains": "waiting for the project to reload" },
+  { "op": "expect", "selector": "#tag", "text": "Tag: none" },
+  { "op": "expect", "selector": "#hits", "text": "Hits: 2" },
+
+  { "op": "edit", "name": "A3 the props file drops the field", "file": "../props/PreviewLib.Cards.framed.fs",
+    "contains": "state reset: a function's result",
+    "find": "; Extra = 1 }", "replace": " }" },
+  { "op": "expect", "selector": "#tag", "text": "Tag: red" },
+  { "op": "expect", "selector": "#extra", "text": "extra" },
+  { "op": "expect", "selector": "#hits", "text": "Hits: 0" }
+]

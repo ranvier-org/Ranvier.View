@@ -1,0 +1,17 @@
+[
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "F1 a new element, and a setup that throws on mount", "file": "Counter.fs",
+    "error": true, "contains": "setup broke",
+    "find": "(fun _ (props: CounterProps) -> props)", "replace": "(fun _ (_: CounterProps) -> failwith \"setup broke\")",
+    "find2": "span (span.id \"label\") {", "replace2": "span (span.id \"extra\") { \"extra\" }\n            span (span.id \"label\") {" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "open", "key": "PreviewLib.Broken.broken", "error": true, "contains": "PreviewLib.Counter.counter stays mounted, with fresh knobs" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+  { "op": "knob", "path": "count", "value": 7 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 7" }
+]

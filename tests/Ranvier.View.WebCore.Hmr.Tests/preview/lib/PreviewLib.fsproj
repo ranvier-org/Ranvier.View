@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    The library the preview tests run under the preview host: one previewable component per shape. The tests copy the
+    sources to a scratch folder and pass its project file with `-project`, so the edits a scenario makes stay out of
+    this folder.
+    -->
+    <PropertyGroup>
+        <OutputType>Library</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <IsPackable>false</IsPackable>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="Counter.fs" />
+        <Compile Include="Members.fs" />
+        <Compile Include="ClassComp.fs" />
+        <Compile Include="Spaced.fs" />
+        <Compile Include="Secret.fs" />
+        <Compile Include="Later.fs" />
+        <Compile Include="Cards.fs" />
+        <Compile Include="Theme.fs" />
+        <Compile Include="Accent.fs" />
+        <Compile Include="Gauges.fs" />
+        <Compile Include="Widgets/Tile.fs" />
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../../../src/Ranvier.View/Ranvier.View.fsproj" />
+    </ItemGroup>
+</Project>

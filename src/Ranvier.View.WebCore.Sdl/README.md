@@ -176,7 +176,7 @@ window ahead of the page's regions.
 | --- | --- |
 | `Graph` | The graph holding `Placement` and `Focused`. A computation on another graph reads their first value and never re-runs. |
 | `Placement`, `Focused` | Read-only memos on `Graph`. |
-| `Minimize`, `ToggleMaximize`, `Close`, `Show`, `Run` | Commands and the window's loop. |
+| `Minimize`, `ToggleMaximize`, `Raise`, `Close`, `Show`, `Run` | Commands and the window's loop. |
 | `ShowSystemMenu (x, y)` | The platform's window menu at a CSS position. |
 | `Title`, `SetIcon (width, height, rgba)` | Set after creation. |
 

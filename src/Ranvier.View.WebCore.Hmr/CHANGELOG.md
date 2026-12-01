@@ -2,6 +2,7 @@
 last_commit_released: fcd1d83ba13a2123fbc11bbcdb15f0a641d4047a
 depends_on:
   - ../Ranvier.View.WebCore.Sdl/
+  - ../Ranvier.View.Preview/
 updaters:
   - regex:
       file: Ranvier.View.WebCore.Hmr.fsproj

@@ -1621,6 +1621,10 @@ type Window
     member _.Show() =
         SDL3.SDL_ShowWindow window |> ignore
 
+    /// <summary>Raises the window above other windows and requests input focus.</summary>
+    member _.Raise() =
+        SDL3.SDL_RaiseWindow window |> ignore
+
     /// <summary>Minimizes the window.</summary>
     member _.Minimize() =
         SDL3.SDL_MinimizeWindow window |> ignore

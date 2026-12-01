@@ -1,0 +1,13 @@
+[
+  { "op": "click", "selector": "#inc", "times": 3 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+
+  { "op": "edit", "name": "L1 the props type, which a type of a later file uses", "file": "Counter.fs", "contains": "Later.fs",
+    "find": "type CounterProps = { Count: Signal<int>; Label: string }",
+    "replace": "type CounterProps =\n    { Count: Signal<int>; Label: string }\n\n    member p.Caption = (if p.Label = \"\" then \"Taps\" else p.Label)",
+    "find2": "(if p.Label = \"\" then \"Clicks\" else p.Label)", "replace2": "p.Caption" },
+  { "op": "expect", "selector": "#label", "text": "Taps: 3" },
+
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Taps: 4" }
+]

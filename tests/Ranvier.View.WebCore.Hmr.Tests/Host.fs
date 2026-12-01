@@ -1,4 +1,4 @@
-/// Runs the fixture app under the hot reload host and reads the outcome of each scenario step.
+/// Runs the fixture app or the preview harness under the hot reload host and reads the outcome of each scenario step.
 module Ranvier.View.WebCore.Hmr.Tests.Host
 
 open System
@@ -20,27 +20,37 @@ type Run =
         Log: string
         /// The scratch copy of the fixture the run edited.
         Scratch: string
+        /// The host's exit code; -1 for a host killed after the timeout.
+        ExitCode: int
     }
 
 let private timeout = TimeSpan.FromMinutes 4.0
 
-/// Plays `scenarios/<scenario>.json` against a scratch copy of the fixture, in a hidden window on the software
-/// renderer. A host that prints no results within four minutes is killed and yields no steps.
-let run (scenario: string) : Run =
-    let beside = AppContext.BaseDirectory
+let private scratchFolder () =
+    Path.Combine (Path.GetTempPath (), "ranvier-hmr-tests", Guid.NewGuid().ToString "N")
 
-    let scratch =
-        Path.Combine (Path.GetTempPath (), "ranvier-hmr-tests", Guid.NewGuid().ToString "N")
+/// Copies the files of `from` beside the tests, and its subfolders, into `into`, a new folder.
+let private copyFiles (from: string) (into: string) =
+    let source = Path.Combine (AppContext.BaseDirectory, from)
 
-    let sources = Path.Combine (scratch, "fixture")
-    Directory.CreateDirectory sources |> ignore
+    for file in Directory.GetFiles (source, "*", SearchOption.AllDirectories) do
+        let target = Path.Combine (into, Path.GetRelativePath (source, file))
 
-    for file in Directory.GetFiles (Path.Combine (beside, "fixture")) do
-        File.Copy (file, Path.Combine (sources, Path.GetFileName file))
+        Directory.CreateDirectory (Path.GetDirectoryName target)
+        |> ignore
 
+        File.Copy (file, target)
+
+/// Copies `scenarios/<scenario>.json` into `scratch` and returns the copy's path.
+let private copyScenario (scratch: string) (scenario: string) =
     let script = Path.Combine (scratch, scenario + ".json")
-    File.Copy (Path.Combine (beside, "scenarios", scenario + ".json"), script)
+    File.Copy (Path.Combine (AppContext.BaseDirectory, "scenarios", scenario + ".json"), script)
+    script
 
+/// Runs `dotnet <arguments>` in `scratch`, with the variables `env` added to its environment, and reads the results the
+/// bench writes under `scratch/results`. A host that prints no results within four minutes is killed and yields no
+/// steps.
+let private launch (scratch: string) (env: (string * string) list) (arguments: string list) : Run =
     let info =
         ProcessStartInfo (
             "dotnet",
@@ -51,24 +61,19 @@ let run (scenario: string) : Run =
             WorkingDirectory = scratch
         )
 
-    for argument in
-        [
-            Path.Combine (beside, "HmrFixture.dll")
-            "dev"
-            "-hidden"
-            "-software"
-            "-sources"
-            sources
-            "-bench"
-            script
-        ] do
+    for argument in arguments do
         info.ArgumentList.Add argument
+
+    for name, value in env do
+        info.Environment[name] <- value
 
     use host = Process.Start info
     let output = host.StandardOutput.ReadToEndAsync ()
     let errors = host.StandardError.ReadToEndAsync ()
 
-    if not (host.WaitForExit timeout) then
+    let exited = host.WaitForExit timeout
+
+    if not exited then
         host.Kill true
         host.WaitForExit ()
 
@@ -96,7 +101,170 @@ let run (scenario: string) : Run =
         Steps = steps
         Log = log
         Scratch = scratch
+        ExitCode = if exited then host.ExitCode else -1
     }
+
+/// Plays `scenarios/<scenario>.json` against a scratch copy of the fixture, in a hidden window on the software
+/// renderer.
+let run (scenario: string) : Run =
+    let scratch = scratchFolder ()
+    let sources = Path.Combine (scratch, "fixture")
+    copyFiles "fixture" sources
+    let script = copyScenario scratch scenario
+
+    launch
+        scratch
+        []
+        [
+            Path.Combine (AppContext.BaseDirectory, "HmrFixture.dll")
+            "dev"
+            "-hidden"
+            "-software"
+            "-sources"
+            sources
+            "-bench"
+            script
+        ]
+
+/// Plays `scenarios/<scenario>.json` against the preview harness with the component `key` open, over a scratch copy
+/// of `preview/lib` and `preview/props`, in a hidden window on the software renderer. The host also takes the
+/// arguments `extra` and the variables `env scratch`, for the scratch folder `scratch`, which `prepare` receives first.
+let runPreviewWith (extra: string list) (env: string -> (string * string) list) (prepare: string -> unit) (scenario: string) (key: string) : Run =
+    let scratch = scratchFolder ()
+    let lib = Path.Combine (scratch, "lib")
+    let props = Path.Combine (scratch, "props")
+    copyFiles (Path.Combine ("preview", "lib")) lib
+    copyFiles (Path.Combine ("preview", "props")) props
+    let script = copyScenario scratch scenario
+    prepare scratch
+
+    launch
+        scratch
+        (env scratch)
+        [
+            Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll")
+            "-project"
+            Path.Combine (lib, "PreviewLib.fsproj")
+            "-props"
+            props
+            "-open"
+            key
+            "-hidden"
+            "-software"
+            "-bench"
+            script
+            yield! extra
+        ]
+
+/// Plays `scenarios/<scenario>.json` against the preview harness with the component `key` open, over a scratch copy
+/// of `preview/lib` and `preview/props`, in a hidden window on the software renderer.
+let runPreview (scenario: string) (key: string) : Run =
+    runPreviewWith [] (fun _ -> []) ignore scenario key
+
+/// A preview harness running in the background over a scratch copy of `preview/lib` and `preview/props`.
+type Running =
+    {
+        Process: Process
+        /// The scratch copy of `preview/lib`.
+        Lib: string
+        /// The scratch copy of `preview/props`.
+        Props: string
+        Scratch: string
+        /// The name of the host's pipe.
+        Pipe: string
+        Output: Text.StringBuilder
+    }
+
+    /// The host's standard output and standard error so far.
+    member r.Log = lock r.Output (fun () -> r.Output.ToString ())
+
+/// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
+/// renderer, over a scratch copy of `preview/lib` and `preview/props`. The host also takes the arguments `extra` and
+/// the variables `env scratch`, for the scratch folder `scratch`, which `prepare` receives first. The caller stops it
+/// with `stop`.
+let startPreviewWith (extra: string list) (env: string -> (string * string) list) (prepare: string -> unit) (key: string) (pipe: string) : Running =
+    let scratch = scratchFolder ()
+    let lib = Path.Combine (scratch, "lib")
+    let props = Path.Combine (scratch, "props")
+    copyFiles (Path.Combine ("preview", "lib")) lib
+    copyFiles (Path.Combine ("preview", "props")) props
+    prepare scratch
+
+    let info =
+        ProcessStartInfo (
+            "dotnet",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = scratch
+        )
+
+    for argument in
+        [
+            Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll")
+            "-project"
+            Path.Combine (lib, "PreviewLib.fsproj")
+            "-props"
+            props
+            "-open"
+            key
+            "-pipe"
+            pipe
+            "-hidden"
+            "-software"
+            yield! extra
+        ] do
+        info.ArgumentList.Add argument
+
+    for name, value in env scratch do
+        info.Environment[name] <- value
+
+    let output = Text.StringBuilder ()
+
+    let append (line: string) =
+        if not (isNull line) then
+            lock output (fun () -> output.AppendLine line |> ignore)
+
+    let host = new Process (StartInfo = info)
+    host.OutputDataReceived.Add (fun e -> append e.Data)
+    host.ErrorDataReceived.Add (fun e -> append e.Data)
+    host.Start () |> ignore
+    host.BeginOutputReadLine ()
+    host.BeginErrorReadLine ()
+
+    {
+        Process = host
+        Lib = lib
+        Props = props
+        Scratch = scratch
+        Pipe = pipe
+        Output = output
+    }
+
+/// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
+/// renderer, over a scratch copy of `preview/lib` and `preview/props`. The caller stops it with `stop`.
+let startPreview (key: string) (pipe: string) : Running =
+    startPreviewWith [] (fun _ -> []) ignore key pipe
+
+/// Kills the host when it still runs, and deletes the scratch copy when `passed`.
+let stop (passed: bool) (running: Running) =
+    if not running.Process.HasExited then
+        running.Process.Kill true
+        running.Process.WaitForExit ()
+
+    running.Process.Dispose ()
+
+    if passed then
+        try
+            Directory.Delete (running.Scratch, true)
+        with _ ->
+            ()
+
+/// Fails with the host's log unless it exited with `code`.
+let expectExit (code: int) (run: Run) =
+    if run.ExitCode <> code then
+        failwith $"The host exited with {run.ExitCode}, not {code}.\nHost log:\n{run.Log}\nScratch copy: {run.Scratch}"
 
 /// Fails with every failed step and the host's log, or deletes the scratch copy when all steps passed.
 let expectAllPassed (run: Run) =

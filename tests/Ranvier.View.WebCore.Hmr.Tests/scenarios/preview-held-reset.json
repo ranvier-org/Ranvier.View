@@ -1,0 +1,19 @@
+[
+  { "op": "expect", "selector": "#tag", "text": "Tag: none" },
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "H1 the open props file sets a field that the props type does not have",
+    "file": "../props/PreviewLib.Cards.tagged.fs", "contains": "waiting for the project to reload",
+    "find": "{ Start = p.Value(\"start\", Knob.int, 0) }", "replace": "{ Start = p.Value(\"start\", Knob.int, 0); Extra = 1 }" },
+
+  { "op": "edit", "name": "H2 reader text of the function's component while the props file fails", "file": "Cards.fs",
+    "error": true, "find": "\"Tag: \"", "replace": "\"Tagged: \"" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "edit", "name": "H3 the props file drops the field", "file": "../props/PreviewLib.Cards.tagged.fs",
+    "contains": "state reset: a function's result",
+    "find": "; Extra = 1 }", "replace": " }" },
+  { "op": "expect", "selector": "#tag", "text": "Tagged: none" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" }
+]

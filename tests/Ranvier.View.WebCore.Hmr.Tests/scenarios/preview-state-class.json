@@ -1,0 +1,14 @@
+[
+  { "op": "expect", "selector": "#title", "text": "Tally" },
+  { "op": "click", "selector": "#inc", "times": 3 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+
+  { "op": "edit", "name": "C1 template text of an ofClass type", "file": "ClassComp.fs",
+    "contains": "1 bridged", "find": "{ \"+\" }", "replace": "{ \"Add\" }" },
+  { "op": "expect", "selector": "#inc", "text": "Add" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+  { "op": "expect", "selector": "#title", "text": "Tally" },
+
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 4" }
+]

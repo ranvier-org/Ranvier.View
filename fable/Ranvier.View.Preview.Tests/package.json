@@ -1,0 +1,12 @@
+{
+  "name": "ranvier-view-preview-tests",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "compile": "dotnet fickl Fable.Ranvier.View.Preview.Tests.fsproj --outDir generated --configuration Release",
+    "test": "npm run compile && node --test frames.test.mjs session.test.mjs"
+  }
+}

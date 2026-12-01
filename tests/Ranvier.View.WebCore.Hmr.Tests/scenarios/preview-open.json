@@ -1,0 +1,28 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+  { "op": "knob", "path": "count", "value": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "open", "key": "PreviewLib.Members.Board" },
+  { "op": "expect", "selector": "#title", "text": "Board" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 1" },
+
+  { "op": "open", "key": "PreviewLib.ClassComp.Tally" },
+  { "op": "expect", "selector": "#title", "text": "Tally" },
+
+  { "op": "open", "key": "PreviewLib.Spaced.Badges.badge" },
+  { "op": "expect", "selector": "#title", "text": "Badge" },
+
+  { "op": "open", "key": "PreviewLib.Nothing.here", "error": true },
+  { "op": "expect", "selector": "#title", "text": "Badge" },
+
+  { "op": "open", "key": "PreviewLib.Broken.broken", "error": true, "contains": "PreviewLib.Spaced.Badges.badge stays mounted" },
+  { "op": "expect", "selector": "#title", "text": "Badge" },
+  { "op": "knob", "path": "text", "value": "\"Shiny\"", "contains": "bridged" },
+  { "op": "expect", "selector": "#title", "text": "Shiny" },
+
+  { "op": "open", "key": "PreviewLib.Counter.counter" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" }
+]

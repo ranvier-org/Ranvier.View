@@ -1,0 +1,9 @@
+[
+  { "op": "edit", "name": "P1 the props file of another component stops compiling",
+    "file": "../props/PreviewLib.Members.Board.fs",
+    "find": "Start = p.Value(\"start\", Knob.int, 0)", "replace": "Start = p.Value(\"start\", Knob.int, \"zero\")" },
+
+  { "op": "edit", "name": "P2 template text of the open component", "file": "Counter.fs",
+    "contains": "1 bridged", "find": "{ \"+\" }", "replace": "{ \"Add\" }" },
+  { "op": "expect", "selector": "#inc", "text": "Add" }
+]
