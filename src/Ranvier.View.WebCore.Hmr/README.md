@@ -53,7 +53,7 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | --- | --- |
 | `-project <fsproj>` | The project to reload. It may be a library, which has no entry file, so each of its sources reloads. |
 | `-props <dir>` | A folder of props files: F# files that each define a `Preview` of [Ranvier.View.Preview](../Ranvier.View.Preview/README.md), as `let preview: Preview = Preview.create "<key>" (fun p -> ...)`. Each is evaluated in FSI after the project's FSI baseline, and again when it changes. |
-| `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value, or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
+| `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value or function, with the module's compiled name (`CounterModule` for a module beside a type `Counter`), or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
 | `-pipe <name>` | The named pipe to the editor (see "The pipe"). |
 | `-css` | Extracts the project's CSS with `ranvier-css-compile` (see "Styles"). |
 | `-size <w>x<h>` | The window's size in CSS pixels. The default is `480x640`. |
@@ -110,6 +110,12 @@ the open props file fails, the window keeps its last render.
   helper it uses in another file can be stale until that helper's file is evaluated.
 - Edits saved while the host warms up become part of its starting snapshot, and the running code misses them until that
   declaration changes again. Wait for `status ready` before saving.
+- A component instance of a class (an `ofClass` type, or a class that a setup returns) carries its signals across a
+  reload, but a signal held in a private field of its base class starts over.
+- A reload that resets the state, held while the open props file fails, can keep the state instead when a knob change
+  or a failed `open` mounts the preview before the props file is fixed.
+- Two sources with the same file name in different folders collide: reports, diagnostics and the reload plan tell
+  files apart by file name, so an edit to one can be reported or evaluated as the other. Give sources distinct names.
 
 ### The pipe
 

@@ -3356,8 +3356,8 @@ type Dev =
     /// <c>-software</c>, <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as under <c>Dev.Run</c>.
     /// </remarks>
     /// <returns>
-    /// 0 when the window closes, and 2 when the arguments are invalid or name a project whose assembly the host does
-    /// not load.
+    /// 0 when the window closes, 3 when an edit needs a restart (<c>Dev.RestartExitCode</c>), and 2 when the arguments
+    /// are invalid, the pipe cannot be created, or the host does not load the project's assembly.
     /// </returns>
     static member Preview(argv: string array) : int =
         let refuse (reason: string) =
