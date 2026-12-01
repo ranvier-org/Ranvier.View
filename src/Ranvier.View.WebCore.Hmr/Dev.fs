@@ -271,6 +271,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// not checked by declaration. Window thread: the key of an open that failed for its props file while no component
     /// was open, which mounts once that file loads.
     let propsState = Dictionary<string, PreviewMode.PropsStatus>()
+    /// Preview mode, worker thread: the preview each props file defined at its last evaluation, with the file's text
+    /// then and the count of whole-file evaluations then.
+    let propsLoaded = Dictionary<string, struct (string * int * Preview)>()
+    /// Worker thread: the number of sources evaluated whole so far. Such an evaluation defines the names of the
+    /// source's module again in FSI, which a props file evaluated afterwards binds to.
+    let mutable wholeEvals = 0
     let unreadNoted = HashSet<string>()
     let mutable wanted: string option = None
     /// Preview mode, worker thread: queues the report of the open that `-open` asked for, once the warm-up has ended.
@@ -1224,6 +1230,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 + " (names qualified with a reloaded module bind to the build)"
             | result -> result, "lets-only eval" + note
         | _ ->
+            wholeEvals <- wholeEvals + 1
             let result = fsi.Value.Load f
 
             match result, Delivery.declarations f text with
@@ -1251,11 +1258,23 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | DevMode.Preview args -> PreviewMode.isPropsFile args.Props path
         | DevMode.App _ -> false
 
-    /// Evaluates a props file in FSI, after the project's files, and returns the preview it defines.
-    let loadProps (file: string) : Result<Preview, string list> =
-        match fsi.Value.Load file with
-        | Ok e -> PreviewMode.previewOf file e
-        | Error errors -> Error errors
+    /// Returns the preview the props file `file` defines, whose text is `text`. The file is evaluated in FSI, after the
+    /// project's files, unless it defined a preview at its last evaluation, with this text, and no source was evaluated
+    /// whole since: its names then bind as they did, and that preview stands.
+    let loadProps (file: string) (text: string) : Result<Preview, string list> =
+        match propsLoaded.TryGetValue file with
+        | true, (struct (seen, evals, preview)) when seen = text && evals = wholeEvals -> Ok preview
+        | _ ->
+            let loaded =
+                match fsi.Value.Load file with
+                | Ok e -> PreviewMode.previewOf file e
+                | Error errors -> Error errors
+
+            match loaded with
+            | Ok preview -> propsLoaded[file] <- struct (text, wholeEvals, preview)
+            | Error _ -> propsLoaded.Remove file |> ignore
+
+            loaded
 
     /// The props file that defines the preview of `key`: the file it last loaded from, or else `<key>.fs`.
     let propsFileFor (key: string) : string option =
@@ -1284,6 +1303,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         lastText.Remove file |> ignore
         waitingProps.Remove file |> ignore
         propsState.Remove file |> ignore
+        propsLoaded.Remove file |> ignore
 
         for key in
             propsFileOf
@@ -1337,7 +1357,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             | Some text ->
                 lastText[f] <- text
 
-                match loadProps f with
+                match loadProps f text with
                 | Ok p ->
                     waitingProps.Remove f |> ignore
                     propsState.Remove f |> ignore
@@ -2282,7 +2302,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             | Some text ->
                 lastText[f] <- text
 
-                match loadProps f with
+                match loadProps f text with
                 | Ok p ->
                     propsFileOf[p.Key] <- f
                     loaded.Add p
