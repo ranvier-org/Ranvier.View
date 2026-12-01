@@ -638,6 +638,35 @@ let tests =
                     write client """{"t":"close"}"""
                     exits host 0 10.0)
 
+            testCase "saves into the props folder while the host closes leave its exit code 0"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+
+                    // Each save arms the host's 10 ms reload timer, so one fires while the host shuts down. The text stays the
+                    // same: the saves reload nothing.
+                    let board = Path.Combine (host.Props, "PreviewLib.Members.Board.fs")
+                    let text = File.ReadAllText board
+                    use saving = new CancellationTokenSource ()
+
+                    let saver =
+                        Tasks.Task.Run (fun () ->
+                            while not saving.IsCancellationRequested do
+                                try
+                                    File.WriteAllText (board, text)
+                                with :? IOException ->
+                                    ()
+
+                                Thread.Sleep 20)
+
+                    try
+                        Thread.Sleep 200
+                        editor.Send """{"t":"close"}"""
+                        exits host 0 30.0
+                    finally
+                        saving.Cancel ()
+                        saver.Wait ())
+
             testCase "a client that never reads leaves the host to exit with 3 on a restart"
             <| fun () ->
                 withSilentClient "PreviewLib.Secret.secret" (fun host _ ->

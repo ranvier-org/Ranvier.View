@@ -2369,22 +2369,34 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         Error $"{key}: {e.Message}"
                 )
 
+    /// Queues `item` for the reload worker; false once the queue has closed, as the host shuts down.
+    let enqueue (item: Work) : bool =
+        try
+            work.Add item
+            true
+        with
+        | :? InvalidOperationException
+        | :? ObjectDisposedException -> false
+
     /// Opens the preview of `key` on the worker thread, after the reloads queued before it, and waits for the outcome.
     /// Called from any thread but the worker's.
     let requestOpen (key: string) : Result<string, string> =
         use finished = new ManualResetEventSlim false
         let outcome = ref (Error $"{key}: the reload worker stopped")
 
-        work.Add (
-            Open (
-                key,
-                fun result ->
-                    outcome.Value <- result
-                    finished.Set ()
+        let queued =
+            enqueue (
+                Open (
+                    key,
+                    fun result ->
+                        outcome.Value <- result
+                        finished.Set ()
+                )
             )
-        )
 
-        finished.Wait ()
+        if queued then
+            finished.Wait ()
+
         outcome.Value
 
     // -----------------------------------------------------------------------------------------------------------
@@ -2532,7 +2544,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         | _ -> Int64.MaxValue)
                     |> List.min
 
-                work.Add (Batch (files, first)))
+                enqueue (Batch (files, first)) |> ignore)
 
     let onChange (path: string) =
         let full = Path.GetFullPath path
@@ -2542,7 +2554,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             || isPropsFile full
         then
             pending.TryAdd (full, Time.now ()) |> ignore
-            flush.Change (10, Timeout.Infinite) |> ignore
+
+            try
+                flush.Change (10, Timeout.Infinite) |> ignore
+            with :? ObjectDisposedException ->
+                // The timer is disposed as the host shuts down.
+                ()
 
     // -----------------------------------------------------------------------------------------------------------
     // Bench: scripted edits against the live window
@@ -3159,6 +3176,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             phase.Value <- "step"
 
         running.Value <- false
+
+        // The watchers and the reload timer stop before the worker's queue closes, so a save while the host closes leaves
+        // its exit code.
+        for w in watchers do
+            w.Dispose ()
+
+        flush.Dispose ()
         stopCss ()
         unmount ()
         work.CompleteAdding ()
