@@ -21,6 +21,7 @@
     <Project Path="src/Ranvier.View.WebCore/Ranvier.View.WebCore.fsproj" />
     <Project Path="src/Ranvier.View.WebCore.Sdl/Ranvier.View.WebCore.Sdl.fsproj" />
     <Project Path="src/Ranvier.View.WebCore.Hmr/Ranvier.View.WebCore.Hmr.fsproj" />
+    <Project Path="src/Ranvier.View.Preview/Ranvier.View.Preview.fsproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Ranvier.Dom.Generate/Ranvier.Dom.Generate.fsproj" />
@@ -34,7 +35,9 @@
     <Project Path="tests/Ranvier.View.WebCore.Hmr.Tests/Ranvier.View.WebCore.Hmr.Tests.fsproj" />
     <Project Path="tests/Ranvier.View.WebCore.Hmr.Tests/fixture/HmrFixture.fsproj" />
     <Project Path="tests/Ranvier.View.WebCore.AotSmoke/Ranvier.View.WebCore.AotSmoke.fsproj" />
+    <Project Path="tests/Ranvier.View.Preview.Tests/Ranvier.View.Preview.Tests.fsproj" />
     <Project Path="fable/Ranvier.View.Anime.Tests/Ranvier.View.Anime.Tests.fsproj" />
+    <Project Path="fable/Ranvier.View.Preview.Tests/Ranvier.View.Preview.Tests.fsproj" />
   </Folder>
   <Folder Name="/experiments/Ranvier.View.Checks/">
     <Project Path="experiments/Ranvier.View.Checks/RepresentationChecks.fsproj" />

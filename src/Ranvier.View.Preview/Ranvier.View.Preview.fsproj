@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+    The pipe protocol between the preview host and the editor extension. Protocol.fs depends on FSharp.Core alone: the
+    extension compiles a copy of it with Fable, so the package ships it as a Fable source.
+    -->
+    <PropertyGroup>
+        <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
+        <OutputType>Library</OutputType>
+        <RootNamespace>Ranvier.View.Preview</RootNamespace>
+        <AssemblyName>Ranvier.View.Preview</AssemblyName>
+        <PackageId>Ranvier.View.Preview</PackageId>
+        <!-- The traced build packs as Ranvier.View.Preview.Traced and depends on the traced view package. -->
+        <PackageId Condition="'$(RanvierTrace)' == 'true'">Ranvier.View.Preview.Traced</PackageId>
+        <Title>Ranvier.View.Preview</Title>
+        <Description>The live component preview of Ranvier.View: the pipe protocol, the knob model and the reflection the preview host and the editor extension share. Applications never reference it.</Description>
+        <Description Condition="'$(RanvierTrace)' == 'true'">The traced build of Ranvier.View.Preview, the live component preview of Ranvier.View. Depends on Ranvier.View.Traced.</Description>
+        <PackageTags>reactive;signals;view;preview;hot-reload;fsharp</PackageTags>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageReleaseNotes>Alpha release. The API may change before 1.0.</PackageReleaseNotes>
+        <!-- Set by ShipIt from CHANGELOG.md. -->
+        <Version>0.0.0</Version>
+        <AssemblyVersion>0.0.0.0</AssemblyVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Protocol.fs" />
+        <None Include="README.md" Pack="true" PackagePath="\" />
+        <None Include="../../brand/icon/ranvier-icon.png" Pack="true" PackagePath="\" Visible="false" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../Ranvier.View/Ranvier.View.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Ranvier.View.Preview.Tests" />
+        <InternalsVisibleTo Include="Ranvier.View.WebCore.Hmr" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(RanvierTrace)' == 'true'">
+        <AssemblyMetadata Include="RanvierTrace" Value="true" />
+    </ItemGroup>
+
+</Project>

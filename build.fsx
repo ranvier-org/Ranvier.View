@@ -16,6 +16,7 @@ module Spec =
     let sources =
         [
             "src/Ranvier.View/Ranvier.View.fsproj"
+            "src/Ranvier.View.Preview/Ranvier.View.Preview.fsproj"
             "src/Ranvier.View.Dom/Ranvier.View.Dom.fsproj"
             "src/Ranvier.View.Anime/Ranvier.View.Anime.fsproj"
             "src/Fable.Ranvier.View.Anime/Fable.Ranvier.View.Anime.fsproj"

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+    The frame codec of Protocol.fs compiled with Fable and run under the Node test runner (npm test), and built on .NET
+    over the same source. The VS Code extension compiles a copy of Protocol.fs on its own, so the file is compiled here
+    without the package around it.
+    -->
+    <PropertyGroup>
+        <OutputType>Library</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <IsPackable>false</IsPackable>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="../../src/Ranvier.View.Preview/Protocol.fs" Link="Protocol.fs" />
+        <Compile Include="FrameChecks.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Update="FSharp.Core" Version="10.1.401" />
+    </ItemGroup>
+
+</Project>

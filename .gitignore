@@ -55,3 +55,4 @@ proofs/differential/driver.exe
 proofs/site/output/
 proofs/site/.work/
 
+/fable/**/generated/
