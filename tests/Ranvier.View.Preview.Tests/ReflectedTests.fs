@@ -64,24 +64,29 @@ let private Hid = "Ranvier.View.Preview.Tests.ReflectedTests.Hidden"
 [<Literal>]
 let private Fx = "Ranvier.View.Preview.Tests.ReflectedTests.Fixtures"
 
+[<Sealed; AbstractClass>]
+type private Mount<'props> =
+    static member Html(definition: TemplateComponent, props: obj) : string =
+        Server.render Server.Options.defaults (definition :?> Component<'props>) (unbox<'props> props)
+
 let private html (definition: TemplateComponent) (props: obj) =
     let propsType = definition.GetType().GetGenericArguments().[0]
-
-    let render =
-        typeof<Server.Options>.Assembly.GetType("Ranvier.View.Server").GetMethod ("render")
-
-    render.MakeGenericMethod(propsType).Invoke (null, [| box Server.Options.defaults; box definition; props |])
-    :?> string
+    let mount = typedefof<Mount<_>>.MakeGenericType propsType
+    mount.GetMethod("Html", BindingFlags.Static ||| BindingFlags.Public ||| BindingFlags.NonPublic).Invoke (null, [| box definition; props |]) :?> string
 
 let private props (name: string) (count: int) =
     Reflected.record (Fx + ".Props") [| box name; box count |]
 
-let private dynamicType (assemblyName: string) (typeName: string) =
+let private dynamicTypes (assemblyName: string) (typeNames: string list) =
     let assembly =
         AssemblyBuilder.DefineDynamicAssembly (AssemblyName assemblyName, AssemblyBuilderAccess.Run)
 
     let module' = assembly.DefineDynamicModule assemblyName
-    module'.DefineType(typeName, TypeAttributes.Public).CreateType ()
+
+    [ for typeName in typeNames -> module'.DefineType(typeName, TypeAttributes.Public).CreateType () ]
+
+let private dynamicType assemblyName typeName =
+    List.head (dynamicTypes assemblyName [ typeName ])
 
 [<Tests>]
 let tests =
@@ -170,6 +175,39 @@ let tests =
                 Expect.equal (Reflected.resolver ("N" + id + ".M.T")) shadow "FSI_0002 copy wins"
                 Expect.notEqual (Reflected.resolver ("N" + id + ".M.T")) plain "not the older one"
                 Expect.equal (Reflected.resolver ("FSI_0009.N" + id + ".M.T")) shadow "a prefixed request normalises too")
+
+            testCase "the default resolver ranks a higher interaction above a newer assembly" (fun () ->
+                let id = Guid.NewGuid().ToString "N"
+                let n = "N" + id + ".M.T"
+                let high = dynamicType ("High" + id) ("FSI_0003." + n)
+                dynamicType ("Low" + id) ("FSI_0002." + n) |> ignore
+                Expect.equal (Reflected.resolver n) high "FSI_0003 in the older assembly")
+
+            testCase "the default resolver ranks an interaction above a compiled type loaded later" (fun () ->
+                let id = Guid.NewGuid().ToString "N"
+                let n = "N" + id + ".M.T"
+                let fsi = dynamicType ("Fsi" + id) ("FSI_0002." + n)
+                dynamicType ("Compiled" + id) n |> ignore
+                Expect.equal (Reflected.resolver n) fsi "the FSI type")
+
+            testCase "the default resolver ranks interactions within one assembly" (fun () ->
+                let id = Guid.NewGuid().ToString "N"
+                let n = "N" + id + ".M.T"
+
+                match dynamicTypes ("One" + id) [ "FSI_0003." + n; "FSI_0002." + n ] with
+                | [ high; _ ] -> Expect.equal (Reflected.resolver n) high "FSI_0003"
+                | _ -> failwith "unreachable")
+
+            testCase "the default resolver ranks a higher shadow above a lower one at the same interaction" (fun () ->
+                let id = Guid.NewGuid().ToString "N"
+
+                match
+                    dynamicTypes
+                        ("Shadows" + id)
+                        [ "FSI_0002.N" + id + "__hmr2.T"; "FSI_0002.N" + id + "__hmr1.T" ]
+                with
+                | [ high; _ ] -> Expect.equal (Reflected.resolver ("N" + id + ".T")) high "__hmr2"
+                | _ -> failwith "unreachable")
 
             testCase "a replaced resolver is used" (fun () ->
                 let old = Reflected.resolver

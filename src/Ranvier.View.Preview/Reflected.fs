@@ -51,7 +51,7 @@ module Reflected =
         | :? ReflectionTypeLoadException as e -> e.Types |> Array.filter (fun t -> not (isNull t))
         | _ -> [||]
 
-    /// A later interaction, and a later shadow of it, ranks higher.
+    /// The FSI interaction number, then the shadow number; a compiled type with neither ranks below both.
     let private rank (t: Type) =
         let number (m: Match) =
             if m.Success then
@@ -65,20 +65,21 @@ module Reflected =
         let wanted = normalizeTypeName name
         let tail = wanted.Substring (wanted.LastIndexOf '.' + 1)
 
-        let matches (assembly: Assembly) =
-            safeTypes assembly
-            |> Array.filter (fun t ->
-                not (isNull t.FullName)
-                && t.FullName.Contains tail
-                && normalizeTypeName t.FullName = wanted)
+        let matches =
+            AppDomain.CurrentDomain.GetAssemblies ()
+            |> Array.mapi (fun index assembly ->
+                safeTypes assembly
+                |> Array.filter (fun t ->
+                    not (isNull t.FullName)
+                    && t.FullName.Contains tail
+                    && normalizeTypeName t.FullName = wanted)
+                |> Array.map (fun t -> t, index))
+            |> Array.concat
 
-        AppDomain.CurrentDomain.GetAssemblies ()
-        |> Array.rev
-        |> Array.tryPick (fun assembly ->
-            match matches assembly with
-            | [||] -> None
-            | found -> found |> Array.rev |> Array.maxBy rank |> Some)
-        |> Option.toObj
+        // The higher interaction wins whichever assembly holds it; the later-loaded assembly breaks ties.
+        match matches with
+        | [||] -> null
+        | found -> found |> Array.maxBy (fun (t, index) -> rank t, index) |> fst
 
     /// <summary>
     /// The type with a full name. By default it scans the loaded assemblies, newest first, for a type whose
