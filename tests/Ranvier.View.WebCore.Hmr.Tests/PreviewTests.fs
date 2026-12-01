@@ -138,6 +138,22 @@ let tests =
                 expectPath run "O1" [ "unchanged" ]
                 Host.expectAllPassed run
 
+            testCase "open reloads the stale files before its component's file, and the files that use their types"
+            <| fun () -> expectPreview "preview-open-stale-user" Counter
+
+            testCase "open refuses a stale file that does not compile, keeps the open component, and the host goes on"
+            <| fun () -> expectPreview "preview-open-broken-stale" Counter
+
+            testCase "a child's structural change held while the open props file fails remounts once the root gets props"
+            <| fun () ->
+                let run = Host.runPreview "preview-held-structural" "PreviewLib.Later.pair"
+                Host.expectExit 0 run
+                expectPath run "H3" [ "fallback-remount" ]
+                Host.expectAllPassed run
+
+            testCase "a function's argument that is not a scalar remounts the component fresh, and says so"
+            <| fun () -> expectPreview "preview-function-option" "PreviewLib.Cards.tagged"
+
             testCase "another component's props file that fails is logged, and the report follows the open component"
             <| fun () ->
                 let run = Host.runPreview "preview-other-props" Counter
@@ -383,6 +399,19 @@ let modeTests =
                     (PreviewMode.propsStatus errors true (fun () -> false))
                     (PreviewMode.Failed [ "P.fs(1,1): no" ])
                     "after a reload, with no pending edit"
+
+            testCase "a function's argument remounts fresh unless it is a string or a primitive"
+            <| fun () ->
+                Expect.isFalse (PreviewMode.argumentResets "arg:caption" "string") "a string"
+                Expect.isFalse (PreviewMode.argumentResets "arg:size" "int") "an int"
+                Expect.isFalse (PreviewMode.argumentResets "arg:on" "bool") "a bool"
+                Expect.isTrue (PreviewMode.argumentResets "arg:tag" "option") "an option"
+                Expect.isTrue (PreviewMode.argumentResets "arg:price" "decimal") "a decimal"
+                Expect.isTrue (PreviewMode.argumentResets "arg:mode" "choice") "a case of a union"
+                Expect.isTrue (PreviewMode.argumentResets "arg:opts.size" "int") "a field of a record argument"
+                Expect.isTrue (PreviewMode.argumentResets "arg:shape/Circle/radius" "float") "a field of a union argument"
+                Expect.isFalse (PreviewMode.argumentResets "label" "string") "a props field"
+                Expect.isFalse (PreviewMode.argumentResets "left.count" "option") "a nested props field"
 
             testCase "a restart for an undefined name says that FSI reaches only public declarations"
             <| fun () ->

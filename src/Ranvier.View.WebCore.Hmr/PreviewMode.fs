@@ -215,6 +215,19 @@ let reach
 
     entries, dropped, revived
 
+let private scalarKinds = set [ "string"; "int"; "float"; "bool"; "char" ]
+
+/// <summary>
+/// Whether a new value of the knob at <c>path</c>, of the kind <c>kind</c>, remounts a function's result fresh: an
+/// argument of the function (<c>arg:</c>) that is not a string or a primitive, or a part of such an argument. A code
+/// fingerprint holds the value of a string or a primitive that a reader closes over, and only the type of any other
+/// value.
+/// </summary>
+let argumentResets (path: string) (kind: string) : bool =
+    path.StartsWith "arg:"
+    && (path.IndexOfAny [| '.'; '/' |] >= 0
+        || not (scalarKinds.Contains kind))
+
 /// <summary>How the props files evaluated together fared.</summary>
 type PropsStatus =
     /// <summary>Every file loaded.</summary>
@@ -355,11 +368,11 @@ let knobText (value: JsonElement) : string =
 
 /// <summary>
 /// Sets the knob at <c>path</c> of the session to the JSON text <c>value</c>. A signal knob is written in place; a
-/// value knob is stored, and <c>rebuild</c> runs the preview again with it.
+/// value knob is stored, and <c>rebuild</c> runs the preview again with it, given the knob's path.
 /// </summary>
 /// <returns>"written", what <c>rebuild</c> returns, or the reason the session rejected the value.</returns>
-let setKnob (session: PreviewSession) (rebuild: unit -> string) (path: string) (value: string) : Result<string, string> =
+let setKnob (session: PreviewSession) (rebuild: string -> string) (path: string) (value: string) : Result<string, string> =
     match session.Set (path, value) with
     | Written -> Ok "written"
-    | Rebuild -> Ok (rebuild ())
+    | Rebuild -> Ok (rebuild path)
     | Rejected reason -> Error reason

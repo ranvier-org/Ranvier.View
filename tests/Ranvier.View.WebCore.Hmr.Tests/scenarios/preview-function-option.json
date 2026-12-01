@@ -1,0 +1,14 @@
+[
+  { "op": "expect", "selector": "#tag", "text": "Tag: none" },
+  { "op": "click", "selector": "#inc", "times": 2 },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+
+  { "op": "knob", "path": "arg:tag", "value": "\"red\"", "contains": "state reset: a function's result" },
+  { "op": "expect", "selector": "#tag", "text": "Tag: red" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+
+  { "op": "click", "selector": "#inc" },
+  { "op": "knob", "path": "arg:tag", "value": "\"blue\"", "contains": "state reset: a function's result" },
+  { "op": "expect", "selector": "#tag", "text": "Tag: blue" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" }
+]

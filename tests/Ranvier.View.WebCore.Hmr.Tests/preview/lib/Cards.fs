@@ -25,3 +25,17 @@ let card (caption: string) : Component<CardProps> =
             span (span.id "label") { fun (c: Card) -> "Clicks: " + string c.Clicks.Value }
             button (button.id "inc", button.onClick (fun (c: Card) _ -> c.Clicks.Value <- c.Clicks.Value + 1)) { "+" }
         })
+
+/// A tagged card that shows `tag` ("none" for `None`) through a reader that closes over it, with its own click count.
+let tagged (tag: string option) : Component<CardProps> =
+    Component.template
+        (fun _ (props: CardProps) ->
+            {
+                Caption = ""
+                Clicks = Api.createSignal props.Start
+            })
+        (div () {
+            span (span.id "tag") { fun (_: Card) -> "Tag: " + defaultArg tag "none" }
+            span (span.id "label") { fun (c: Card) -> "Clicks: " + string c.Clicks.Value }
+            button (button.id "inc", button.onClick (fun (c: Card) _ -> c.Clicks.Value <- c.Clicks.Value + 1)) { "+" }
+        })

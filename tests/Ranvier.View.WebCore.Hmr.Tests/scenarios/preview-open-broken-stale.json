@@ -1,0 +1,11 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+
+  { "op": "edit", "name": "B1 text of a component in a file after the open component's file", "file": "Later.fs",
+    "contains": "left stale", "find": "\"Pair: \"", "replace": "\"Both: \"" },
+  { "op": "edit", "name": "B2 a compile error in the stale file", "file": "Later.fs", "error": true,
+    "contains": "labelz", "find": "labels p", "replace": "labelz p" },
+
+  { "op": "open", "key": "PreviewLib.Later.pair", "error": true, "contains": "stays mounted" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" }
+]

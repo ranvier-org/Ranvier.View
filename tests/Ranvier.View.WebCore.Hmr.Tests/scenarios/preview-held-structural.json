@@ -1,0 +1,19 @@
+[
+  { "op": "expect", "selector": "#pair", "text": "Pair: /" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+
+  { "op": "edit", "name": "H1 the open props file reads a field that the props type does not have yet",
+    "file": "../props/PreviewLib.Later.pair.fs", "contains": "waiting for the project to reload",
+    "find": "Label = p.Value(\"right.label\", Knob.string, \"\") } }",
+    "replace": "Label = p.Value(\"right.label\", Knob.string, \"\") }\n              Note = p.Value(\"note\", Knob.string, \"\") }" },
+
+  { "op": "edit", "name": "H2 a new element in the child's template while the open props file fails", "file": "Counter.fs",
+    "error": true, "contains": "Note",
+    "find": "span (span.id \"label\") {", "replace": "span (span.id \"extra\") { \"extra\" }\n            span (span.id \"label\") {" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+
+  { "op": "edit", "name": "H3 the props type gains the field", "file": "Later.fs",
+    "find": "        Right: CounterProps\n", "replace": "        Right: CounterProps\n        Note: string\n" },
+  { "op": "expect", "selector": "#extra", "text": "extra" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: /" }
+]
