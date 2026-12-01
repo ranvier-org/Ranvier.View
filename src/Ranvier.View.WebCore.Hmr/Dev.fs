@@ -278,7 +278,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// Preview mode: 1 while a save of the project file waits in the worker's queue.
     let mutable projectSaved = 0
     let leftStale = HashSet<string>()
-    let declared = Dictionary<string, string * string list>()
+    let declared = Dictionary<string, struct (DateTime * int64) * string list>()
     let benching = (arg "-bench").IsSome
     /// Preview mode: the pipe to the editor, the status that ends the warm-up once it ends, and the latest status sent
     /// after it. Window thread: whether the open preview's knobs are due to the editor, the exceptions sent as faults,
@@ -1475,15 +1475,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             post { report with Detail = notes } (fun () -> "unchanged", "")
             None
 
-    /// The full names of the modules and types a source declares, parsed again when its text changes.
+    /// The full names of the modules and types a source declares, read and parsed again when the file's write time or
+    /// length changes.
     let namesOf (f: string) : string list =
-        let text = readText f
+        let info = FileInfo f
+        let written = struct (info.LastWriteTimeUtc, info.Length)
 
         match declared.TryGetValue f with
-        | true, (seen, names) when seen = text -> names
+        | true, (seen, names) when seen = written -> names
         | _ ->
-            let names = Delivery.declaredNames f text
-            declared[f] <- (text, names)
+            let names = Delivery.declaredNames f (readText f)
+            declared[f] <- (written, names)
             names
 
     /// Where the project declares the component of `key`.
