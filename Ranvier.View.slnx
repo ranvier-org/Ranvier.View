@@ -39,7 +39,7 @@
     <Project Path="tests/Ranvier.View.WebCore.AotSmoke/Ranvier.View.WebCore.AotSmoke.fsproj" />
     <Project Path="tests/Ranvier.View.Preview.Tests/Ranvier.View.Preview.Tests.fsproj" />
     <Project Path="fable/Ranvier.View.Anime.Tests/Ranvier.View.Anime.Tests.fsproj" />
-    <Project Path="fable/Ranvier.View.Preview.Tests/Ranvier.View.Preview.Tests.fsproj" />
+    <Project Path="fable/Ranvier.View.Preview.Tests/Fable.Ranvier.View.Preview.Tests.fsproj" />
   </Folder>
   <Folder Name="/experiments/Ranvier.View.Checks/">
     <Project Path="experiments/Ranvier.View.Checks/RepresentationChecks.fsproj" />
