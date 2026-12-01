@@ -283,6 +283,46 @@ let cases: (string * (unit -> unit)) list =
 
                 expectEqual (session.Stylesheets |> Array.map (fun (n, css) -> n, css ())) [| "a", "3"; "b", "2" |] "sheets")
 
+        "a run lists only the stylesheets it registered",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (
+                    dummy "k" (fun p ->
+                        p.Stylesheet ("a", fun () -> "1")
+                        p.Stylesheet ("b", fun () -> "2"))
+                )
+                |> ignore
+
+                session.Run (dummy "k" (fun p -> p.Stylesheet ("a", fun () -> "1"))) |> ignore
+                expectEqual (session.Stylesheets |> Array.map (fun (n, css) -> n, css ())) [| "a", "1" |] "sheets")
+
+        "a run calls the function it registered for a stylesheet",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (dummy "k" (fun p -> p.Stylesheet ("a", fun () -> "old"))) |> ignore
+                session.Run (dummy "k" (fun p -> p.Stylesheet ("a", fun () -> "new"))) |> ignore
+                expectEqual (session.Stylesheets |> Array.map (fun (n, css) -> n, css ())) [| "a", "new" |] "sheets")
+
+        "a build that throws keeps the previous stylesheets",
+        fun () ->
+            withSession (fun _ session ->
+                session.Run (
+                    dummy "k" (fun p ->
+                        p.Stylesheet ("a", fun () -> "1")
+                        p.Stylesheet ("b", fun () -> "2"))
+                )
+                |> ignore
+
+                let failed =
+                    try
+                        session.Run (dummy "k" (fun p -> p.Stylesheet ("c", fun () -> "3"); failwith "boom")) |> ignore
+                        false
+                    with _ ->
+                        true
+
+                expect failed "the build did not throw"
+                expectEqual (session.Stylesheets |> Array.map (fun (n, css) -> n, css ())) [| "a", "1"; "b", "2" |] "sheets")
+
         "knobs report kind, item and choices",
         fun () ->
             withSession (fun _ session ->

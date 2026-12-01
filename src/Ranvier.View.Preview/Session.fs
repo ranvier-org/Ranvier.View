@@ -55,6 +55,7 @@ type PreviewSession(graph: Graph) =
     let order = ResizeArray<string> ()
     let sheets = Dictionary<string, unit -> string> ()
     let sheetOrder = ResizeArray<string> ()
+    let mutable published: (string * (unit -> string))[] = [||]
     let log = ResizeArray<Protocol.Log> ()
     let changed = Event<string * string> ()
     // Values a Restore kept for paths no Run had registered yet.
@@ -261,9 +262,8 @@ type PreviewSession(graph: Graph) =
                 signal = entry.IsSignal
             |})
 
-    /// <summary>The stylesheets in the order they were first registered.</summary>
-    member _.Stylesheets: (string * (unit -> string))[] =
-        sheetOrder.ToArray () |> Array.map (fun name -> name, sheets.[name])
+    /// <summary>The stylesheets the last successful run registered, in the order it first registered them.</summary>
+    member _.Stylesheets: (string * (unit -> string))[] = published
 
     /// <summary>Fires with the path and the JSON text of a knob signal that code other than <c>Set</c> wrote.</summary>
     [<CLIEvent>]
@@ -288,6 +288,8 @@ type PreviewSession(graph: Graph) =
 
         key <- preview.Key
         seen.Clear ()
+        sheets.Clear ()
+        sheetOrder.Clear ()
         let context = SessionContext this :> PreviewContext
         let owner = graph.Run (fun () -> runWithOwner root (fun () -> createRoot id))
 
@@ -300,6 +302,7 @@ type PreviewSession(graph: Graph) =
 
         this.DisposeRun ()
         runOwner <- owner
+        published <- sheetOrder.ToArray () |> Array.map (fun name -> name, sheets.[name])
 
         graph.Run (fun () ->
             for path in order.ToArray () do
@@ -363,6 +366,9 @@ type PreviewSession(graph: Graph) =
 
         entries.Clear ()
         order.Clear ()
+        sheets.Clear ()
+        sheetOrder.Clear ()
+        published <- [||]
 
     interface IDisposable with
         member _.Dispose() = root.Dispose ()
