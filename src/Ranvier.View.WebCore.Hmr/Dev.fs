@@ -2752,8 +2752,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 false
 
         if warmedUp then
-            // An editor that connects later gets it with its greeting.
+            // An editor that connects later gets it with its greeting. The report of `-open` is queued before the
+            // knobs and the notes on the styles are let through, so its status is the first after `ready`.
             readyStatus |> Option.iter send
+
+            openAtStart
+            |> Option.iter (fun publish -> publish ())
+
             warmed <- true
 
             let guarded (named: string list) (item: unit -> unit) =
@@ -2786,9 +2791,6 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                     deliverFine report driftFiles true [] rootKey false
                     |> ignore)
-
-            openAtStart
-            |> Option.iter (fun publish -> publish ())
 
             ready <- true
 
@@ -3703,7 +3705,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                 beat.Value <- Time.now ()
 
-            if isPreview && warmed then
+            // A note repeats the last status, so it waits for the reports that are due.
+            if isPreview && warmed && presenting.Count = 0 then
                 publishStyleNotes ()
 
             if pipe.IsSome then
