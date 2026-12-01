@@ -1,5 +1,5 @@
 ---
-last_commit_released: fcd1d83ba13a2123fbc11bbcdb15f0a641d4047a
+last_commit_released: f1874b8cf82267fe3f298cfdb155fb8b590efedb
 depends_on:
   - ../Ranvier.View.WebCore/
 updaters:
@@ -14,6 +14,14 @@ updaters:
 # Changelog
 
 This changelog is generated from conventional commits by [EasyBuild.ShipIt](https://github.com/easybuild-org/EasyBuild.ShipIt).
+
+## 0.3.0 - 2026-12-01
+
+### 🚀 Features
+
+* *(preview)* Live component preview host (Ranvier.View.Preview, Hmr preview mode) (#221) ([f1874b8](https://github.com/ranvier-org/Ranvier.View/commit/f1874b8cf82267fe3f298cfdb155fb8b590efedb))
+
+<strong><small>[View changes on Github](https://github.com/ranvier-org/Ranvier.View/compare/fcd1d83ba13a2123fbc11bbcdb15f0a641d4047a..f1874b8cf82267fe3f298cfdb155fb8b590efedb)</small></strong>
 
 ## 0.2.8 - 2026-11-30
 
