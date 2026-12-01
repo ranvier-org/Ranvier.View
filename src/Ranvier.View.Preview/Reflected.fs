@@ -82,8 +82,9 @@ module Reflected =
         | found -> found |> Array.maxBy (fun (t, index) -> rank t, index) |> fst
 
     /// <summary>
-    /// The type with a full name. By default it scans the loaded assemblies, newest first, for a type whose
-    /// normalised name matches, and returns <c>null</c> when none does.
+    /// The type with a full name, or <c>null</c> when no loaded type has it. By default it scans every loaded assembly
+    /// for the types whose normalised name matches, and takes the one of the highest FSI interaction, then of the highest
+    /// shadow number, then of the assembly loaded last. A compiled type has neither number and ranks below both.
     /// </summary>
     let mutable resolver: string -> Type = defaultResolver
 

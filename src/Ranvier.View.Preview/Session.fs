@@ -46,7 +46,7 @@ type internal Entry =
 /// </summary>
 /// <remarks>
 /// The session holds a root scope of the graph. Signal knobs and the effects that watch them live under it, and
-/// <see cref="M:Reset"/> disposes the knobs. All members run on the thread of the graph.
+/// <c>Reset</c> disposes the knobs. All members run on the thread of the graph.
 /// </remarks>
 type PreviewSession(graph: Graph) =
     let logCap = 5000
@@ -276,10 +276,11 @@ type PreviewSession(graph: Graph) =
         items
 
     /// <summary>
-    /// Builds <c>preview</c> under a new scope of the session's root, and disposes the scope of the previous run once the build succeeds. A knob path registered earlier keeps its signal and value
-    /// when its type is the same; a different type creates it again from the initial value. A path registered for the
-    /// first time starts from a value <see cref="M:Restore"/> kept for it, when that value decodes. After the build, the
-    /// knobs that it did not register are dropped. A preview with another key than the last one starts without knobs.
+    /// Builds <c>preview</c> under a new scope of the session's root, and disposes the scope of the previous run once the
+    /// build succeeds. A knob path registered earlier keeps its signal and value when its type is the same; a different
+    /// type creates it again from the initial value. A path registered for the first time starts from a value
+    /// <c>Restore</c> kept for it, when that value decodes. After the build, the knobs that it did not register are
+    /// dropped. A preview with another key than the last one starts without knobs.
     /// </summary>
     member this.Run(preview: Preview) : PreviewView =
         // The first run keeps the restores that arrived before it.
@@ -340,7 +341,7 @@ type PreviewSession(graph: Graph) =
                 | Result.Error reason -> Rejected reason
 
     /// <summary>
-    /// Applies each pair as <see cref="M:Set"/> does and skips the rejected ones. A pair for a path no run has
+    /// Applies each pair as <c>Set</c> does and skips the rejected ones. A pair for a path no run has
     /// registered is kept, and the run that registers the path starts it from the value when it decodes.
     /// </summary>
     member this.Restore(values: (string * string)[]) : unit =

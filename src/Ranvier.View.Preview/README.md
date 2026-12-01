@@ -52,7 +52,8 @@ The argument of `build`. Each member names a knob by a path: a record field is `
 
 `Knob.int`, `float`, `decimal`, `string`, `bool` and `char` are the primitive knobs. `Knob.cases names` is a choice among
 named cases. `Knob.option`, `Knob.list` and `Knob.array` take the knob of their element. `Knob.readOnly` shows a value
-that the editor cannot set. A knob carries the codec of its values as JSON text. A knob's value survives a restart of the host.
+that the editor cannot set. A knob carries the codec of its values as JSON text. A knob's value survives a restart of
+the host because the editor keeps it and sends it back with `restore`.
 
 ### `Reflected`
 
