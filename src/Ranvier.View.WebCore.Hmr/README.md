@@ -79,16 +79,16 @@ A reload of the open component's file, and a knob rebuild, keep the instance's s
   file is left stale, see "Limits");
 - a file the preview does not reach: it comes after the open component's file.
 
-These layouts mount the component fresh. Each says so in the status detail:
+These layouts mount the component fresh. Each says so in the status detail, which contains:
 
 | Layout | Detail |
 | --- | --- |
 | The component's file starts with a `namespace` | `state reset: <File>.fs starts with a namespace` |
 | The preview renders a function's result | `state reset: a function's result` |
-| A knob of a function's argument that is not a string, a number, a `bool` or a `char` (a record, a union, an enum or a `choice` knob), or a part of one | `state reset: a function's result` |
+| A knob of a function's argument that is not a `string`, `int`, `float`, `bool` or `char` knob (a `decimal`, `choice`, `option`, `list` or `readonly` knob, or a record or union field), or a part of one | `state reset: a function's result` |
 | The editor sent `reset` | `state reset: the editor reset the preview` |
 
-A function's scalar argument reaches the setup and the readers of the mounted instance, which keeps its state.
+A function's argument of kind `string`, `int`, `float`, `bool` or `char` reaches the setup and the readers of the mounted instance, which keeps its state.
 
 ### Props files that fail
 
@@ -130,7 +130,7 @@ it until the component has mounted.
   command line. The result goes into `<style id="ranvier-preview-extracted">`, which comes after the named element, so
   extracted rules win between rules of equal specificity.
 - The extraction runs after the first mount, and after each applied reload of a file whose text holds `styles {`. It
-  runs on a background thread, and the window never waits on it. A tool that runs for more than 120 s is killed with its
+  runs on a background thread. A tool that runs for more than 120 s is killed with its
   process tree and noted.
 - A stylesheet that throws, and an extraction that fails, keep the preview running. The note
   (`stylesheet <name>: <message>`, `ranvier-css-compile exited with <code>`, `ranvier-css-compile timed out after 120 s`,

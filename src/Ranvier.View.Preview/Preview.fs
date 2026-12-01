@@ -28,7 +28,7 @@ type PreviewContext() =
     /// <summary>Records a call of the function argument at <c>path</c>.</summary>
     abstract Log: path: string * args: obj[] -> unit
 
-    /// <summary>Registers the stylesheet <c>name</c>. <c>css</c> is read on each mount.</summary>
+    /// <summary>Registers the stylesheet <c>name</c>. <c>css</c> is read after each run.</summary>
     abstract Stylesheet: name: string * css: (unit -> string) -> unit
 
 /// <summary>A previewable component: its key and the function that builds its view from a context.</summary>
