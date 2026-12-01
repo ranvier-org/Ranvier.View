@@ -1281,7 +1281,7 @@ let hardeningTests =
                     started editor badge |> ignore
                     let propsFile = Path.Combine (host.Props, "PreviewApp.Badge.badge.fs")
 
-                    edit host.Props "PreviewApp.Badge.badge.fs" [ "{ Text = p.Value(", "{ Caption = p.Value(" ]
+                    edit host.Props "PreviewApp.Badge.badge.fs" [ "Text = p.Value", "Caption = p.Value" ]
 
                     nextOf editor "waiting" "the status of a props file ahead of its type"
                     |> ignore
