@@ -4,6 +4,7 @@ module Ranvier.View.WebCore.Hmr.Reflect
 open System
 open System.Reflection
 open Ranvier.View
+open Ranvier.View.Preview
 
 let private statics =
     BindingFlags.Static
@@ -47,6 +48,26 @@ let componentsOf (types: Type seq) : (string * TemplateComponent) list =
                                  null)
                         with
                         | :? TemplateComponent as c -> yield (normalizeTypeName t.FullName + "." + p.Name), c
+                        | _ -> ()
+    ]
+
+/// <summary>The module-level values of type <c>Preview</c> among the modules of <c>types</c>: a props file's <c>preview</c>.</summary>
+let previewsOf (types: Type seq) : Preview list =
+    [
+        for t in types do
+            if isModule t then
+                for p in t.GetProperties statics do
+                    if
+                        p.PropertyType = typeof<Preview>
+                        && p.GetIndexParameters().Length = 0
+                    then
+                        match
+                            (try
+                                p.GetValue null
+                             with _ ->
+                                 null)
+                        with
+                        | :? Preview as preview -> yield preview
                         | _ -> ()
     ]
 

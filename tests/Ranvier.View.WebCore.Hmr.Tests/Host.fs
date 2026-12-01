@@ -1,4 +1,4 @@
-/// Runs the fixture app under the hot reload host and reads the outcome of each scenario step.
+/// Runs the fixture app or the preview harness under the hot reload host and reads the outcome of each scenario step.
 module Ranvier.View.WebCore.Hmr.Tests.Host
 
 open System
@@ -24,23 +24,25 @@ type Run =
 
 let private timeout = TimeSpan.FromMinutes 4.0
 
-/// Plays `scenarios/<scenario>.json` against a scratch copy of the fixture, in a hidden window on the software
-/// renderer. A host that prints no results within four minutes is killed and yields no steps.
-let run (scenario: string) : Run =
-    let beside = AppContext.BaseDirectory
+let private scratchFolder () =
+    Path.Combine (Path.GetTempPath (), "ranvier-hmr-tests", Guid.NewGuid().ToString "N")
 
-    let scratch =
-        Path.Combine (Path.GetTempPath (), "ranvier-hmr-tests", Guid.NewGuid().ToString "N")
+/// Copies the files of `from` beside the tests into `into`, a new folder.
+let private copyFiles (from: string) (into: string) =
+    Directory.CreateDirectory into |> ignore
 
-    let sources = Path.Combine (scratch, "fixture")
-    Directory.CreateDirectory sources |> ignore
+    for file in Directory.GetFiles (Path.Combine (AppContext.BaseDirectory, from)) do
+        File.Copy (file, Path.Combine (into, Path.GetFileName file))
 
-    for file in Directory.GetFiles (Path.Combine (beside, "fixture")) do
-        File.Copy (file, Path.Combine (sources, Path.GetFileName file))
-
+/// Copies `scenarios/<scenario>.json` into `scratch` and returns the copy's path.
+let private copyScenario (scratch: string) (scenario: string) =
     let script = Path.Combine (scratch, scenario + ".json")
-    File.Copy (Path.Combine (beside, "scenarios", scenario + ".json"), script)
+    File.Copy (Path.Combine (AppContext.BaseDirectory, "scenarios", scenario + ".json"), script)
+    script
 
+/// Runs `dotnet <arguments>` in `scratch` and reads the results the bench writes under `scratch/results`. A host that
+/// prints no results within four minutes is killed and yields no steps.
+let private launch (scratch: string) (arguments: string list) : Run =
     let info =
         ProcessStartInfo (
             "dotnet",
@@ -51,17 +53,7 @@ let run (scenario: string) : Run =
             WorkingDirectory = scratch
         )
 
-    for argument in
-        [
-            Path.Combine (beside, "HmrFixture.dll")
-            "dev"
-            "-hidden"
-            "-software"
-            "-sources"
-            sources
-            "-bench"
-            script
-        ] do
+    for argument in arguments do
         info.ArgumentList.Add argument
 
     use host = Process.Start info
@@ -97,6 +89,53 @@ let run (scenario: string) : Run =
         Log = log
         Scratch = scratch
     }
+
+/// Plays `scenarios/<scenario>.json` against a scratch copy of the fixture, in a hidden window on the software
+/// renderer.
+let run (scenario: string) : Run =
+    let scratch = scratchFolder ()
+    let sources = Path.Combine (scratch, "fixture")
+    copyFiles "fixture" sources
+    let script = copyScenario scratch scenario
+
+    launch
+        scratch
+        [
+            Path.Combine (AppContext.BaseDirectory, "HmrFixture.dll")
+            "dev"
+            "-hidden"
+            "-software"
+            "-sources"
+            sources
+            "-bench"
+            script
+        ]
+
+/// Plays `scenarios/<scenario>.json` against the preview harness with the component `key` open, over a scratch copy
+/// of `preview/lib` and `preview/props`, in a hidden window on the software renderer.
+let runPreview (scenario: string) (key: string) : Run =
+    let scratch = scratchFolder ()
+    let lib = Path.Combine (scratch, "lib")
+    let props = Path.Combine (scratch, "props")
+    copyFiles (Path.Combine ("preview", "lib")) lib
+    copyFiles (Path.Combine ("preview", "props")) props
+    let script = copyScenario scratch scenario
+
+    launch
+        scratch
+        [
+            Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll")
+            "-project"
+            Path.Combine (lib, "PreviewLib.fsproj")
+            "-props"
+            props
+            "-open"
+            key
+            "-hidden"
+            "-software"
+            "-bench"
+            script
+        ]
 
 /// Fails with every failed step and the host's log, or deletes the scratch copy when all steps passed.
 let expectAllPassed (run: Run) =

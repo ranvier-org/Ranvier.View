@@ -4,6 +4,8 @@ namespace Ranvier.View.WebCore.Hmr
 // Owns the SDL window and WebCore page for the whole session; reloads swap code underneath them.
 // For tests: `-hidden` keeps the window off screen, `-software` uses the software renderer, and `-sources <dir>`
 // reads the project from a copy in another folder.
+// The preview mode (`Dev.Preview`, flags in PreviewMode.fs) reloads a named project and mounts one of its components
+// at a time from a props file.
 
 open System
 open System.Collections.Concurrent
@@ -20,6 +22,7 @@ open Ranvier.View
 open Ranvier.View.Dom
 open Ranvier.View.WebCore
 open Ranvier.View.WebCore.Sdl
+open Ranvier.View.Preview
 
 type Strategy =
     | Alc
@@ -69,6 +72,12 @@ type private Step =
         error: bool
         /// Further files an edit writes or a revert restores with `file`: (file, find, replace).
         more: (string * string * string) list
+        /// The component an `open` mounts.
+        key: string
+        /// The knob a `knob` sets.
+        path: string
+        /// The JSON text a `knob` sets.
+        json: string
     }
 
 type private StepResult =
@@ -79,25 +88,59 @@ type private StepResult =
         Report: Report option
     }
 
-type internal DevHost
-    (argv: string array, title: string, width: int, height: int, root: TemplateComponent, propsOf: Window -> obj, ownsProps: bool, callerFile: string)
-    =
+/// What the dev host runs.
+[<RequireQualifiedAccess>]
+type internal DevMode =
+    /// An app: its root, its props built from the window, whether the host disposes them, and the file that called
+    /// `Dev.Run`, above which the project file is.
+    | App of root: TemplateComponent * propsOf: (Window -> obj) * ownsProps: bool * callerFile: string
+    /// One component of a named project at a time, mounted from the props file that defines its preview.
+    | Preview of PreviewMode.PreviewArgs
+
+type internal DevHost(argv: string array, title: string, width: int, height: int, mode: DevMode) =
     let arg name =
         match Array.tryFindIndex ((=) name) argv with
         | Some i when i + 1 < argv.Length -> Some argv[i + 1]
         | _ -> None
 
+    let isPreview =
+        match mode with
+        | DevMode.Preview _ -> true
+        | DevMode.App _ -> false
+
+    // The preview reloads through fine alone, the strategy that mounts its root from a props file.
     let strategy =
-        match arg "-hmr" with
-        | Some "alc" -> Alc
-        | Some "fsi" -> Fsi
-        | _ -> Fine
+        if isPreview then
+            Fine
+        else
+            match arg "-hmr" with
+            | Some "alc" -> Alc
+            | Some "fsi" -> Fsi
+            | _ -> Fine
 
     let useChecker = not (Array.contains "-nochecker" argv)
 
+    let started = Time.now ()
+
+    let project =
+        match mode with
+        | DevMode.Preview args -> PreviewMode.loadProject args
+        | DevMode.App (callerFile = callerFile) ->
+            // `-sources <dir>` reads the project from another folder than the one it was built in: a test runs the host
+            // against a copy of its fixture.
+            match arg "-sources" with
+            | Some dir -> Delivery.loadProject (Path.Combine (Path.GetFullPath dir, "Program.fs"))
+            | None -> Delivery.loadProject callerFile
+
+    /// The assembly the reloaded project builds: the app itself, or the previewed project's assembly.
+    let built =
+        match mode with
+        | DevMode.App _ -> Reflection.Assembly.GetEntryAssembly ()
+        | DevMode.Preview _ -> Reflection.Assembly.Load (Reflection.AssemblyName project.Name)
+
     /// Declaration stamps the fingerprinting dev compiler embedded: file name -> stamps. Empty for an fsc build.
     let embedded =
-        Reflection.Assembly.GetEntryAssembly().GetCustomAttributes(typeof<Reflection.AssemblyMetadataAttribute>, false)
+        built.GetCustomAttributes (typeof<Reflection.AssemblyMetadataAttribute>, false)
         |> Seq.cast<Reflection.AssemblyMetadataAttribute>
         |> Seq.filter (fun a -> a.Key.StartsWith Stamps.prefix)
         |> Seq.map (fun a ->
@@ -117,7 +160,7 @@ type internal DevHost
         |> dict
 
     let stampedBuild =
-        Reflection.Assembly.GetEntryAssembly().GetCustomAttributes(typeof<Reflection.AssemblyMetadataAttribute>, false)
+        built.GetCustomAttributes (typeof<Reflection.AssemblyMetadataAttribute>, false)
         |> Seq.cast<Reflection.AssemblyMetadataAttribute>
         |> Seq.exists (fun a -> a.Key = Stamps.compilerKey && a.Value = "fickle")
 
@@ -126,15 +169,6 @@ type internal DevHost
         (stampedBuild
          && not (Array.contains "-baseline" argv))
         || Array.contains "-nobaseline" argv
-
-    let started = Time.now ()
-
-    // `-sources <dir>` reads the project from another folder than the one it was built in: a test runs the host
-    // against a copy of its fixture.
-    let project =
-        match arg "-sources" with
-        | Some dir -> Delivery.loadProject (Path.Combine (Path.GetFullPath dir, "Program.fs"))
-        | None -> Delivery.loadProject callerFile
 
     let registry = Remount.Registry ()
     let remounter = Remount.Remounter registry
@@ -165,10 +199,16 @@ type internal DevHost
     let mutable mounted: Mounting.Mounted option = None
     let mutable container: Element = Unchecked.defaultof<_>
     let mutable awaitingPresent: Report option = None
+    /// The key of the mounted root: the app's root, or the open preview's component; empty while no preview is open.
     let mutable rootKey = ""
-    /// The root's props, built from the window once it exists (a GPU context lives as long as the window).
+    /// The root's props, built from the window once it exists (a GPU context lives as long as the window), or by the
+    /// open preview.
     let mutable props: obj = null
     let mutable generation = 0
+    let mutable title = title
+    /// Preview mode, window thread: the latest preview of each key, and the session the open one runs in.
+    let previews = Dictionary<string, Preview>()
+    let mutable session: PreviewSession = Unchecked.defaultof<_>
 
     let alc = lazy (Delivery.AlcDelivery project)
     let fsi = lazy (Delivery.FsiDelivery project)
@@ -179,6 +219,18 @@ type internal DevHost
 
     let log (s: string) =
         Console.WriteLine ("[hmr] " + s)
+
+    /// Runs `f` on the window thread and waits for its result.
+    let onUi (f: unit -> 'T) : 'T =
+        let result = TaskCompletionSourceSlim<'T>()
+
+        ui.Enqueue (fun () ->
+            try
+                result.Set (Ok (f ()))
+            with e ->
+                result.Set (Error e))
+
+        result.Wait ()
 
     // -----------------------------------------------------------------------------------------------------------
     // Mounting
@@ -205,14 +257,31 @@ type internal DevHost
 
         mounted <- Some m
 
-    let remount () =
+    /// The root to mount and its props: the app's latest root, or what the open preview renders, run again with the
+    /// knob values the session holds.
+    let rootView () : TemplateComponent * obj =
+        match mode with
+        | DevMode.App _ -> (registry.Latest rootKey).Value, props
+        | DevMode.Preview _ ->
+            let view = session.Run previews[rootKey]
+
+            // A definition with no key, such as a type's component built by the props file, registers under the preview's.
+            if (registry.KeyOf view.Definition).IsNone then
+                registry.Register (rootKey, view.Definition)
+
+            view.Definition, view.Props
+
+    /// Mounts `root` with `rootProps` in place of the mounted tree, carrying its state over. alc and fsi mount the
+    /// registry's latest root.
+    let remountWith (root: TemplateComponent) (rootProps: obj) =
         let sw = Stopwatch.StartNew ()
+        props <- rootProps
 
         let definition =
             match strategy with
             | Fine ->
                 engine.Reset ()
-                graph.Run (fun () -> engine.Instrument ((registry.Latest rootKey).Value, rootKey))
+                graph.Run (fun () -> engine.Instrument (root, rootKey))
             | _ -> remounter.Prepare rootKey
 
         unmount ()
@@ -225,6 +294,52 @@ type internal DevHost
                 remounter.Outcome
 
         sw.Elapsed.TotalMilliseconds, $"state: {outcome.Copied} signals kept ({outcome.Converted} via JSON, {outcome.Skipped.Count} lost)"
+
+    let remount () =
+        let root, rootProps = rootView ()
+        remountWith root rootProps
+
+    /// Runs the open preview again with the knob values stored, and bridges each live instance of its root to the new
+    /// props, keeping the instance's signals. A root with no live instance mounts again instead.
+    let rebuild () : string =
+        let root, rootProps = rootView ()
+        props <- rootProps
+
+        match graph.Run (fun () -> engine.Rebridge (rootKey, rootProps)) with
+        | Fine.Patched (_, _, _, _, bridged) when bridged > 0 -> $"rebuilt, {bridged} bridged"
+        | _ ->
+            let ms, state = remountWith root rootProps
+            $"rebuilt, remounted in {ms:F1} ms; {state}"
+
+    /// Sets a knob of the open preview: the bench's `knob` step and the pipe's `set` both come here. A failure comes
+    /// back as the error; a props build that throws leaves the mounted tree as it was.
+    let setKnob (path: string) (value: string) : Result<string, string> =
+        if not isPreview then
+            Error "knobs belong to Dev.Preview"
+        elif rootKey = "" then
+            Error "no component is open"
+        else
+            try
+                PreviewMode.setKnob session rebuild path value
+            with e ->
+                Error $"rebuild failed: {e.Message}"
+
+    /// Mounts the preview of `key` in place of the open one. Its knobs start over.
+    let openPreview (key: string) : Result<string, string> =
+        if not (previews.ContainsKey key) then
+            Error $"no props file defines {key}"
+        else
+            let previous = rootKey
+            rootKey <- key
+
+            try
+                let ms, _ = remount ()
+                title <- PreviewMode.title key
+                window.Title <- title
+                Ok $"opened {key} in {ms:F1} ms"
+            with e ->
+                rootKey <- previous
+                Error $"{key}: {e.Message}"
 
     // -----------------------------------------------------------------------------------------------------------
     // Reload pipeline (worker thread), applied on the window thread
@@ -847,6 +962,81 @@ type internal DevHost
                                     else
                                         "patch", String.Join ("; ", patched) + untouched)
 
+    // -----------------------------------------------------------------------------------------------------------
+    // Props files (preview mode, worker thread)
+
+    let isPropsFile (path: string) =
+        match mode with
+        | DevMode.Preview args -> PreviewMode.isPropsFile args.Props path
+        | DevMode.App _ -> false
+
+    /// Evaluates a props file in FSI, after the project's files, and returns the preview it defines.
+    let loadProps (file: string) : Result<Preview, string list> =
+        match fsi.Value.Load file with
+        | Ok e -> PreviewMode.previewOf file e
+        | Error errors -> Error errors
+
+    /// Evaluates changed props files; the open preview mounts again when its file is among them.
+    let deliverProps (report: Report) (files: string list) =
+        let sw = Stopwatch.StartNew ()
+        let results = files |> List.map loadProps
+
+        match
+            results
+            |> List.collect (function
+                | Error e -> e
+                | Ok _ -> [])
+        with
+        | [] ->
+            let loaded =
+                results
+                |> List.choose (function
+                    | Ok p -> Some p
+                    | Error _ -> None)
+
+            post
+                { report with
+                    DeliverMs = sw.Elapsed.TotalMilliseconds
+                    Detail = $"eval {loaded.Length} props files;"
+                }
+                (fun () ->
+                    for p in loaded do
+                        previews[p.Key] <- p
+
+                    if loaded |> List.exists (fun p -> p.Key = rootKey) then
+                        let _, state = remount ()
+                        "remount", state
+                    else
+                        "unchanged", "")
+        | errors -> fail report errors
+
+    /// Evaluates every props file of the folder, after the project's baseline, and opens the component `-open` names.
+    let warmPreviews (args: PreviewMode.PreviewArgs) =
+        let sw = Stopwatch.StartNew ()
+        let files = PreviewMode.propsFiles args.Props
+        let loaded = ResizeArray<Preview>()
+
+        for f in files do
+            lastText[f] <- File.ReadAllText f
+
+            match loadProps f with
+            | Ok p -> loaded.Add p
+            | Error errors -> log $"props file {Path.GetFileName f} failed: {String.Join (' ', errors |> List.truncate 3)}"
+
+        let opened =
+            onUi (fun () ->
+                for p in loaded do
+                    previews[p.Key] <- p
+
+                match args.Open with
+                | None -> "no component open"
+                | Some key ->
+                    match openPreview key with
+                    | Ok detail -> detail
+                    | Error reason -> $"open failed: {reason}")
+
+        $"props {loaded.Count}/{files.Length} files {sw.Elapsed.TotalMilliseconds:F0} ms, {opened}"
+
     let processBatch (files: string list) (startedAt: int64) =
         let detected = Time.now ()
 
@@ -860,12 +1050,13 @@ type internal DevHost
 
             attempt 20
 
-        let changed =
+        let changed, propsChanged =
             files
             |> List.filter (fun f ->
                 match lastText.TryGetValue f with
                 | true, t when t = read f -> false
                 | _ -> true)
+            |> List.partition (fun f -> not (isPropsFile f))
 
         if not changed.IsEmpty then
             for f in changed do
@@ -926,6 +1117,33 @@ type internal DevHost
                 with e ->
                     fail report [ e.ToString () ]
 
+        // Props files evaluate after the project's files of the same batch, in a report of their own.
+        if not propsChanged.IsEmpty then
+            for f in propsChanged do
+                lastText[f] <- read f
+
+            seq <- seq + 1
+
+            let report =
+                {
+                    Seq = seq
+                    Strategy = (sprintf "%A" strategy).ToLowerInvariant()
+                    Files = String.Join (",", propsChanged |> List.map Path.GetFileName)
+                    Path = ""
+                    Detail = ""
+                    DetectMs = Time.ms startedAt detected
+                    CheckMs = 0.0
+                    DeliverMs = 0.0
+                    ApplyMs = 0.0
+                    TotalMs = 0.0
+                    Started = startedAt
+                }
+
+            try
+                deliverProps report propsChanged
+            with e ->
+                fail report [ e.ToString () ]
+
     let warm () =
         let sw = Stopwatch.StartNew ()
         let parts = ResizeArray<string>()
@@ -959,7 +1177,11 @@ type internal DevHost
                         | Some (moduleName, decls) ->
                             match shadowLoad f moduleName decls (aliasOf f moduleName untouched) (nestedOf f moduleName untouched) [] false with
                             | Ok e ->
-                                baselined.Add f |> ignore
+                                // The preview mounts after this baseline: the first edit of each file baselines it
+                                // again, against the mounted preview's cells.
+                                if not isPreview then
+                                    baselined.Add f |> ignore
+
                                 use done' = new ManualResetEventSlim false
 
                                 ui.Enqueue (fun () ->
@@ -979,6 +1201,10 @@ type internal DevHost
                         | None -> ()
 
                 parts.Add $"fsi baseline {rebased} components {baseline.Elapsed.TotalMilliseconds:F0} ms"
+
+            match mode with
+            | DevMode.Preview args -> parts.Add (warmPreviews args)
+            | DevMode.App _ -> ()
 
             if strategy = Fine && useChecker then
                 try
@@ -1050,10 +1276,14 @@ type internal DevHost
 
     let flush =
         new Timer (fun _ ->
+            // Compile order, and the props files after the project's files.
             let files =
                 pending.Keys
                 |> Seq.toList
-                |> List.sortBy (fun f -> List.findIndex ((=) f) project.Sources)
+                |> List.sortBy (fun f ->
+                    match List.tryFindIndex ((=) f) project.Sources with
+                    | Some i -> i
+                    | None -> Int32.MaxValue)
 
             if not files.IsEmpty then
                 let first =
@@ -1069,23 +1299,15 @@ type internal DevHost
     let onChange (path: string) =
         let full = Path.GetFullPath path
 
-        if List.contains full project.Sources then
+        if
+            List.contains full project.Sources
+            || isPropsFile full
+        then
             pending.TryAdd (full, Time.now ()) |> ignore
             flush.Change (10, Timeout.Infinite) |> ignore
 
     // -----------------------------------------------------------------------------------------------------------
     // Bench: scripted edits against the live window
-
-    let onUi (f: unit -> 'T) : 'T =
-        let result = TaskCompletionSourceSlim<'T>()
-
-        ui.Enqueue (fun () ->
-            try
-                result.Set (Ok (f ()))
-            with e ->
-                result.Set (Error e))
-
-        result.Wait ()
 
     let runBench (path: string) =
         use doc = JsonDocument.Parse (File.ReadAllText path)
@@ -1124,6 +1346,12 @@ type internal DevHost
                             times = num "times"
                             value = num "value"
                             error = flag "error"
+                            key = str "key"
+                            path = str "path"
+                            json =
+                                match e.TryGetProperty "value" with
+                                | true, v -> PreviewMode.knobText v
+                                | _ -> null
                             more =
                                 match e.TryGetProperty "more" with
                                 | true, items when items.ValueKind = JsonValueKind.Array ->
@@ -1148,6 +1376,24 @@ type internal DevHost
 
         let query (selector: string) =
             window.Host.Document.querySelector selector
+
+        // A step with `error` passes when the host refuses it; `contains` is text the outcome must carry.
+        let outcomeOf (name: string) (step: Step) (outcome: Result<string, string>) =
+            let ok, detail =
+                match outcome with
+                | Ok detail ->
+                    not step.error
+                    && (String.IsNullOrEmpty step.contains
+                        || detail.Contains step.contains),
+                    detail
+                | Error reason -> step.error, $"refused: {reason}"
+
+            {
+                Name = name
+                Ok = ok
+                Detail = detail
+                Report = None
+            }
 
         let waitReport (since: int) =
             let deadline = Stopwatch.StartNew ()
@@ -1362,6 +1608,12 @@ type internal DevHost
                             Detail = seen
                             Report = None
                         }
+                | "knob" ->
+                    let outcome = onUi (fun () -> setKnob step.path step.json)
+                    results.Add (outcomeOf $"knob {step.path} = {step.json}" step outcome)
+                | "open" ->
+                    let outcome = onUi (fun () -> openPreview step.key)
+                    results.Add (outcomeOf $"open {step.key}" step outcome)
                 | "probe" ->
                     // AppDomain data written by the app's own probes (shared by every code generation).
                     let seen =
@@ -1443,30 +1695,40 @@ type internal DevHost
     // -----------------------------------------------------------------------------------------------------------
 
     member _.Run() : int =
-        let entryTypes = Reflect.safeTypes (Reflection.Assembly.GetEntryAssembly ())
-
-        let initial = Reflect.componentsOf entryTypes
+        let initial = Reflect.componentsOf (Reflect.safeTypes built)
         register initial
 
         for (k, _) in initial do
             componentKeys.Add k |> ignore
 
-        rootKey <-
-            match
-                initial
-                |> List.tryFind (fun (_, d) -> obj.ReferenceEquals (d, root))
-            with
-            | Some (k, _) -> k
-            | None ->
-                registry.Register ("<root>", root)
-                "<root>"
+        match mode with
+        | DevMode.App (root = root) ->
+            rootKey <-
+                match
+                    initial
+                    |> List.tryFind (fun (_, d) -> obj.ReferenceEquals (d, root))
+                with
+                | Some (k, _) -> k
+                | None ->
+                    registry.Register ("<root>", root)
+                    "<root>"
+        | DevMode.Preview _ ->
+            // Props files reach private components and types through Reflected: the newest evaluation of a file wins.
+            Reflected.resolver <- PreviewMode.resolver (fun () -> if fsi.IsValueCreated then fsi.Value.Emitted else [])
 
         for f in project.Sources do
             lastText[f] <- File.ReadAllText f
             applied[f] <- lastText[f]
 
-        log
-            $"dev host: strategy {strategy}, project {Path.GetFileName project.Fsproj}, {project.Sources.Length} sources, {initial.Length} components, root {rootKey}"
+        match mode with
+        | DevMode.App _ ->
+            log
+                $"dev host: strategy {strategy}, project {Path.GetFileName project.Fsproj}, {project.Sources.Length} sources, {initial.Length} components, root {rootKey}"
+        | DevMode.Preview args ->
+            log (
+                $"preview host: project {Path.GetFileName project.Fsproj} (assembly {project.Name}), "
+                + $"{project.Sources.Length} sources, {initial.Length} components, props {args.Props}"
+            )
 
         window <-
             Window.Create (
@@ -1482,22 +1744,40 @@ type internal DevHost
             )
 
         graph <- new Graph ()
-        props <- propsOf window
-        let ms, _ = remount ()
+
+        // A preview mounts once its props files are evaluated, after the project's baseline (`warmPreviews`).
+        let ms =
+            match mode with
+            | DevMode.App (propsOf = propsOf) ->
+                props <- propsOf window
+                fst (remount ())
+            | DevMode.Preview _ ->
+                session <- new PreviewSession (graph)
+                0.0
+
         let mutable firstFrame = true
 
-        use watcher = new FileSystemWatcher (project.Dir, "*.fs")
-        watcher.IncludeSubdirectories <- false
+        let watch (dir: string) =
+            let watcher = new FileSystemWatcher (dir, "*.fs")
+            watcher.IncludeSubdirectories <- false
 
-        watcher.NotifyFilter <-
-            NotifyFilters.LastWrite
-            ||| NotifyFilters.FileName
-            ||| NotifyFilters.Size
+            watcher.NotifyFilter <-
+                NotifyFilters.LastWrite
+                ||| NotifyFilters.FileName
+                ||| NotifyFilters.Size
 
-        watcher.Changed.Add (fun e -> onChange e.FullPath)
-        watcher.Created.Add (fun e -> onChange e.FullPath)
-        watcher.Renamed.Add (fun e -> onChange e.FullPath)
-        watcher.EnableRaisingEvents <- true
+            watcher.Changed.Add (fun e -> onChange e.FullPath)
+            watcher.Created.Add (fun e -> onChange e.FullPath)
+            watcher.Renamed.Add (fun e -> onChange e.FullPath)
+            watcher.EnableRaisingEvents <- true
+            watcher
+
+        use watcher = watch project.Dir
+
+        use propsWatcher =
+            match mode with
+            | DevMode.Preview args -> watch args.Props
+            | DevMode.App _ -> null
 
         let worker =
             Thread ((fun () -> workerLoop ()), IsBackground = true, Name = "hmr-worker")
@@ -1557,10 +1837,13 @@ type internal DevHost
 
         // The tree's GPU surfaces went with it. Resources the props hold were built on the window, so they go next,
         // and the window last: a process that exits with both alive can stall in the driver's teardown.
-        if ownsProps then
+        match mode with
+        | DevMode.App (ownsProps = true) ->
             match props with
             | :? IDisposable as resources -> resources.Dispose ()
             | _ -> ()
+        | DevMode.App _ -> ()
+        | DevMode.Preview _ -> graph.Run (fun () -> (session :> IDisposable).Dispose())
 
         (window :> IDisposable).Dispose()
         0
@@ -1594,7 +1877,10 @@ type Dev =
             callerFile: string
         ) : int =
         if Array.contains "dev" argv then
-            DevHost(argv, title, width, height, root, (fun window -> box (propsOf window)), ownsProps, callerFile).Run()
+            let mode =
+                DevMode.App (root :> TemplateComponent, (fun window -> box (propsOf window)), ownsProps, callerFile)
+
+            DevHost(argv, title, width, height, mode).Run()
         else
             // The plain app: what `Window.run` does, plus optional timing output for the comparison runs.
             let started = Stopwatch.GetTimestamp ()
@@ -1672,3 +1958,28 @@ type Dev =
             [<CallerFilePath; Optional; DefaultParameterValue("")>] callerFile: string
         ) : int =
         Dev.Start (argv, title, width, height, root, propsOf, true, callerFile)
+
+    /// <summary>
+    /// Runs the preview host: reloads the project <c>-project</c> names, which may be a library, and mounts one of its
+    /// components at a time from the props file in <c>-props</c> that defines its preview.
+    /// </summary>
+    /// <remarks>
+    /// Flags: <c>-project &lt;fsproj&gt;</c> and <c>-props &lt;dir&gt;</c>, both required; <c>-open &lt;key&gt;</c>;
+    /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-size &lt;w&gt;x&lt;h&gt;</c>, 480x640 by default; and <c>-hidden</c>,
+    /// <c>-software</c>, <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as under <c>Dev.Run</c>.
+    /// </remarks>
+    /// <returns>0 when the window closes, and 2 when the arguments are invalid.</returns>
+    static member Preview(argv: string array) : int =
+        match PreviewMode.parse argv with
+        | Error reason ->
+            eprintfn "[hmr] %s" reason
+            eprintfn "[hmr] %s" PreviewMode.usage
+            2
+        | Ok args -> DevHost(argv, PreviewMode.title "", args.Width, args.Height, DevMode.Preview args).Run()
+
+/// <summary>Constants of <c>Dev</c>.</summary>
+[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
+module Dev =
+    /// <summary>The exit code of a preview host that needs a restart to apply an edit.</summary>
+    [<Literal>]
+    let RestartExitCode = 3

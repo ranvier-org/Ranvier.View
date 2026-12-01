@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <!--
     Runs the fixture app under the hot reload host, in a hidden window on the software renderer, and plays a scenario
-    of file edits against it. The fixture's sources and the scenarios are copied beside the tests; each run edits a
-    scratch copy.
+    of file edits against it. The preview harness runs the same way over the library in `preview/lib` and the props
+    files in `preview/props`. The sources and the scenarios are copied beside the tests; each run edits a scratch copy.
     -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
@@ -14,12 +14,14 @@
     <ItemGroup>
         <Compile Include="Host.fs" />
         <Compile Include="ReloadTests.fs" />
+        <Compile Include="PreviewTests.fs" />
         <Compile Include="TransplantTests.fs" />
         <Compile Include="FineTests.fs" />
         <Compile Include="Main.fs" />
     </ItemGroup>
     <ItemGroup>
         <Content Include="fixture/*.fs;fixture/*.fsproj;scenarios/*.json" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="preview/lib/*.fs;preview/lib/*.fsproj;preview/props/*.fs" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Expecto" Version="11.0.0-alpha8" />
@@ -28,5 +30,6 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="fixture/HmrFixture.fsproj" />
+        <ProjectReference Include="preview/harness/PreviewHarness.fsproj" />
     </ItemGroup>
 </Project>

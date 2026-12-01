@@ -27,6 +27,7 @@
         <Compile Include="Fine.fs" />
         <Compile Include="Stamps.fs" />
         <Compile Include="Delivery.fs" />
+        <Compile Include="PreviewMode.fs" />
         <Compile Include="Dev.fs" />
         <None Include="README.md" Pack="true" PackagePath="\" />
         <None Include="../../brand/icon/ranvier-icon.png" Pack="true" PackagePath="\" Visible="false" />
@@ -36,6 +37,11 @@
         <ProjectReference Include="../Ranvier.View/Ranvier.View.fsproj" />
         <ProjectReference Include="../Ranvier.View.Dom/Ranvier.View.Dom.fsproj" />
         <ProjectReference Include="../Ranvier.View.WebCore.Sdl/Ranvier.View.WebCore.Sdl.fsproj" />
+        <ProjectReference Include="../Ranvier.View.Preview/Ranvier.View.Preview.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Ranvier.View.WebCore.Hmr.Tests" />
     </ItemGroup>
 
     <ItemGroup>

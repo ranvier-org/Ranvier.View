@@ -1,0 +1,13 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+
+  { "op": "knob", "path": "count", "value": 5, "contains": "written" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 5" },
+
+  { "op": "knob", "path": "label", "value": "\"Taps\"", "contains": "rebuilt" },
+  { "op": "expect", "selector": "#label", "text": "Taps: 5" },
+
+  { "op": "knob", "path": "count", "value": "\"five\"", "error": true },
+  { "op": "knob", "path": "missing", "value": 1, "error": true },
+  { "op": "expect", "selector": "#label", "text": "Taps: 5" }
+]

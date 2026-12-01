@@ -28,7 +28,7 @@ type Project =
         Dir: string
         /// Compile order, full paths.
         Sources: string list
-        /// The file holding [<EntryPoint>]; never reloaded.
+        /// The file holding [<EntryPoint>], never reloaded; empty for a library.
         Entry: string
         /// Managed, non-framework assemblies the app is built from (its own assembly first).
         References: string list
@@ -57,18 +57,38 @@ let private isManaged (path: string) =
     with _ ->
         false
 
-let loadProject (callerFile: string) : Project =
-    let rec findProject (dir: DirectoryInfo) =
-        if isNull dir then
-            failwith "No .fsproj found above the entry file"
-        else
-            match dir.GetFiles "*.fsproj" with
-            | [||] -> findProject dir.Parent
-            | files -> files[0].FullName
+/// The assembly a project file builds: the entry assembly when its name is the project's assembly name, and otherwise
+/// the assembly of that name. The name is the project's literal `AssemblyName`, or its file name.
+let private assemblyOf (fsproj: string) (doc: XDocument) : Assembly =
+    let entry = Assembly.GetEntryAssembly ()
 
-    let fsproj = findProject (FileInfo(callerFile).Directory)
+    let name =
+        doc.Descendants ()
+        |> Seq.tryFind (fun e ->
+            e.Name.LocalName = "AssemblyName"
+            && not (e.Value.Contains "$("))
+        |> Option.map (fun e -> e.Value.Trim ())
+        |> Option.defaultValue (Path.GetFileNameWithoutExtension fsproj)
+
+    if entry.GetName().Name = name then
+        entry
+    else
+        // An app whose assembly name comes from elsewhere than its project file still reloads as its entry assembly.
+        try
+            Assembly.Load (AssemblyName name)
+        with _ ->
+            entry
+
+/// <summary>
+/// The project of the project file <c>fsproj</c>: its sources, and the assembly it builds with that assembly's
+/// references. The host loads the assembly beside its entry assembly.
+/// </summary>
+/// <remarks>A library's <c>Entry</c> is empty, so each of its sources reloads.</remarks>
+let loadProjectFile (fsproj: string) : Project =
+    let fsproj = Path.GetFullPath fsproj
     let dir = Path.GetDirectoryName fsproj
     let doc = XDocument.Load fsproj
+    let own = assemblyOf fsproj doc
 
     let sources =
         doc.Descendants ()
@@ -79,14 +99,16 @@ let loadProject (callerFile: string) : Project =
         |> Seq.toList
 
     let entry =
-        sources
-        |> List.tryFindBack (fun f -> File.ReadAllText(f).Contains "EntryPoint")
-        |> Option.defaultValue (List.last sources)
+        if isNull own.EntryPoint then
+            ""
+        else
+            sources
+            |> List.tryFindBack (fun f -> File.ReadAllText(f).Contains "EntryPoint")
+            |> Option.defaultValue (List.last sources)
 
     let runtimeDir = RuntimeEnvironment.GetRuntimeDirectory ()
-    let entryAssembly = Assembly.GetEntryAssembly ()
     let seen = HashSet<string>()
-    let refs = ResizeArray<string> [ entryAssembly.Location ]
+    let refs = ResizeArray<string> [ own.Location ]
 
     let rec visit (a: Assembly) =
         for r in a.GetReferencedAssemblies () do
@@ -106,7 +128,7 @@ let loadProject (callerFile: string) : Project =
                     if not (r.Name.StartsWith "Ranvier.View.WebCore.Hmr") then
                         visit ra
 
-    visit entryAssembly
+    visit own
 
     let framework =
         Directory.GetFiles (runtimeDir, "*.dll")
@@ -128,8 +150,20 @@ let loadProject (callerFile: string) : Project =
         Entry = entry
         References = List.ofSeq refs |> List.distinct
         Framework = framework
-        Name = entryAssembly.GetName().Name
+        Name = own.GetName().Name
     }
+
+/// <summary>The project of the nearest project file above <c>callerFile</c>.</summary>
+let loadProject (callerFile: string) : Project =
+    let rec findProject (dir: DirectoryInfo) =
+        if isNull dir then
+            failwith "No .fsproj found above the entry file"
+        else
+            match dir.GetFiles "*.fsproj" with
+            | [||] -> findProject dir.Parent
+            | files -> files[0].FullName
+
+    loadProjectFile (findProject (FileInfo(callerFile).Directory))
 
 let private errorsOf (diagnostics: FSharpDiagnostic array) =
     diagnostics
@@ -218,12 +252,15 @@ type AlcDelivery(project: Project) =
 type Evaluated =
     {
         Components: (string * TemplateComponent) list
+        /// The module-level Preview values of the evaluated file: the `preview` of a props file.
+        Previews: Ranvier.View.Preview.Preview list
         EvalMs: float
     }
 
 type FsiDelivery(project: Project) =
     let out = StringBuilder ()
     let err = StringBuilder ()
+    let mutable emitted: Assembly list = []
 
     let session =
         lazy
@@ -275,14 +312,29 @@ type FsiDelivery(project: Project) =
                     AppDomain.CurrentDomain.GetAssemblies ()
                     |> Array.filter (fun a -> not (before.Contains a))
 
-                let components =
-                    fresh
-                    |> Seq.collect Reflect.safeTypes
-                    |> Reflect.componentsOf
+                // An assembly with no file is the evaluation's own; one with a file is a reference it loaded.
+                emitted <-
+                    (fresh
+                     |> Array.filter (fun a -> a.IsDynamic || String.IsNullOrEmpty a.Location)
+                     |> Array.rev
+                     |> List.ofArray)
+                    @ emitted
 
-                Ok { Components = components; EvalMs = ms }
+                let types =
+                    fresh
+                    |> Array.collect (Reflect.safeTypes >> Seq.toArray)
+
+                Ok
+                    {
+                        Components = Reflect.componentsOf types
+                        Previews = Reflect.previewsOf types
+                        EvalMs = ms
+                    }
             | Choice2Of2 e, errors -> Error (e.Message :: errors)
             | _, errors -> Error errors)
+
+    /// <summary>The assemblies of the evaluations that succeeded, newest first.</summary>
+    member _.Emitted: Assembly list = emitted
 
 // ---------------------------------------------------------------------------------------------------------------
 // P3: declaration-scoped evaluation

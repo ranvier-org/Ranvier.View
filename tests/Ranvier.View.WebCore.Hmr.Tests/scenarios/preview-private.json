@@ -1,0 +1,6 @@
+[
+  { "op": "expect", "selector": "#secret", "text": "Secret: whisper" },
+
+  { "op": "knob", "path": "word", "value": "\"psst\"", "contains": "rebuilt" },
+  { "op": "expect", "selector": "#secret", "text": "Secret: psst" }
+]

@@ -35,6 +35,32 @@ the props are built once per window and survive every reload. Props that impleme
 which disposes them after the tree unmounts and before the window.
 [examples/Ranvier.HmrWgpu](../../examples/Ranvier.HmrWgpu) hot-reloads a Ranvier.Wgpu scene this way.
 
+## Preview mode
+
+`Dev.Preview argv` mounts one component of a project at a time and reloads the project as it changes. The editor
+extension writes a harness project for it, so nothing is added to the previewed project:
+
+```fsharp
+[<EntryPoint>]
+let main argv = Ranvier.View.WebCore.Hmr.Dev.Preview argv
+```
+
+```sh
+dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-size 480x640]
+```
+
+- `-project` names the project to reload, which may be a library. A library has no entry file, so each of its sources
+  reloads.
+- `-props` is a folder of props files, F# files that each define a `Preview` of
+  [Ranvier.View.Preview](../Ranvier.View.Preview/README.md): `let preview: Preview = Preview.create "<key>" (fun p -> ...)`.
+  Each is evaluated in FSI after the project's FSI baseline, and again when it changes.
+- `-open <key>` mounts the component of that key: `Namespace.Module.name` for a module value, or the full name of a
+  component type.
+- A signal knob (`p.Signal`) is written in place. A value knob (`p.Value`) runs the preview again and bridges the
+  mounted instance to the new props, keeping its signals.
+- `-hidden`, `-software`, `-bench` and `-nochecker` work as under `dev`. The preview reloads with `fine` alone.
+- The exit code is 0 when the window closes, and 2 when the arguments are invalid.
+
 ## Strategies
 
 | Strategy | Save to presented | Keeps |
