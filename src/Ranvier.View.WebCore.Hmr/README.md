@@ -119,7 +119,9 @@ connection, and `status ready` once the warm-up ends. A client that connects aft
 and a client that connects as the warm-up ends can get it twice, so a client accepts a repeated `ready`. A reconnecting
 client then gets the last status the host sent, `knobs` at the next frame step, and every later message. The editor sends
 `open`, `set`, `restore`, `reset`, `resize`, `front` and `close`. The pipe reads one request at a time, and `open` holds
-it until the component has mounted.
+it until the component has mounted. `open` evaluates the props file its `file` gives, which must be a file of the props
+folder; with an empty `file`, the host uses the file that last defined the key's preview, else `<key>.fs`. An open that
+mounts sends `applied` with the detail `open: opened <key> in <ms> ms`, and one that fails sends `failed` with the reason.
 
 ### Styles
 

@@ -528,12 +528,22 @@ let tests =
                             {|
                                 t = "open"
                                 key = Counter
-                                file = Path.Combine (host.Lib, "Counter.fs")
+                                file = Path.Combine (host.Props, "PreviewLib.Counter.counter.fs")
                             |}
                     )
 
-                    editor.Next "the counter's knobs" 60.0 (fun m -> isA "knobs" m && text m "key" = Counter)
-                    |> ignore
+                    match
+                        editor.All
+                            60.0
+                            [
+                                "the status of the open", isA "status"
+                                "the counter's knobs", (fun m -> isA "knobs" m && text m "key" = Counter)
+                            ]
+                    with
+                    | opened :: _ ->
+                        expectState "applied" opened
+                        Expect.stringStarts (detail opened) $"open: opened {Counter}" "the status names the key"
+                    | [] -> ()
 
                     // A setup that throws on mount is a fault, and the reload fails.
                     edit
@@ -552,6 +562,55 @@ let tests =
                     expectState "failed" (nextStatus editor "the status of a setup that throws")
 
                     editor.Send """{"t":"resize","width":400,"height":300,"scale":1}"""
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "an open evaluates the props file it names, says so in an applied status, and refuses another file"
+            <| fun () ->
+                // A second props file of the counter, whose label knob is at the path "title".
+                let prepare (scratch: string) =
+                    let props = Path.Combine (scratch, "props")
+                    let text = File.ReadAllText (Path.Combine (props, "PreviewLib.Counter.counter.fs"))
+
+                    let named =
+                        text
+                            .Replace("module RanvierPreview.PreviewLib_Counter_counter", "module RanvierPreview.Named")
+                            .Replace("p.Value(\"label\", Knob.string, \"\")", "p.Value(\"title\", Knob.string, \"Named\")")
+
+                    File.WriteAllText (Path.Combine (props, "Named.fs"), named)
+
+                withHostUsing [] (fun _ -> []) prepare Counter (fun host editor ->
+                    let knobs = started editor Counter
+                    Expect.equal (knobValue knobs "label") (Some "\"\"") "the counter's own props file"
+
+                    let openFrom (file: string) =
+                        editor.Send (JsonSerializer.Serialize {| t = "open"; key = Counter; file = file |})
+
+                    let expectOpened (knob: string) (value: string) =
+                        match
+                            editor.All
+                                60.0
+                                [
+                                    "the status of the open", isA "status"
+                                    $"the knob {knob}", (fun m -> isA "knobs" m && knobValue m knob = Some value)
+                                ]
+                        with
+                        | status :: _ ->
+                            expectState "applied" status
+                            Expect.stringContains (detail status) $"opened {Counter}" "the status names the key"
+                        | [] -> ()
+
+                    openFrom (Path.Combine (host.Props, "Named.fs"))
+                    expectOpened "title" "\"Named\""
+
+                    openFrom (Path.Combine (host.Props, "PreviewLib.Counter.counter.fs"))
+                    expectOpened "label" "\"\""
+
+                    openFrom (Path.Combine (host.Lib, "Counter.fs"))
+                    let refused = nextStatus editor "the status of an open from a source file"
+                    expectState "failed" refused
+                    Expect.stringContains (detail refused) "is not a props file" "the reason"
+
                     editor.Send """{"t":"close"}"""
                     exits host 0 5.0)
 

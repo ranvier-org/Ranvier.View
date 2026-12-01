@@ -21,8 +21,11 @@ open Ranvier.View.WebCore.Sdl
 /// <summary>A request of the editor.</summary>
 [<RequireQualifiedAccess>]
 type internal Request =
-    /// <summary>Preview the component <c>key</c>, in place of the open one.</summary>
-    | Open of key: string
+    /// <summary>
+    /// Preview the component <c>key</c>, in place of the open one, from the props file <c>file</c>; an empty
+    /// <c>file</c> leaves the choice to the host.
+    /// </summary>
+    | Open of key: string * file: string
     /// <summary>Set the knob at <c>path</c> to the JSON text <c>value</c>.</summary>
     | Set of path: string * value: string
     /// <summary>Set the knobs of the component <c>key</c> to the JSON texts saved for them, by path.</summary>
@@ -204,7 +207,7 @@ module internal PreviewMessage =
                     not (String.IsNullOrEmpty (text root name))
 
                 match text root "t" with
-                | "open" when given "key" -> Request.Open (text root "key")
+                | "open" when given "key" -> Request.Open (text root "key", (if given "file" then text root "file" else ""))
                 | "set" when given "path" && not (isNull (knobValue root)) -> Request.Set (text root "path", knobValue root)
                 | "restore" when given "key" ->
                     let values =

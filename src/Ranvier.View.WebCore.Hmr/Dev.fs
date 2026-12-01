@@ -99,8 +99,9 @@ type private Delivered =
 type private Work =
     /// Files saved together, and when the first of them was seen.
     | Batch of files: string list * startedAt: int64
-    /// Opens the preview of a key, and passes the outcome on.
-    | Open of key: string * reply: (Result<string, string> -> unit)
+    /// Opens the preview of a key from a props file, or from the key's own when the file is empty, and passes the
+    /// outcome on.
+    | Open of key: string * file: string * reply: (Result<string, string> -> unit)
 
 type private StepResult =
     {
@@ -2059,11 +2060,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             Started = startedAt
         }
 
-    /// Worker thread: opens the preview of `key`. When earlier reloads left files stale at or before its component's
-    /// file, those files go through a reload batch for `key` first: the checker on their text, the plan with the files
-    /// that use their types, and the registration of what it evaluates. Its props file is then evaluated, and it mounts.
-    /// A failure of either leaves the open component mounted, and is reported as a reload's would be.
-    let openFromWorker (key: string) : Result<string, string> =
+    /// Worker thread: opens the preview of `key` from its props file. When earlier reloads left files stale at or before
+    /// its component's file, those files go through a reload batch for `key` first: the checker on their text, the plan
+    /// with the files that use their types, and the registration of what it evaluates. Its props file is then evaluated,
+    /// and it mounts. A failure of either leaves the open component mounted, and is reported as a reload's would be. A
+    /// props file that defines another key is refused, and stops being the file of `key`.
+    let openFromProps (key: string) : Result<string, string> =
         let started = Time.now ()
 
         let stale =
@@ -2074,6 +2076,14 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         let propsFile = Option.toList (propsFileFor key)
         let kept = "the open component stays mounted"
+
+        let definesOther (outcome: PreviewMode.PropsOutcome) =
+            not propsFile.IsEmpty
+            && not (outcome.Previews |> List.exists (fun p -> p.Key = key))
+
+        let refuseOther () =
+            propsFileOf.Remove key |> ignore
+            Error $"{key}: {Path.GetFileName propsFile.Head} defines no preview of {key}; {kept}"
 
         if not stale.IsEmpty then
             let report = newReport (stale @ propsFile) started 0.0
@@ -2091,6 +2101,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             | Restarting -> Error $"{key}: reloading {names} needs a restart; the preview host exits with code {PreviewMode.RestartExitCode}"
             | Refused -> Error $"{key}: {names} did not reload; {kept}"
             | Applied (Some outcome) when outcome.OpenFailed -> Error $"{key}: its props file failed; {kept}"
+            | Applied (Some outcome) when definesOther outcome -> refuseOther ()
             | Applied _ ->
                 // The window thread runs its queue in order, so the batch's patches come before this mount.
                 onUi (fun () -> openPreview key)
@@ -2115,12 +2126,26 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         })
 
                 Error $"{key}: its props file failed; {kept}"
+            | None when definesOther outcome -> refuseOther ()
             | None ->
                 onUi (fun () ->
                     for p in outcome.Previews do
                         previews[p.Key] <- p
 
                     openPreview key)
+
+    /// Worker thread: opens the preview of `key` from the props file `file`, as `openFromProps` does; an empty `file`
+    /// stands for the file that last defined the preview of `key`, else `<key>.fs`. A `file` outside the props folder is
+    /// refused.
+    let openFromWorker (key: string) (file: string) : Result<string, string> =
+        match mode with
+        | DevMode.Preview args when file <> "" ->
+            match PreviewMode.propsFileNamed args.Props file with
+            | Some named ->
+                propsFileOf[key] <- named
+                openFromProps key
+            | None -> Error $"{key}: {file} is not a props file of {args.Props}"
+        | _ -> openFromProps key
 
     let processBatch (files: string list) (startedAt: int64) =
         let detected = Time.now ()
@@ -2361,10 +2386,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         for item in work.GetConsumingEnumerable () do
             match item with
             | Batch (files, startedAt) -> processBatch files startedAt
-            | Open (key, reply) ->
+            | Open (key, file, reply) ->
                 reply (
                     try
-                        openFromWorker key
+                        openFromWorker key file
                     with e ->
                         Error $"{key}: {e.Message}"
                 )
@@ -2378,9 +2403,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | :? InvalidOperationException
         | :? ObjectDisposedException -> false
 
-    /// Opens the preview of `key` on the worker thread, after the reloads queued before it, and waits for the outcome.
-    /// Called from any thread but the worker's.
-    let requestOpen (key: string) : Result<string, string> =
+    /// Opens the preview of `key` from the props file `file` (empty for the file of `key`) on the worker thread, after the
+    /// reloads queued before it, and waits for the outcome. Called from any thread but the worker's.
+    let requestOpen (key: string) (file: string) : Result<string, string> =
         use finished = new ManualResetEventSlim false
         let outcome = ref (Error $"{key}: the reload worker stopped")
 
@@ -2388,6 +2413,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             enqueue (
                 Open (
                     key,
+                    file,
                     fun result ->
                         outcome.Value <- result
                         finished.Set ()
@@ -2507,12 +2533,19 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | Protocol.Binary _ -> ()
         | Protocol.Json json ->
             match PreviewMessage.decode json with
-            | Request.Open key ->
-                // The knobs follow the session's run. A refused open fails after the reports the open queued for the
-                // window thread before it replied, which are published at the next frame step.
-                match requestOpen key with
-                | Ok detail -> log $"pipe: {detail}"
-                | Error reason -> onWindow (fun () -> afterReports.Add (fun () -> sendStatus (PreviewMessage.status "error" reason 0.0 [])))
+            | Request.Open (key, file) ->
+                // The knobs follow the session's run. The open's status follows the reports it queued for the window
+                // thread before it replied, which are published at the next frame step.
+                let sw = Stopwatch.StartNew ()
+
+                let status =
+                    match requestOpen key file with
+                    | Ok detail ->
+                        log $"pipe: {detail}"
+                        PreviewMessage.status "open" detail sw.Elapsed.TotalMilliseconds []
+                    | Error reason -> PreviewMessage.status "error" reason 0.0 []
+
+                onWindow (fun () -> afterReports.Add (fun () -> sendStatus status))
             | Request.Set (path, value) -> onWindow (fun () -> pipeSet path value)
             | Request.Restore (key, values) -> onWindow (fun () -> pipeRestore key values)
             | Request.Reset -> onWindow pipeReset
@@ -2892,7 +2925,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     let outcome = onUi (fun () -> setKnob step.path step.json)
                     results.Add (outcomeOf $"knob {step.path} = {step.json}" step outcome)
                 | "open" ->
-                    let outcome = requestOpen step.key
+                    let outcome = requestOpen step.key ""
                     results.Add (outcomeOf $"open {step.key}" step outcome)
                 | "probe" ->
                     // AppDomain data written by the app's own probes (shared by every code generation).

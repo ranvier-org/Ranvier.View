@@ -119,6 +119,22 @@ let isPropsFile (dir: string) (path: string) : bool =
     String.Equals (Path.GetDirectoryName path, dir, StringComparison.OrdinalIgnoreCase)
     && path.EndsWith (".fs", StringComparison.OrdinalIgnoreCase)
 
+/// <summary>
+/// The props file of the folder <c>dir</c> at the path <c>file</c>, as the folder lists it: matched exactly, else
+/// ignoring case. None for a path outside the folder, and for a file that does not exist.
+/// </summary>
+let propsFileNamed (dir: string) (file: string) : string option =
+    let full = Path.GetFullPath file
+
+    if not (isPropsFile dir full) then
+        None
+    else
+        let files = propsFiles dir
+
+        files
+        |> List.tryFind (fun f -> f = full)
+        |> Option.orElse (files |> List.tryFind (fun f -> String.Equals (f, full, StringComparison.OrdinalIgnoreCase)))
+
 /// <summary>The preview the props file <c>file</c> defines, from its evaluation.</summary>
 /// <returns>An error unless the file defines exactly one module-level value of type <c>Preview</c>.</returns>
 let previewOf (file: string) (evaluated: Delivery.Evaluated) : Result<Preview, string list> =

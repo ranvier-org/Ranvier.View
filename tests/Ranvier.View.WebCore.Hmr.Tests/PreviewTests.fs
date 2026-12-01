@@ -538,6 +538,29 @@ let modeTests =
                     ]
                     "the source names, then the compiled ones where they differ"
 
+            testCase "an open request carries the props file it names, or an empty one"
+            <| fun () ->
+                Expect.equal
+                    (PreviewMessage.decode """{"t":"open","key":"A.b","file":"/props/A.b.fs"}""")
+                    (Request.Open ("A.b", "/props/A.b.fs"))
+                    "with a file"
+
+                Expect.equal (PreviewMessage.decode """{"t":"open","key":"A.b"}""") (Request.Open ("A.b", "")) "without one"
+
+            testCase "a props file named by its path is the folder's own spelling of it, and only a file of the folder"
+            <| fun () ->
+                let dir = Directory.CreateTempSubdirectory("ranvier-preview-props").FullName
+
+                try
+                    let file = Path.Combine (dir, "A.b.fs")
+                    File.WriteAllText (file, "")
+                    Expect.equal (PreviewMode.propsFileNamed dir file) (Some file) "the file"
+                    Expect.equal (PreviewMode.propsFileNamed dir (file.ToUpperInvariant ())) (Some file) "the file in another case"
+                    Expect.equal (PreviewMode.propsFileNamed dir (Path.Combine (dir, "Missing.fs"))) None "a missing file"
+                    Expect.equal (PreviewMode.propsFileNamed dir (Path.Combine (dir, "..", "A.b.fs"))) None "a file outside the folder"
+                finally
+                    Directory.Delete (dir, true)
+
             testCase "a reload plan keeps the files the open component reaches, and revives the stale files it reaches now"
             <| fun () ->
                 let sources = [ "A.fs"; "B.fs"; "C.fs"; "D.fs" ]
