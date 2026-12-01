@@ -79,6 +79,14 @@ let cases: (string * (unit -> unit)) list =
                 session.Run preview |> ignore
                 expectEqual (List.ofSeq seen) [ "a"; "x" ] "values seen")
 
+        "a value knob lists its new value as soon as it is set",
+        fun () ->
+            withSession (fun _ session ->
+                let preview = dummy "k" (fun p -> p.Value ("label", Knob.string, "a") |> ignore)
+                session.Run preview |> ignore
+                expectEqual (session.Set ("label", "\"b\"")) Rebuild "Set"
+                expectEqual (find session "label").value "\"b\"" "listed value before the next run")
+
         "set rejects text of the wrong kind and unknown paths",
         fun () ->
             withSession (fun _ session ->

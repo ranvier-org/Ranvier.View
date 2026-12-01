@@ -214,6 +214,9 @@ type PreviewSession(graph: Graph) =
                     Scope = Unchecked.defaultof<Owner>
                 }
 
+            // A Set or Restore stores text, and the knob list shows it before the run that rebuilds.
+            entry.Read <- fun () -> if isNull entry.Stored then knob.Codec.Encode initial else entry.Stored
+
             if restored.IsSome then
                 entry.Stored <- knob.Codec.Encode initial
 
