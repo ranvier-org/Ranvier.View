@@ -412,9 +412,13 @@ type PreviewSession(graph: Graph) =
 
     /// <summary>
     /// Disposes a staged run and brings back the run before it, with the stylesheets it registered. The knobs keep the
-    /// values and the paths of the staged run. Without a staged run, or when no run came before it, it does nothing.
+    /// values and the paths of the staged run.
     /// </summary>
-    member _.Rollback() : unit =
+    /// <returns>
+    /// True when the run before the staged one is the current run again; false, with nothing changed, without a staged
+    /// run and when no run came before it.
+    /// </returns>
+    member _.Rollback() : bool =
         if staged && not (isNull (box heldOwner)) then
             let failed = runOwner
             runOwner <- heldOwner
@@ -423,6 +427,9 @@ type PreviewSession(graph: Graph) =
             heldPublished <- [||]
             staged <- false
             graph.Run (fun () -> failed.Dispose ())
+            true
+        else
+            false
 
     member private this.DisposeRun() =
         this.Commit ()

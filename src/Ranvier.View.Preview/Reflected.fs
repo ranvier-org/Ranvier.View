@@ -127,35 +127,43 @@ module Reflected =
     let private kindOf (value: obj) : string =
         if isNull value then "null" else value.GetType().Name
 
-    /// Raises InvalidOperationException unless `values` fit `fields`, the fields of `what`, one for one.
-    let private checkFields (what: string) (fields: PropertyInfo[]) (values: obj[]) : unit =
-        if fields.Length <> values.Length then
-            let listed =
-                String.Join (
-                    ", ",
-                    fields
-                    |> Array.map (fun f -> sprintf "%s: %s" f.Name f.PropertyType.Name)
-                )
+    /// What `make` builds from `values` for `fields`, the fields of `what`. FSharp.Reflection decides which values a
+    /// field takes: a number that widens to the field's type, and null for a value type, are taken. Raises
+    /// InvalidOperationException with the fields when their number differs, and with the field that refused its value
+    /// when `make` throws.
+    let private built (what: string) (fields: PropertyInfo[]) (values: obj[]) (make: unit -> obj) : obj =
+        let listed =
+            String.Join (
+                ", ",
+                fields
+                |> Array.map (fun f -> sprintf "%s: %s" f.Name f.PropertyType.Name)
+            )
 
+        if fields.Length <> values.Length then
             raise (InvalidOperationException (sprintf "%s takes %d fields (%s), not %d" what fields.Length listed values.Length))
 
-        for i in 0 .. fields.Length - 1 do
-            let field = fields.[i]
-            let value = values.[i]
+        try
+            make ()
+        with e ->
+            let e =
+                match e with
+                | :? TargetInvocationException when not (isNull e.InnerException) -> e.InnerException
+                | _ -> e
 
-            let fits =
-                if isNull value then
-                    not field.PropertyType.IsValueType
-                    || not (isNull (Nullable.GetUnderlyingType field.PropertyType))
-                else
-                    field.PropertyType.IsInstanceOfType value
-
-            if not fits then
+            match
+                Array.zip fields values
+                |> Array.tryFind (fun (field, value) ->
+                    not (isNull value)
+                    && not (field.PropertyType.IsInstanceOfType value))
+            with
+            | Some (field, value) ->
                 raise (
                     InvalidOperationException (
-                        sprintf "%s: the field %s is a %s, and the value given for it is a %s" what field.Name field.PropertyType.Name (kindOf value)
+                        sprintf "%s: the field %s is a %s, and the value given for it is a %s" what field.Name field.PropertyType.Name (kindOf value),
+                        e
                     )
                 )
+            | None -> raise (InvalidOperationException (sprintf "%s takes the fields (%s): %s" what listed e.Message, e))
 
     /// <summary>
     /// The result of the function <c>name</c> of the module <c>typeName</c>, or of the static method of that name of a
@@ -209,8 +217,7 @@ module Reflected =
         if not (FSharpType.IsRecord (t, true)) then
             raise (InvalidOperationException (sprintf "%s is not a record type" typeName))
 
-        checkFields typeName (FSharpType.GetRecordFields (t, true)) fields
-        FSharpValue.MakeRecord (t, fields, true)
+        built typeName (FSharpType.GetRecordFields (t, true)) fields (fun () -> FSharpValue.MakeRecord (t, fields, true))
 
     /// <summary>The case <c>case</c> of the union type <c>typeName</c> with the field values <c>fields</c>.</summary>
     /// <exception cref="T:System.InvalidOperationException">
@@ -226,9 +233,7 @@ module Reflected =
         let cases = FSharpType.GetUnionCases (t, true)
 
         match cases |> Array.tryFind (fun c -> c.Name = case) with
-        | Some c ->
-            checkFields (sprintf "the case %s of %s" case typeName) (c.GetFields ()) fields
-            FSharpValue.MakeUnion (c, fields, true)
+        | Some c -> built (sprintf "the case %s of %s" case typeName) (c.GetFields ()) fields (fun () -> FSharpValue.MakeUnion (c, fields, true))
         | None ->
             let listed = String.Join (", ", cases |> Array.map (fun c -> c.Name))
             raise (InvalidOperationException (sprintf "%s has no case %s; its cases are %s" typeName case listed))

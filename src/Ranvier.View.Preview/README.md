@@ -73,7 +73,8 @@ names the type and lists the fields, the cases or the signatures it has.
   knob path registered earlier keeps its signal and value when its type is the same. After the run, `Knobs` and
   `Stylesheets` list only what that run registered.
 - `Stage preview` builds the preview as `Run` does and keeps the previous run. `Commit` then disposes the previous run,
-  and `Rollback` disposes the staged one and brings the previous one back, with its stylesheets. A host stages a run,
+  and `Rollback` disposes the staged one and brings the previous one back, with its stylesheets; it gives `false` when
+  no run came before the staged one. A host stages a run,
   mounts its view, and rolls back when the mount fails, so the view it mounts again has live props.
 - `Set(path, json)` writes a signal knob, or stores a value knob (the caller runs the preview again). It gives
   `Written`, `Rebuild` or `Rejected reason`.

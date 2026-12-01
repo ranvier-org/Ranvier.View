@@ -17,6 +17,13 @@ module Fixtures =
         | Dot
         | Box of width: int * label: string
 
+    type private Sized =
+        {
+            Width: float
+            Total: int64
+            Count: int
+        }
+
     type Card =
         {
             Held: Props
@@ -163,6 +170,17 @@ let tests =
                 Expect.stringContains kind "Count" "the field"
                 Expect.stringContains kind "Int32" "the type the field takes"
                 Expect.stringContains kind "String" "the type given")
+
+            testCase "a record and a union case take a value the field's type converts from, and null for a number" (fun () ->
+                let sized = Reflected.record (Fx + ".Sized") [| box 4; box 7; null |]
+
+                Expect.equal
+                    (Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields (sized, BindingFlags.Public ||| BindingFlags.NonPublic))
+                    [| box 4.0; box 7L; box 0 |]
+                    "an int for a float and for an int64, and null for an int"
+
+                let box' = Reflected.union (Fx + ".Shape") "Box" [| null; box "wide" |]
+                Expect.equal (Reflected.call Fx "shapeLabel" [| box' |] :?> string) "wide/0" "null for an int field of a case")
 
             testCase "a union case that is missing or has the wrong fields is refused with what would fit" (fun () ->
                 let failure (case: string) (fields: obj[]) =

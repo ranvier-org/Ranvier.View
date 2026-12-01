@@ -264,7 +264,9 @@ let cases: (string * (unit -> unit)) list =
                     graph.Run (fun () -> signals.[0].Value <- value)
                     graph.Run (fun () -> flush ())
 
-                session.Run preview |> ignore
+                session.Stage preview |> ignore
+                expect (not (session.Rollback ())) "the first run had a run before it"
+                session.Commit ()
                 session.Stage preview |> ignore
                 let staged = Array.copy runs
                 write 7
@@ -310,8 +312,9 @@ let cases: (string * (unit -> unit)) list =
                 session.Stage preview |> ignore
                 expectEqual (session.Stylesheets |> Array.map fst) [| "Second.sheet" |] "the staged run's stylesheets"
 
-                session.Rollback ()
+                expect (session.Rollback ()) "the rollback found no run to bring back"
                 expectEqual (session.Stylesheets |> Array.map fst) [| "First.sheet" |] "the previous run's stylesheets"
+                expect (not (session.Rollback ())) "a second rollback had a run to bring back"
                 let before = Array.copy runs
                 write 7
                 expect (runs.[0] > before.[0]) "the previous run's effect was disposed"
