@@ -20,7 +20,8 @@ type Instance =
         mutable Current: obj
         /// The context the backend passed to setup; each setup run gets a copy whose cleanups go to its scope.
         Original: Setup
-        Props: obj
+        /// The props of the current setup run; a bridge with new props replaces them.
+        mutable Props: obj
         /// The instance's owner (the mount's scope for this instance).
         Owner: Owner voption
         /// The nested scope of the current setup run: its effects, memos and cleanups. Disposed on a bridge.
@@ -282,6 +283,26 @@ type Engine(registry: Remount.Registry) =
     let baselines = Dictionary<string, TemplateComponent>()
     let reloaded = HashSet<string>()
 
+    // Replaces an instance's setup run: the old run's scope goes first (its effects, memos, cleanups), then
+    // `setup` runs in the instance's owner with the instance's props and receives the old run's signal values.
+    let bridge (setup: Func<Setup, obj, obj>) (i: Instance) =
+        if not (obj.ReferenceEquals (i.Scope, null)) then
+            i.Scope.Dispose ()
+
+        let previousInst = i.Current
+
+        let run () =
+            Api.untrack (fun () ->
+                runScoped setup i.Original i.Props (fun fresh -> Transplant.copyInto outcome previousInst fresh))
+
+        let fresh, scope =
+            match i.Owner with
+            | ValueSome o -> Api.runWithOwner o run
+            | ValueNone -> run ()
+
+        i.Current <- fresh
+        i.Scope <- scope
+
     member _.Outcome = outcome
 
     member _.CellCount =
@@ -388,6 +409,17 @@ type Engine(registry: Remount.Registry) =
 
     /// Diffs a new definition for `key` against its mounted cells and writes what changed. Call inside graph.Run.
     member this.Patch(key: string, definition: TemplateComponent, typesChanged: bool) : PatchResult =
+        this.Patch (key, definition, typesChanged, ValueNone)
+
+    /// <summary>
+    /// Diffs a new definition for <c>key</c> against its mounted cells and writes what changed; with
+    /// <c>ValueSome props</c>, every live instance of <c>key</c> takes <c>props</c> first.
+    /// </summary>
+    /// <remarks>
+    /// An instance re-runs its setup when the definition's setup or a type changed, or when <c>props</c> differs by
+    /// reference from the instance's props. Call inside graph.Run.
+    /// </remarks>
+    member this.Patch(key: string, definition: TemplateComponent, typesChanged: bool, props: obj voption) : PatchResult =
         match cells.TryGetValue key with
         | false, _ -> NotMounted
         | true, c ->
@@ -474,7 +506,20 @@ type Engine(registry: Remount.Registry) =
                                 yield i
                     ]
 
-                if not codeChanged && changedStatics.IsEmpty then
+                let live = Seq.toArray c.Live.Values
+
+                let reprops =
+                    match props with
+                    | ValueSome p ->
+                        live
+                        |> Array.filter (fun i -> not (obj.ReferenceEquals (i.Props, p)))
+                    | ValueNone -> [||]
+
+                if
+                    not codeChanged
+                    && reprops.Length = 0
+                    && changedStatics.IsEmpty
+                then
                     Unchanged
                 else
                     let convertedBefore = outcome.Converted
@@ -482,35 +527,27 @@ type Engine(registry: Remount.Registry) =
                     let mutable rebound = 0
 
                     Api.batch (fun () ->
+                        match props with
+                        | ValueSome p ->
+                            for i in live do
+                                i.Props <- p
+                        | ValueNone -> ()
+
+                        // New setup logic or a new instance type (whole-file eval) re-runs every live instance's setup;
+                        // new props re-run the setup of each instance whose props object they replace.
+                        let typeChanged = typesChanged
+
+                        let rerun =
+                            if setupChanged || typeChanged then live else reprops
+
+                        for i in rerun do
+                            bridge definition.Setup i
+                            bridged <- bridged + 1
+
+                        if codeChanged || rerun.Length > 0 then
+                            c.Epoch.Value <- c.Epoch.Value + 1
+
                         if codeChanged then
-                            // New setup logic or a new instance type (whole-file eval): replace each live instance's
-                            // setup run. The old run's scope goes first (its effects, memos, cleanups), then the new
-                            // setup runs in the instance's owner and receives the old run's signal values.
-                            let typeChanged = typesChanged
-
-                            if setupChanged || typeChanged then
-                                for i in Seq.toArray c.Live.Values do
-                                    if not (obj.ReferenceEquals (i.Scope, null)) then
-                                        i.Scope.Dispose ()
-
-                                    let previousInst = i.Current
-
-                                    let run () =
-                                        Api.untrack (fun () ->
-                                            runScoped definition.Setup i.Original i.Props (fun fresh ->
-                                                Transplant.copyInto outcome previousInst fresh))
-
-                                    let fresh, scope =
-                                        match i.Owner with
-                                        | ValueSome o -> Api.runWithOwner o run
-                                        | ValueNone -> run ()
-
-                                    i.Current <- fresh
-                                    i.Scope <- scope
-                                    bridged <- bridged + 1
-
-                                c.Epoch.Value <- c.Epoch.Value + 1
-
                             c.Setup <- definition.Setup
                             c.SetupPrint <- setupPrint
 
@@ -537,6 +574,27 @@ type Engine(registry: Remount.Registry) =
                         Structural $"{key}: state of a redefined type crossed by value; rows need a remount"
                     else
                         Patched (changedStatics.Length, changedFuncs, changedHandlers, rebound, bridged)
+
+    /// <summary>
+    /// Re-runs the current setup of every live instance of <c>key</c> with <c>props</c>; each instance keeps its
+    /// signal values.
+    /// </summary>
+    /// <returns><c>Patched (0, 0, 0, 0, n)</c> for the <c>n</c> instances bridged, 0 for a key with no live instance.</returns>
+    /// <remarks>Call inside graph.Run.</remarks>
+    member _.Rebridge(key: string, props: obj) : PatchResult =
+        match cells.TryGetValue key with
+        | true, c when c.Live.Count > 0 ->
+            let live = Seq.toArray c.Live.Values
+
+            Api.batch (fun () ->
+                for i in live do
+                    i.Props <- props
+                    bridge c.Setup i
+
+                c.Epoch.Value <- c.Epoch.Value + 1)
+
+            Patched (0, 0, 0, 0, live.Length)
+        | _ -> Patched (0, 0, 0, 0, 0)
 
     /// Drops every cell for a fallback remount; the current instances seed the transplant.
     member _.Reset() =
