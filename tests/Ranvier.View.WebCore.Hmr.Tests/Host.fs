@@ -175,13 +175,15 @@ type Running =
 
 /// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
 /// renderer, over a scratch copy of `preview/lib` and `preview/props`. The host also takes the arguments `extra` and
-/// the variables `env scratch`, for the scratch folder `scratch`. The caller stops it with `stop`.
-let startPreviewWith (extra: string list) (env: string -> (string * string) list) (key: string) (pipe: string) : Running =
+/// the variables `env scratch`, for the scratch folder `scratch`, which `prepare` receives first. The caller stops it
+/// with `stop`.
+let startPreviewWith (extra: string list) (env: string -> (string * string) list) (prepare: string -> unit) (key: string) (pipe: string) : Running =
     let scratch = scratchFolder ()
     let lib = Path.Combine (scratch, "lib")
     let props = Path.Combine (scratch, "props")
     copyFiles (Path.Combine ("preview", "lib")) lib
     copyFiles (Path.Combine ("preview", "props")) props
+    prepare scratch
 
     let info =
         ProcessStartInfo (
@@ -238,7 +240,7 @@ let startPreviewWith (extra: string list) (env: string -> (string * string) list
 /// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
 /// renderer, over a scratch copy of `preview/lib` and `preview/props`. The caller stops it with `stop`.
 let startPreview (key: string) (pipe: string) : Running =
-    startPreviewWith [] (fun _ -> []) key pipe
+    startPreviewWith [] (fun _ -> []) ignore key pipe
 
 /// Kills the host when it still runs, and deletes the scratch copy when `passed`.
 let stop (passed: bool) (running: Running) =

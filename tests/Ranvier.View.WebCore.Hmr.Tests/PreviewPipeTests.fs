@@ -172,12 +172,18 @@ type private Editor(name: string) =
         member _.Dispose() =
             stream.Dispose ()
 
-/// Starts the harness with `key` open, a new pipe, the arguments `extra` and the variables `env scratch`, connects to
-/// it, and runs `body`. The host is killed when it still runs afterwards; a failure carries the host's log, and keeps
-/// the scratch copy.
-let private withHostUsing (extra: string list) (env: string -> (string * string) list) (key: string) (body: Host.Running -> Editor -> unit) =
+/// Starts the harness with `key` open, a new pipe, the arguments `extra` and the variables `env scratch`, once
+/// `prepare scratch` has run, connects to it, and runs `body`. The host is killed when it still runs afterwards; a
+/// failure carries the host's log, and keeps the scratch copy.
+let private withHostUsing
+    (extra: string list)
+    (env: string -> (string * string) list)
+    (prepare: string -> unit)
+    (key: string)
+    (body: Host.Running -> Editor -> unit)
+    =
     let name = pipeName ()
-    let host = Host.startPreviewWith extra env key name
+    let host = Host.startPreviewWith extra env prepare key name
     let mutable passed = false
 
     try
@@ -198,7 +204,7 @@ let private withHostUsing (extra: string list) (env: string -> (string * string)
 /// Starts the harness with `key` open and a new pipe, connects to it, and runs `body`. The host is killed when it still
 /// runs afterwards; a failure carries the host's log, and keeps the scratch copy.
 let private withHost (key: string) (body: Host.Running -> Editor -> unit) =
-    withHostUsing [] (fun _ -> []) key body
+    withHostUsing [] (fun _ -> []) ignore key body
 
 /// A client of the pipe `name` that never reads what the host sends.
 let private silentClient (name: string) =
@@ -310,6 +316,18 @@ let private expectDiagnostic (file: string) (status: JsonElement) =
         (diagnostics
          |> List.exists (fun d -> d.StartsWith (file + "(")))
         $"a diagnostic of {file}: {String.Join (Environment.NewLine, diagnostics)}"
+
+let private detail (status: JsonElement) =
+    text status "detail"
+
+/// The variables that make the host run the stand-in for ranvier-css-compile, with its output in `<scratch>/css`, and
+/// the variables `more`.
+let private cssStub (scratch: string) (more: (string * string) list) =
+    [
+        "RANVIER_PREVIEW_CSS_TOOL", $"""dotnet "{Path.Combine (AppContext.BaseDirectory, "CssStub.dll")}" """.TrimEnd()
+        "RANVIER_PREVIEW_CSS_OUTPUT", Path.Combine (scratch, "css")
+    ]
+    @ more
 
 [<Tests>]
 let tests =
@@ -668,20 +686,11 @@ let tests =
 
             testCase "styles that fail reach the editor as status details, and the preview goes on"
             <| fun () ->
-                let stub =
-                    $"""dotnet "{Path.Combine (AppContext.BaseDirectory, "CssStub.dll")}" """.TrimEnd()
-
                 // The stand-in for ranvier-css-compile exits with 3: the file it copies is missing.
                 let env (scratch: string) =
-                    [
-                        "RANVIER_PREVIEW_CSS_TOOL", stub
-                        "RANVIER_CSS_STUB_FROM", Path.Combine (scratch, "missing.css")
-                    ]
+                    cssStub scratch [ "RANVIER_CSS_STUB_FROM", Path.Combine (scratch, "missing.css") ]
 
-                let detail (status: JsonElement) =
-                    text status "detail"
-
-                withHostUsing [ "-css" ] env Counter (fun host editor ->
+                withHostUsing [ "-css" ] env ignore Counter (fun host editor ->
                     // The extraction starts after the first mount, so its status comes before or after the ready one.
                     match
                         editor.All
@@ -710,16 +719,125 @@ let tests =
                     expectState "applied" reloaded
                     Expect.stringContains (detail reloaded) "stylesheet Broken.sheet: sheet broke" "the stylesheet's failure"
 
+                    // The knob's run fails the same way, which the last status already says: no status follows it.
                     editor.Send """{"t":"set","path":"label","value":"\"Taps\""}"""
-                    let rebuilt = nextStatus editor "the status of the knob's rebuild"
-                    expectState "applied" rebuilt
-                    Expect.equal (detail rebuilt) "stylesheet Broken.sheet: sheet broke" "the stylesheet's failure alone"
-
                     edit host.Lib "Counter.fs" [ "{ \"+\" }", "{ \"Add\" }" ]
-                    let applied = nextStatus editor "the status of a template edit"
+                    let applied = nextStatus editor "the status after the knob and a template edit"
                     expectState "applied" applied
-                    Expect.stringStarts (detail applied) "patch: " "the edit applies"
+                    Expect.stringStarts (detail applied) "patch: " "the template edit's status comes next"
+                    Expect.stringContains (detail applied) "stylesheet Broken.sheet: sheet broke" "the stylesheet's failure"
 
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a styles note after a failed reload keeps the failed state and its diagnostics, also on reconnect"
+            <| fun () ->
+                // Each extraction takes 3 s and fails: the one an applied reload starts ends after the next edit fails.
+                let env (scratch: string) =
+                    cssStub
+                        scratch
+                        [
+                            "RANVIER_CSS_STUB_FROM", Path.Combine (scratch, "missing.css")
+                            "RANVIER_CSS_STUB_SLEEP_MS", "3000"
+                        ]
+
+                withHostUsing [ "-css" ] env ignore Counter (fun host editor ->
+                    editor.All
+                        90.0
+                        [
+                            "the ready status", (fun m -> isA "status" m && text m "state" = "ready")
+                            "the first extraction's status",
+                            (fun m ->
+                                isA "status" m
+                                && detail m = "ranvier-css-compile exited with 3")
+                        ]
+                    |> ignore
+
+                    edit
+                        host.Lib
+                        "Counter.fs"
+                        [
+                            "{ \"+\" }", "{ \"Add\" }"
+                            "/// Shows", "// The label's colour comes from a styles { } application.\n/// Shows"
+                        ]
+
+                    expectState "applied" (nextStatus editor "the status of an edit that extracts the CSS again")
+
+                    edit host.Lib "Counter.fs" [ "string p.Count.Value", "string p.Count.Valuez" ]
+                    let failed = nextStatus editor "the status of an edit that does not compile"
+                    expectState "failed" failed
+                    expectDiagnostic (Path.Combine (host.Lib, "Counter.fs")) failed
+
+                    let noted = nextStatus editor "the status of the extraction that fails after it"
+                    expectState "failed" noted
+                    Expect.equal (strings noted "diagnostics") (strings failed "diagnostics") "the failed reload's diagnostics"
+
+                    Expect.equal
+                        (detail noted)
+                        (detail failed
+                         + "; ranvier-css-compile exited with 3")
+                        "the note after the detail"
+
+                    (editor :> IDisposable).Dispose()
+                    use again = new Editor (host.Pipe)
+
+                    let greeting =
+                        [
+                            for n in 1..3 -> again.Next $"message {n} of the greeting" 30.0 (fun _ -> true)
+                        ]
+
+                    Expect.equal (greeting[2].GetRawText()) (noted.GetRawText ()) "the latest status, replayed"
+
+                    again.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "an extraction that outlasts its timeout is killed with its process tree, and noted"
+            <| fun () ->
+                let env (scratch: string) =
+                    cssStub
+                        scratch
+                        [
+                            "RANVIER_CSS_STUB_FROM", Path.Combine (scratch, "missing.css")
+                            "RANVIER_CSS_STUB_SLEEP_MS", "4000"
+                            "RANVIER_CSS_STUB_DONE", Path.Combine (scratch, "stub.done")
+                            "RANVIER_PREVIEW_CSS_TIMEOUT_MS", "1000"
+                        ]
+
+                withHostUsing [ "-css" ] env ignore Counter (fun host editor ->
+                    let timedOut =
+                        editor.Next "the extraction's status" 60.0 (fun m ->
+                            isA "status" m
+                            && detail m = "ranvier-css-compile timed out after 1 s")
+
+                    expectState "applied" timedOut
+
+                    // The stand-in would have ended 3 s after the timeout.
+                    Thread.Sleep 5000
+                    Expect.isFalse (File.Exists (Path.Combine (host.Scratch, "stub.done"))) "the stand-in was killed"
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "an extraction that exits with 0 and writes nothing is noted, and an earlier stylesheet is not read"
+            <| fun () ->
+                let env (scratch: string) =
+                    cssStub scratch [ "RANVIER_CSS_STUB_EXIT", "0" ]
+
+                // A stylesheet that an earlier run left in the output folder.
+                let prepare (scratch: string) =
+                    let css = Path.Combine (scratch, "css")
+                    Directory.CreateDirectory css |> ignore
+                    File.WriteAllText (Path.Combine (css, "app.css"), "#label { color: rgb(255, 0, 0); }")
+
+                withHostUsing [ "-css" ] env prepare Counter (fun host editor ->
+                    let file = Path.Combine (host.Scratch, "css", "app.css")
+
+                    let noted =
+                        editor.Next "the extraction's status" 60.0 (fun m ->
+                            isA "status" m
+                            && detail m = $"ranvier-css-compile wrote no {file}")
+
+                    expectState "applied" noted
                     editor.Send """{"t":"close"}"""
                     exits host 0 5.0)
         ]

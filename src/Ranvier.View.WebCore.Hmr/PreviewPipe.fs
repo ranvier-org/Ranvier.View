@@ -103,16 +103,34 @@ module internal PreviewMessage =
         |}
 
     /// <summary>
-    /// The status of styles that failed while the preview goes on: <c>applied</c>, with <c>notes</c> as its detail.
+    /// The status of notes on styles that failed while the preview goes on: the host's last status <c>last</c>, its state
+    /// and diagnostics kept, with the notes its detail lacks after that detail; <c>applied</c> with the notes alone
+    /// before any status.
     /// </summary>
-    let styles (notes: string) : Protocol.Status =
-        {|
-            t = "status"
-            state = "applied"
-            ms = 0.0
-            diagnostics = [||]
-            detail = notes
-        |}
+    let styles (last: Protocol.Status option) (notes: string list) : Protocol.Status =
+        match last with
+        | None ->
+            {|
+                t = "status"
+                state = "applied"
+                ms = 0.0
+                diagnostics = [||]
+                detail = String.Join ("; ", notes)
+            |}
+        | Some status ->
+            let detail = if isNull status.detail then "" else status.detail
+
+            match
+                notes
+                |> List.filter (fun note -> not (detail.Contains note))
+            with
+            | [] -> status
+            | fresh ->
+                let added = String.Join ("; ", fresh)
+
+                {| status with
+                    detail = if detail = "" then added else $"{detail}; {added}"
+                |}
 
     /// <summary>The knobs of the open component <c>key</c>, and the names of its stylesheets.</summary>
     let knobs (key: string) (items: Protocol.KnobInfo[]) (stylesheets: string[]) : Protocol.Knobs =

@@ -222,7 +222,7 @@ let reach
 
 /// <summary>
 /// The files <c>roots</c> reach: the roots, and the sources their declarations use, transitively. A file whose uses are
-/// unknown reaches every source before it.
+/// unknown reaches itself alone.
 /// </summary>
 /// <param name="sources">The project's sources in compile order.</param>
 /// <param name="usesOf">The sources a file's declarations use, or None when they are unknown.</param>
@@ -237,9 +237,7 @@ let through (sources: string list) (usesOf: string -> string list option) (roots
             | Some used ->
                 for g in used do
                     visit g
-            | None ->
-                for g in sources |> List.takeWhile ((<>) f) do
-                    found.Add g |> ignore
+            | None -> ()
 
     for f in roots do
         if List.contains f sources then
@@ -280,9 +278,32 @@ let CssToolVariable = "RANVIER_PREVIEW_CSS_TOOL"
 [<Literal>]
 let CssFile = "app.css"
 
-/// <summary>The folder ranvier-css-compile writes the preview's stylesheet to: <c>preview-css</c> in the host's folder.</summary>
+/// <summary>The variable that holds a folder in place of <c>cssOutput</c>'s default, for tests.</summary>
+[<Literal>]
+let CssOutputVariable = "RANVIER_PREVIEW_CSS_OUTPUT"
+
+/// <summary>The variable that holds a time in milliseconds in place of <c>cssTimeout</c>'s default, for tests.</summary>
+[<Literal>]
+let CssTimeoutVariable = "RANVIER_PREVIEW_CSS_TIMEOUT_MS"
+
+/// <summary>
+/// The folder ranvier-css-compile writes the preview's stylesheet to: <c>preview-css</c> in the host's folder, or the
+/// folder <c>RANVIER_PREVIEW_CSS_OUTPUT</c> holds.
+/// </summary>
 let cssOutput () : string =
-    Path.Combine (AppContext.BaseDirectory, "preview-css")
+    match Environment.GetEnvironmentVariable CssOutputVariable with
+    | null
+    | "" -> Path.Combine (AppContext.BaseDirectory, "preview-css")
+    | folder -> Path.GetFullPath folder
+
+/// <summary>
+/// How long an extraction may run before the host kills it: 120 s, or the milliseconds
+/// <c>RANVIER_PREVIEW_CSS_TIMEOUT_MS</c> holds.
+/// </summary>
+let cssTimeout () : TimeSpan =
+    match Int32.TryParse (Environment.GetEnvironmentVariable CssTimeoutVariable) with
+    | true, ms when ms > 0 -> TimeSpan.FromMilliseconds (float ms)
+    | _ -> TimeSpan.FromSeconds 120.0
 
 /// <summary>Whether the text of a source holds a Ranvier.Css <c>styles { }</c> application.</summary>
 let hasStyles (text: string) : bool =

@@ -66,6 +66,8 @@ type private Step =
         attr: string
         /// The CSS property whose computed value an `expect` reads.
         style: string
+        /// The number of elements an `expect` wants its selector to match; -1 when the step does not count.
+        count: int
         file: string
         find: string
         replace: string
@@ -259,6 +261,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let mutable pipe: PreviewPipe option = None
     let mutable readyStatus: Protocol.Frame option = None
     let mutable lastStatus: Protocol.Frame option = None
+    /// Window thread: the last status of a reload, an open or a knob, which the notes on the styles repeat.
+    let mutable lastState: Protocol.Status option = None
     let afterReports = ResizeArray<unit -> unit>()
     let mutable knobsDue = false
     let faultsSent = HashSet<exn>(HashIdentity.Reference)
@@ -325,10 +329,18 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | Some p -> p.Send frame
         | None -> ()
 
-    /// Window thread: sends a status to the editor. An editor that connects later receives the latest one in its
-    /// greeting.
+    /// Window thread: sends a status frame to the editor, unless it repeats the latest one. An editor that connects later
+    /// receives the latest one in its greeting.
+    let sendStatusFrame (frame: Protocol.Frame) =
+        if pipe.IsSome && Some frame <> lastStatus then
+            lastStatus <- Some frame
+            send frame
+
+    /// Window thread: sends a status of a reload, an open or a knob to the editor; the notes on the styles repeat the
+    /// last one.
     let sendStatus (status: Protocol.Status) =
         if pipe.IsSome then
+            lastState <- Some status
             let frame = PreviewMessage.frame status
             lastStatus <- Some frame
             send frame
@@ -364,15 +376,14 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 namedText <- text
                 namedStyle.textContent <- text
 
-    /// Window thread: logs the pending notes on the styles, and sends them to the editor as a status.
+    /// Window thread: logs the pending notes on the styles, and sends them to the editor in the last status it got, which
+    /// keeps its state and diagnostics: a failed reload stays failed.
     let publishStyleNotes () =
         if styleNotes.Count > 0 then
-            let notes = String.Join ("; ", styleNotes)
+            let notes = List.ofSeq styleNotes
             styleNotes.Clear ()
-            log $"styles: {notes}"
-
-            if pipe.IsSome then
-                sendStatus (PreviewMessage.styles notes)
+            log $"""styles: {String.Join ("; ", notes)}"""
+            sendStatusFrame (PreviewMessage.frame (PreviewMessage.styles lastState notes))
 
     /// Runs ranvier-css-compile on the project, in its folder, and reads the stylesheet it writes. None when the host
     /// stopped extracting before the tool started.
@@ -395,7 +406,11 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         for argument in arguments do
             info.ArgumentList.Add argument
 
+        let file = Path.Combine (output, PreviewMode.CssFile)
+        let timeout = PreviewMode.cssTimeout ()
         Directory.CreateDirectory output |> ignore
+        // A tool that exits with 0 without writing must not leave an earlier run's stylesheet to be read.
+        File.Delete file
 
         let started =
             lock cssGate (fun () ->
@@ -412,12 +427,25 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             use tool = tool
             let printed = tool.StandardOutput.ReadToEndAsync ()
             let errors = tool.StandardError.ReadToEndAsync ()
-            tool.WaitForExit ()
+            let exited = tool.WaitForExit timeout
+
+            if not exited then
+                try
+                    tool.Kill true
+                with _ ->
+                    ()
+
+                tool.WaitForExit (TimeSpan.FromSeconds 5.0)
+                |> ignore
+
             lock cssGate (fun () -> extractor <- null)
 
-            if tool.ExitCode = 0 then
-                let file = Path.Combine (output, PreviewMode.CssFile)
+            if not exited then
+                let seconds =
+                    timeout.TotalSeconds.ToString ("0.###", Globalization.CultureInfo.InvariantCulture)
 
+                Some (Error $"ranvier-css-compile timed out after {seconds} s")
+            elif tool.ExitCode = 0 then
                 if File.Exists file then
                     Some (Ok (File.ReadAllText file))
                 else
@@ -2549,6 +2577,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                             contains = str "contains"
                             attr = str "attr"
                             style = str "style"
+                            count =
+                                match e.TryGetProperty "count" with
+                                | true, v when v.ValueKind = JsonValueKind.Number -> v.GetInt32 ()
+                                | _ -> -1
                             file = str "file"
                             find = str "find"
                             replace = str "replace"
@@ -2736,6 +2768,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     let mutable ok = false
                     let mutable seen = ""
                     let styled = not (String.IsNullOrEmpty step.style)
+                    let counted = step.count >= 0
 
                     // A style can come from CSS that a tool extracts in the background.
                     let limit = if styled then 15.0 else 3.0
@@ -2743,21 +2776,26 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     while not ok && deadline.Elapsed.TotalSeconds < limit do
                         seen <-
                             onUi (fun () ->
-                                match query step.selector with
-                                | null -> "<missing>"
-                                | e when styled -> computed.Value.Get(e, None).getPropertyValue step.style
-                                | e when not (String.IsNullOrEmpty step.attr) -> e.getAttribute step.attr
-                                | e -> e.textContent)
+                                if counted then
+                                    string (window.Host.Document.querySelectorAll step.selector).length
+                                else
+                                    match query step.selector with
+                                    | null -> "<missing>"
+                                    | e when styled -> computed.Value.Get(e, None).getPropertyValue step.style
+                                    | e when not (String.IsNullOrEmpty step.attr) -> e.getAttribute step.attr
+                                    | e -> e.textContent)
 
                         ok <-
-                            (not (String.IsNullOrEmpty step.text)
-                             && seen = step.text)
-                            || (not (String.IsNullOrEmpty step.contains)
-                                && not (isNull seen)
-                                && seen.Contains step.contains)
-                            || (String.IsNullOrEmpty step.text
-                                && String.IsNullOrEmpty step.contains
-                                && seen <> "<missing>")
+                            (counted && seen = string step.count)
+                            || (not counted
+                                && ((not (String.IsNullOrEmpty step.text)
+                                     && seen = step.text)
+                                    || (not (String.IsNullOrEmpty step.contains)
+                                        && not (isNull seen)
+                                        && seen.Contains step.contains)
+                                    || (String.IsNullOrEmpty step.text
+                                        && String.IsNullOrEmpty step.contains
+                                        && seen <> "<missing>")))
 
                         if not ok then
                             Thread.Sleep 30
@@ -2765,7 +2803,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     results.Add
                         {
                             Name =
-                                if styled then
+                                if counted then
+                                    $"expect {step.selector} count {step.count}"
+                                elif styled then
                                     $"expect {step.selector} {step.style} {step.text}{step.contains}"
                                 else
                                     $"expect {step.selector} {step.text}{step.contains}"

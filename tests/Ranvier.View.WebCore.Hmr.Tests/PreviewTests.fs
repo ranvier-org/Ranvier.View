@@ -263,6 +263,13 @@ let tests =
 
             testCase "a stylesheet function added to a reached file loads when the props file names it"
             <| fun () -> expectPreview "preview-named-new" Counter
+
+            testCase "a stylesheet in a file of one declaration reaches that file alone: its edit shows, and a template edit patches"
+            <| fun () ->
+                let run = Host.runPreview "preview-named-single" Counter
+                Host.expectExit 0 run
+                expectPath run "S3" [ "patch" ]
+                Host.expectAllPassed run
         ]
 
 [<Tests>]
@@ -414,7 +421,7 @@ let modeTests =
 
                 Expect.equal project.Name "PreviewLib" "the library's assembly"
                 Expect.equal project.Entry "" "no entry file"
-                Expect.equal project.Sources.Length 8 "every source"
+                Expect.equal project.Sources.Length 9 "every source"
                 Expect.equal (Path.GetFileName project.References.Head) "PreviewLib.dll" "its own assembly first"
 
             testCase "a component's key gives the file that declares it, and whether the key names a type"
@@ -484,7 +491,7 @@ let modeTests =
                     (plan, [], [ "C.fs" ])
                     "a file reached through a stylesheet, as a planned and as a stale file"
 
-            testCase "the files a stylesheet reaches are its own and those it uses, or every earlier file when its uses are unknown"
+            testCase "the files a stylesheet reaches are its own and those it uses, or its own alone when its uses are unknown"
             <| fun () ->
                 let sources = [ "A.fs"; "B.fs"; "C.fs"; "D.fs"; "E.fs" ]
 
@@ -496,9 +503,28 @@ let modeTests =
                     | _ -> Some []
 
                 Expect.equal (PreviewMode.through sources usesOf [ "E.fs" ]) [ "A.fs"; "C.fs"; "E.fs" ] "the uses, transitively"
-                Expect.equal (PreviewMode.through sources usesOf [ "D.fs" ]) [ "A.fs"; "B.fs"; "C.fs"; "D.fs" ] "unknown uses"
+                Expect.equal (PreviewMode.through sources usesOf [ "D.fs" ]) [ "D.fs" ] "unknown uses"
                 Expect.equal (PreviewMode.through sources usesOf []) [] "no stylesheet"
                 Expect.equal (PreviewMode.through sources usesOf [ "Other.fs" ]) [] "a file outside the project"
+
+            testCase "a styles note repeats the last status's state and diagnostics, with the notes its detail lacks"
+            <| fun () ->
+                let failed =
+                    PreviewMessage.status "error" "Counter.fs(1,1): no" 120.0 [ "/lib/Counter.fs(1,1): no" ]
+
+                let noted =
+                    PreviewMessage.styles (Some failed) [ "ranvier-css-compile exited with 3" ]
+
+                Expect.equal noted.state "failed" "the state"
+                Expect.equal noted.diagnostics failed.diagnostics "the diagnostics"
+                Expect.equal noted.ms failed.ms "the time"
+                Expect.equal noted.detail "Counter.fs(1,1): no; ranvier-css-compile exited with 3" "the note after the detail"
+
+                let applied = PreviewMessage.status "patch" "x; stylesheet S: boom" 10.0 []
+                Expect.equal (PreviewMessage.styles (Some applied) [ "stylesheet S: boom" ]) applied "a note the detail holds"
+
+                let first = PreviewMessage.styles None [ "a"; "b" ]
+                Expect.equal (first.state, first.detail, first.diagnostics) ("applied", "a; b", [||]) "before any status"
 
             testCase "a props file's stylesheet names come from its Stylesheet calls, in order"
             <| fun () ->
