@@ -1,0 +1,6 @@
+[
+  {"op": "expect", "selector": "#label", "text": "Clicks: 0"},
+  {"op": "edit", "name": "I1 a source changes, and the open props file now renders another component", "file": "Counter.fs", "find": "{ \"+\" }", "replace": "{ \"Add\" }", "more": [{"file": "../props/PreviewLib.Counter.counter.fs", "find": "Preview.render PreviewLib.Counter.counter props)", "replace": "Preview.render PreviewLib.Cards.row (fun () -> 3))"}]},
+  {"op": "expect", "selector": "#hits", "text": "Hits: 0"},
+  {"op": "expect", "selector": "#label", "count": 0}
+]

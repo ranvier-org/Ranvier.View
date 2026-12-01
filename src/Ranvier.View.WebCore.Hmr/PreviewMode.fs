@@ -38,8 +38,66 @@ let usage =
     "Dev.Preview -project <fsproj> -props <dir> [-open <key>] [-pipe <name>] [-css] [-size <w>x<h>] [-hidden] [-software] "
     + "[-bench <json>] [-nochecker]"
 
+/// <summary>The smallest and the largest side of the window, in CSS pixels.</summary>
+[<Literal>]
+let MinSide = 16
+
+[<Literal>]
+let MaxSide = 8192
+
+/// <summary>A side of the window in CSS pixels, brought into <c>MinSide</c>..<c>MaxSide</c>.</summary>
+let clampSide (side: float) : int =
+    if Double.IsNaN side then
+        MinSide
+    else
+        int (Math.Clamp (side, float MinSide, float MaxSide))
+
+/// <summary>A device scale brought into 0.25..8; 1 for a scale that is missing, not finite or not positive.</summary>
+let clampScale (scale: float) : float =
+    if Double.IsFinite scale && scale > 0.0 then
+        Math.Clamp (scale, 0.25, 8.0)
+    else
+        1.0
+
+let private valueFlags =
+    set [ "-project"; "-props"; "-open"; "-pipe"; "-size"; "-bench" ]
+
+// The last three choose how the host takes its FSI baseline, for its own tests.
+let private switches =
+    set
+        [
+            "-css"
+            "-hidden"
+            "-software"
+            "-nochecker"
+            "-baseline"
+            "-nobaseline"
+            "-nolazybaseline"
+        ]
+
+/// The first argument that is neither a flag nor a flag's value, or the value flag that ends the arguments.
+let private misplaced (argv: string array) : string option =
+    let rec scan (i: int) =
+        if i >= argv.Length then
+            None
+        elif valueFlags.Contains argv[i] then
+            if i + 1 < argv.Length then
+                scan (i + 2)
+            else
+                Some $"{argv[i]} needs a value"
+        elif switches.Contains argv[i] then
+            scan (i + 1)
+        else
+            Some $"{argv[i]} is not a flag of Dev.Preview"
+
+    scan 0
+
 /// <summary>The arguments of <c>Dev.Preview</c>, or why they are invalid.</summary>
-/// <remarks>The project file and the props folder must exist. <c>-size</c> defaults to 480x640.</remarks>
+/// <remarks>
+/// The project file and the props folder must exist, and the props folder is neither the project's folder nor a
+/// folder that holds it. An argument that is not a flag, or not a flag's value, is refused. <c>-size</c> defaults to
+/// 480x640, and each side is brought into 16..8192.
+/// </remarks>
 let parse (argv: string array) : Result<PreviewArgs, string> =
     let value (name: string) =
         match Array.tryFindIndex ((=) name) argv with
@@ -53,6 +111,7 @@ let parse (argv: string array) : Result<PreviewArgs, string> =
         | None -> failwith $"{name} is required"
 
     try
+        misplaced argv |> Option.iter failwith
         let project = Path.GetFullPath (required "-project")
         let props = Path.TrimEndingDirectorySeparator (Path.GetFullPath (required "-props"))
 
@@ -62,6 +121,14 @@ let parse (argv: string array) : Result<PreviewArgs, string> =
         if not (Directory.Exists props) then
             failwith $"-props: there is no folder at {props}"
 
+        let projectDir = Path.GetDirectoryName project
+
+        if
+            (projectDir + string Path.DirectorySeparatorChar)
+                .StartsWith(props + string Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+        then
+            failwith $"-props: {props} holds the project's folder; a props folder holds props files alone, apart from the project's sources"
+
         let width, height =
             match value "-size" with
             | None -> 480, 640
@@ -69,7 +136,7 @@ let parse (argv: string array) : Result<PreviewArgs, string> =
                 match size.Split 'x' with
                 | [| w; h |] ->
                     match Int32.TryParse w, Int32.TryParse h with
-                    | (true, w), (true, h) when w > 0 && h > 0 -> w, h
+                    | (true, w), (true, h) when w > 0 && h > 0 -> clampSide (float w), clampSide (float h)
                     | _ -> failwith $"-size: {size} is not <width>x<height>"
                 | _ -> failwith $"-size: {size} is not <width>x<height>"
 
@@ -94,12 +161,36 @@ let label (key: string) =
 let title (key: string) =
     if key = "" then "Preview" else $"Preview · {label key}"
 
+/// <summary>Whether the full path <c>path</c> is a props file of the folder <c>dir</c>.</summary>
+let isPropsFile (dir: string) (path: string) : bool =
+    String.Equals (Path.GetDirectoryName path, dir, StringComparison.OrdinalIgnoreCase)
+    && path.EndsWith (".fs", StringComparison.OrdinalIgnoreCase)
+
 /// <summary>
 /// The project the preview reloads, with Ranvier.View.Preview among the references the props files are evaluated
 /// against.
 /// </summary>
+/// <exception cref="T:System.InvalidOperationException">
+/// The project file is not one the host loads (<c>Delivery.loadProjectFile</c>), or one of its sources is in the props
+/// folder, where the host would evaluate it as a props file.
+/// </exception>
 let loadProject (args: PreviewArgs) : Delivery.Project =
     let project = Delivery.loadProjectFile args.Project
+
+    match
+        project.Sources
+        |> List.filter (isPropsFile args.Props)
+    with
+    | [] -> ()
+    | inside ->
+        let names = String.Join (", ", inside |> List.map Path.GetFileName)
+
+        raise (
+            InvalidOperationException (
+                $"-props: {args.Props} holds sources of {Path.GetFileName args.Project} ({names}); "
+                + "a props folder holds props files alone, apart from the project's sources"
+            )
+        )
 
     { project with
         References =
@@ -108,16 +199,15 @@ let loadProject (args: PreviewArgs) : Delivery.Project =
             |> List.distinct
     }
 
-/// <summary>The props files of the folder <c>dir</c>, in name order.</summary>
+/// <summary>The props files of the folder <c>dir</c>, in name order; none while the folder is not on disk.</summary>
 let propsFiles (dir: string) : string list =
-    Directory.GetFiles (dir, "*.fs")
-    |> Array.sort
-    |> List.ofArray
-
-/// <summary>Whether the full path <c>path</c> is a props file of the folder <c>dir</c>.</summary>
-let isPropsFile (dir: string) (path: string) : bool =
-    String.Equals (Path.GetDirectoryName path, dir, StringComparison.OrdinalIgnoreCase)
-    && path.EndsWith (".fs", StringComparison.OrdinalIgnoreCase)
+    try
+        Directory.GetFiles (dir, "*.fs")
+        |> Array.sort
+        |> List.ofArray
+    with
+    | :? DirectoryNotFoundException
+    | :? UnauthorizedAccessException -> []
 
 /// <summary>
 /// The props file of the folder <c>dir</c> at the path <c>file</c>, as the folder lists it: matched exactly, else
@@ -138,6 +228,23 @@ let propsFileNamed (dir: string) (file: string) : string option =
             |> List.tryFind (fun f -> String.Equals (f, full, StringComparison.OrdinalIgnoreCase))
         )
 
+/// <summary>
+/// The props file an <c>open</c> names with <c>file</c>, a full path or a path from the props folder <c>dir</c>, as
+/// <c>propsFileNamed</c> gives it; or why the open is refused: the path is outside the folder, or no file is there.
+/// </summary>
+let resolveProps (dir: string) (file: string) : Result<string, string> =
+    match
+        (try
+            Some (Path.GetFullPath (file, dir))
+         with :? ArgumentException ->
+             None)
+    with
+    | Some full when isPropsFile dir full ->
+        match propsFileNamed dir full with
+        | Some named -> Ok named
+        | None -> Error $"{full} does not exist"
+    | _ -> Error $"{file} is not a props file of {dir}: an open names a .fs file of that folder"
+
 /// <summary>The preview the props file <c>file</c> defines, from its evaluation.</summary>
 /// <returns>An error unless the file defines exactly one module-level value of type <c>Preview</c>.</returns>
 let previewOf (file: string) (evaluated: Delivery.Evaluated) : Result<Preview, string list> =
@@ -149,6 +256,12 @@ let previewOf (file: string) (evaluated: Delivery.Evaluated) : Result<Preview, s
 /// <summary>The exit code of a preview host that needs a restart to apply an edit: <c>Dev.RestartExitCode</c>.</summary>
 [<Literal>]
 let RestartExitCode = 3
+
+/// <summary>
+/// The exit code of a preview host that cannot start, or cannot go on: <c>Dev.StartFailedExitCode</c>.
+/// </summary>
+[<Literal>]
+let StartFailedExitCode = 2
 
 /// <summary>Where the project declares the component of a key.</summary>
 type Declared =
@@ -324,6 +437,38 @@ let cssTimeout () : TimeSpan =
     | true, ms when ms > 0 -> TimeSpan.FromMilliseconds (float ms)
     | _ -> TimeSpan.FromSeconds 120.0
 
+/// The first line of `text` that holds more than white space, cut to 200 characters; empty when there is none.
+let private firstLine (text: string) : string =
+    let line =
+        (if isNull text then "" else text).Split [| '\r'; '\n' |]
+        |> Array.map _.Trim()
+        |> Array.tryFind (fun line -> line <> "")
+        |> Option.defaultValue ""
+
+    if line.Length > 200 then
+        line.Substring (0, 200) + "..."
+    else
+        line
+
+/// <summary>
+/// The note on an extraction whose tool exited with <c>code</c>: the code, then the first line the tool wrote to its
+/// standard error, or else to its standard output.
+/// </summary>
+let cssExited (code: int) (errors: string) (printed: string) : string =
+    let said =
+        match firstLine errors with
+        | "" -> firstLine printed
+        | line -> line
+
+    if said = "" then
+        $"ranvier-css-compile exited with {code}"
+    else
+        $"ranvier-css-compile exited with {code}: {said}"
+
+/// <summary>The note on an extraction whose tool did not start, for the reason <c>reason</c>, with what to do.</summary>
+let cssNotStarted (reason: string) : string =
+    $"ranvier-css-compile did not start: {reason}; install the ranvier-css-compile dotnet tool, or set {CssToolVariable} to its command line"
+
 /// <summary>Whether the text of a source holds a Ranvier.Css <c>styles { }</c> application.</summary>
 let hasStyles (text: string) : bool =
     text.Contains "styles {"
@@ -463,8 +608,8 @@ let argumentResets (path: string) (kind: string) : bool =
 type PropsStatus =
     /// <summary>Every file loaded.</summary>
     | Loaded
-    /// <summary>A file failed, and is evaluated again after the next applied reload.</summary>
-    | Waiting
+    /// <summary>A file failed with <c>errors</c>, and is evaluated again after the next applied reload.</summary>
+    | Waiting of errors: string list
     /// <summary>A file failed after an applied reload while the project had no pending edit.</summary>
     | Failed of errors: string list
 
@@ -478,6 +623,8 @@ type PropsOutcome =
         Previews: Preview list
         /// Whether the props file of the open component failed.
         OpenFailed: bool
+        /// The errors of the open component's props file, when it failed.
+        OpenErrors: string list
         Status: PropsStatus
         EvalMs: float
     }
@@ -488,7 +635,7 @@ type PropsOutcome =
 let verdict (status: PropsStatus) : (string * string) option =
     match status with
     | Loaded -> None
-    | Waiting -> Some ("waiting", WaitingDetail)
+    | Waiting _ -> Some ("waiting", WaitingDetail)
     | Failed errors -> Some ("error", String.Join (" | ", errors |> List.truncate 3))
 
 /// <summary>The errors of a status that failed for good; empty for any other status.</summary>
@@ -496,7 +643,7 @@ let failures (status: PropsStatus) : string list =
     match status with
     | Failed errors -> errors
     | Loaded
-    | Waiting -> []
+    | Waiting _ -> []
 
 /// <summary>
 /// The status of props files evaluated together, given the errors of those that failed: a failure waits for the next
@@ -508,7 +655,22 @@ let propsStatus (failures: string list list) (afterReload: bool) (pendingEdit: u
     elif afterReload && not (pendingEdit ()) then
         Failed (List.concat failures)
     else
-        Waiting
+        Waiting (List.concat failures)
+
+/// <summary>
+/// The message of an exception on one line, for a status detail: the message of the exception a reflection call or a
+/// task wrapped, in place of the wrapper's.
+/// </summary>
+let rec messageOf (error: exn) : string =
+    match error with
+    | :? TargetInvocationException
+    | :? AggregateException when not (isNull error.InnerException) -> messageOf error.InnerException
+    | _ ->
+        String.Join (
+            " ",
+            error.Message.Split ([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+            |> Array.map _.Trim()
+        )
 
 /// <summary>
 /// The detail of a restart report for an evaluation that FSI failed after the check passed. An error about a name that

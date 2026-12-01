@@ -161,6 +161,51 @@ let runPreviewWith (extra: string list) (env: string -> (string * string) list) 
 let runPreview (scenario: string) (key: string) : Run =
     runPreviewWith [] (fun _ -> []) ignore scenario key
 
+/// Runs the preview harness with the arguments `arguments lib props` gives for a scratch copy of `preview/lib` and
+/// `preview/props`, and returns its exit code with its standard output and standard error, read as UTF-8. For
+/// arguments the host refuses before it opens a window: a host still running after a minute is killed, and yields -1.
+let runRefused (arguments: string -> string -> string list) : int * string =
+    let scratch = scratchFolder ()
+    let lib = Path.Combine (scratch, "lib")
+    let props = Path.Combine (scratch, "props")
+    copyFiles (Path.Combine ("preview", "lib")) lib
+    copyFiles (Path.Combine ("preview", "props")) props
+
+    let info =
+        ProcessStartInfo (
+            "dotnet",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Text.Encoding.UTF8,
+            StandardErrorEncoding = Text.Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = scratch
+        )
+
+    info.ArgumentList.Add (Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll"))
+
+    for argument in arguments lib props do
+        info.ArgumentList.Add argument
+
+    use host = Process.Start info
+    let output = host.StandardOutput.ReadToEndAsync ()
+    let errors = host.StandardError.ReadToEndAsync ()
+    let exited = host.WaitForExit (TimeSpan.FromMinutes 1.0)
+
+    if not exited then
+        host.Kill true
+        host.WaitForExit ()
+
+    let code = if exited then host.ExitCode else -1
+
+    try
+        Directory.Delete (scratch, true)
+    with _ ->
+        ()
+
+    code, output.Result + errors.Result
+
 /// A preview harness running in the background over a scratch copy of `preview/lib` and `preview/props`.
 type Running =
     {
