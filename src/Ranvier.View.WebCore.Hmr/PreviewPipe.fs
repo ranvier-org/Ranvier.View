@@ -341,30 +341,6 @@ module internal PreviewMessage =
         // A string that is JSON to the parser and fails when read, such as a lone surrogate escape; a null text.
         | e -> Request.Ignored $"a message that cannot be read: {e.Message}"
 
-/// <summary>The preview window, as the editor sizes it.</summary>
-module internal PreviewWindow =
-    /// <summary>
-    /// Sizes <c>window</c> so that its page measures <c>width</c> by <c>height</c> CSS pixels at the window's device
-    /// scale. A size under 1 is ignored, and each side is brought into 16..8192 CSS pixels and to at most 8192 device
-    /// pixels.
-    /// </summary>
-    let resize (window: Window) (width: int) (height: int) =
-        if width > 0 && height > 0 then
-            let width = PreviewMode.clampDeviceSide window.DeviceScale (float width)
-            let height = PreviewMode.clampDeviceSide window.DeviceScale (float height)
-            let handle = NativePtr.ofNativeInt<SDL_Window> window.SdlWindow
-
-            let density =
-                match SDL3.SDL_GetWindowPixelDensity handle with
-                | density when density > 0.0f -> float density
-                | _ -> 1.0
-
-            let units (css: int) =
-                max 1 (int (Math.Round (float css * window.DeviceScale / density)))
-
-            SDL3.SDL_SetWindowSize (handle, units width, units height)
-            |> ignore
-
 /// <summary>
 /// The host's end of the editor's pipe, created with <c>PipeOptions.CurrentUserOnly</c>. It serves one client at a time,
 /// each on a server stream of its own, and accepts the next client after a disconnect. A client first receives the
