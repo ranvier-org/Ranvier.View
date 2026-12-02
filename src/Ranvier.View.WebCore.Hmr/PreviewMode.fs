@@ -15,8 +15,8 @@ open System.Text.RegularExpressions
 open Ranvier.View.Preview
 
 /// <summary>
-/// The arguments of <c>Dev.Preview</c>. The host reads <c>-hidden</c>, <c>-software</c>, <c>-bench</c> and
-/// <c>-nochecker</c> from the argument array itself, as <c>Dev.Run</c> does.
+/// The arguments of <c>Dev.Preview</c>. The host reads <c>-panel</c> from the argument array itself, and
+/// <c>-hidden</c>, <c>-software</c>, <c>-bench</c> and <c>-nochecker</c> too, as <c>Dev.Run</c> does.
 /// </summary>
 type PreviewArgs =
     {
@@ -36,7 +36,7 @@ type PreviewArgs =
 
 /// <summary>The flags of <c>Dev.Preview</c>, for an error message.</summary>
 let usage =
-    "Dev.Preview -project <fsproj> -props <dir> [-open <key>] [-pipe <name>] [-css] [-size <w>x<h>] [-hidden] [-software] "
+    "Dev.Preview -project <fsproj> -props <dir> [-open <key>] [-pipe <name>] [-css] [-panel] [-size <w>x<h>] [-hidden] [-software] "
     + "[-bench <json>] [-nochecker]"
 
 /// <summary>The smallest and the largest side of the window, in CSS pixels.</summary>
@@ -77,6 +77,7 @@ let private switches =
     set
         [
             "-css"
+            "-panel"
             "-hidden"
             "-software"
             "-nochecker"

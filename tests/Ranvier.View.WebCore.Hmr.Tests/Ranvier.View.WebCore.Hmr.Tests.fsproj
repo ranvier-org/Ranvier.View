@@ -3,8 +3,9 @@
     Runs the fixture app under the hot reload host, in a hidden window on the software renderer, and plays a scenario
     of file edits against it. The preview harness runs the same way over the library in `preview/lib` and the props
     files in `preview/props`, and `preview/styledharness` over the library in `preview/styled`, whose template applies a
-    class through `preview/cssview`, a stand-in for Ranvier.Css.View. The sources and the scenarios are copied beside the
-    tests; each run edits a scratch copy.
+    class through `preview/cssview`, a stand-in for Ranvier.Css.View. The panel tests run the preview harness with
+    `-panel`, which opens no window. The sources and the scenarios are copied beside the tests; each run edits a scratch
+    copy.
     -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
@@ -18,6 +19,7 @@
         <Compile Include="ReloadTests.fs" />
         <Compile Include="PreviewTests.fs" />
         <Compile Include="PreviewPipeTests.fs" />
+        <Compile Include="PanelTests.fs" />
         <Compile Include="TransplantTests.fs" />
         <Compile Include="FineTests.fs" />
         <Compile Include="Main.fs" />

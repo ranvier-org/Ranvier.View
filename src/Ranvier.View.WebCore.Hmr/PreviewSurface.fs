@@ -1,10 +1,12 @@
 namespace Ranvier.View.WebCore.Hmr
 
-// What the preview host draws on: an SDL window now, and a surface that streams frames to the editor later.
+// What the preview host draws on: an SDL window, or a page with no window that streams its frames to the editor.
 
 open System
+open System.Diagnostics
 open Microsoft.FSharp.NativeInterop
 open SDL
+open Ranvier.View.Preview
 open Ranvier.View.WebCore
 open Ranvier.View.WebCore.Sdl
 
@@ -34,6 +36,54 @@ module internal PreviewWindow =
             SDL3.SDL_SetWindowSize (handle, units width, units height)
             |> ignore
 
+/// <summary>The sizes of the panel's frames of pixels.</summary>
+module internal PanelFrame =
+    /// <summary>The most bytes of pixels a full frame carries: a frame payload less the pixels header.</summary>
+    [<Literal>]
+    let MaxPixelBytes = Protocol.MaxPayload - Protocol.Pixels.HeaderSize
+
+    /// <summary>
+    /// Whether a full frame of a page of <c>width</c> by <c>height</c> CSS pixels at the device scale <c>scale</c> fits
+    /// in <c>MaxPixelBytes</c>, with each side at most <c>PreviewMode.MaxSide</c> device pixels.
+    /// </summary>
+    let fits (width: int) (height: int) (scale: float) : bool =
+        let side (css: int) =
+            Math.Ceiling (float css * scale)
+
+        side width <= float PreviewMode.MaxSide
+        && side height <= float PreviewMode.MaxSide
+        && side width * side height * 4.0
+           <= float MaxPixelBytes
+
+    /// <summary>
+    /// <c>scale</c> when a full frame of a page of <c>width</c> by <c>height</c> CSS pixels <c>fits</c> at it; otherwise
+    /// the largest multiple of 1/64 below it at which the frame fits, and 0.25 at the least.
+    /// </summary>
+    let scaleFor (width: int) (height: int) (scale: float) : float =
+        if fits width height scale then
+            scale
+        else
+            let mutable lowered = Math.Floor (scale * 64.0) / 64.0
+
+            while lowered > 0.25 && not (fits width height lowered) do
+                lowered <- lowered - 1.0 / 64.0
+
+            max 0.25 lowered
+
+    /// <summary>
+    /// The edges, left, top, right and bottom, of the device pixels the CSS rectangle <c>x</c>, <c>y</c>, <c>width</c>,
+    /// <c>height</c> covers at the device scale <c>scale</c>, within an image of <c>fullWidth</c> by <c>fullHeight</c>
+    /// device pixels.
+    /// </summary>
+    let deviceRect (scale: float) (fullWidth: int) (fullHeight: int) (struct (x: int, y: int, width: int, height: int)) =
+        let start (css: int) (limit: int) =
+            Math.Clamp (int (Math.Floor (float css * scale)), 0, limit)
+
+        let finish (css: int) (limit: int) =
+            Math.Clamp (int (Math.Ceiling (float css * scale)), 0, limit)
+
+        struct (start x fullWidth, start y fullHeight, finish (x + width) fullWidth, finish (y + height) fullHeight)
+
 /// <summary>
 /// The surface the dev host mounts its page on and steps each turn. Every member except <c>Dispose</c> belongs to the
 /// surface's thread.
@@ -56,16 +106,25 @@ type internal PreviewSurface() =
     abstract Raise: unit -> unit
 
     /// <summary>
-    /// Sizes the page to <c>width</c> by <c>height</c> CSS pixels. A window ignores <c>scale</c>: it takes its scale
-    /// from the display.
+    /// Sizes the page to <c>width</c> by <c>height</c> CSS pixels at the device scale <c>scale</c>. A window ignores
+    /// <c>scale</c>: it takes its scale from the display.
     /// </summary>
     abstract Resize: width: int * height: int * scale: float -> unit
 
     /// <summary>Device pixels per CSS pixel.</summary>
     abstract DeviceScale: float
 
-    /// <summary>The rendered pixels: width, height and BGRA bytes.</summary>
+    /// <summary>The rendered pixels: width and height in device pixels, and RGBA bytes.</summary>
     abstract ReadPixels: unit -> struct (int * int * byte array)
+
+    /// <summary>
+    /// The editor drew the frame numbered <c>seq</c> of its connection numbered <c>connection</c>, and the frames
+    /// before it. A window ignores it.
+    /// </summary>
+    abstract Drawn: connection: int * seq: int -> unit
+
+    /// <summary>Makes the next paint full, and sends it without waiting for <c>drawn</c>. A window ignores it.</summary>
+    abstract Repaint: unit -> unit
 
     /// <summary><c>"window"</c> or <c>"panel"</c>, as the hello reports it.</summary>
     abstract Surface: string
@@ -103,7 +162,245 @@ type internal WindowSurface(window: Window) =
     override _.ReadPixels() =
         window.ReadPixels ()
 
+    override _.Drawn(_, _) = ()
+
+    override _.Repaint() = ()
+
     override _.Surface = "window"
 
     override _.Dispose() =
         (window :> IDisposable).Dispose()
+
+/// <summary>
+/// The surface that streams the page to the editor: a page host with no window, painted into an RGBA image whose
+/// changed rectangles go to the editor as frames of pixels. The host runs a frame at most every 16 ms, and at most 2
+/// frames of pixels wait for the editor's <c>drawn</c>; the rectangles painted meanwhile join into the next frame.
+/// </summary>
+/// <remarks>
+/// <c>send</c> queues a frame for the editor. <c>listener</c> gives the number of the editor's connection while the
+/// editor takes frames, and 0 otherwise, when nothing is painted. A new number makes the next paint full and numbers
+/// the frames from 1 again. The page starts at the device scale 1. The surface belongs to the thread that creates it.
+/// </remarks>
+type internal PanelSurface(width: int, height: int, send: Protocol.Frame -> unit, listener: unit -> int) =
+    inherit PreviewSurface()
+
+    let host = WebCoreHost.Create (width, height)
+    let clock = Stopwatch.StartNew ()
+    let mutable title = ""
+    let mutable closed = false
+    let mutable scale = 1.0
+
+    /// The image the frames copy their pixels from, its size in device pixels and the device scale of its last full
+    /// paint.
+    let mutable image: byte[] = null
+    let mutable imageWidth = 0
+    let mutable imageHeight = 0
+    let mutable imageScale = 1.0
+    /// Whether the next paint is full.
+    let mutable full = true
+
+    /// The edges of the union of the rectangles painted and not yet sent, in device pixels; empty while
+    /// <c>right</c> is 0.
+    let mutable left = 0
+    let mutable top = 0
+    let mutable right = 0
+    let mutable bottom = 0
+
+    /// The connection the frames go to, whether it takes frames at the last step, and the numbers of the last frame
+    /// sent to it and of the last frame it drew.
+    let mutable connection = 0
+    let mutable live = false
+    let mutable sent = 0
+    let mutable answered = 0
+    /// The clock's milliseconds at the last host frame.
+    let mutable lastFrame = -1000.0
+
+    let log (s: string) =
+        Console.WriteLine ("[hmr] panel: " + s)
+
+    let forget () =
+        left <- 0
+        top <- 0
+        right <- 0
+        bottom <- 0
+
+    /// Sends the union as a frame while the editor takes frames and fewer than 2 frames are unanswered.
+    let sendUnion () =
+        if live && right > 0 && sent - answered < 2 then
+            sent <- sent + 1
+
+            let header: Protocol.PixelsHeader =
+                {
+                    Seq = sent
+                    FullWidth = imageWidth
+                    FullHeight = imageHeight
+                    X = left
+                    Y = top
+                    Width = right - left
+                    Height = bottom - top
+                    ScaleMilli = int (Math.Round (imageScale * 1000.0))
+                }
+
+            send (Protocol.Binary (Protocol.Pixels.encode header image))
+            forget ()
+
+    let widen (struct (x0, y0, x1, y1)) =
+        if x1 > x0 && y1 > y0 then
+            if right = 0 then
+                left <- x0
+                top <- y0
+                right <- x1
+                bottom <- y1
+            else
+                left <- min left x0
+                top <- min top y0
+                right <- max right x1
+                bottom <- max bottom y1
+
+    /// Paints the page into the image, whole when the next paint is full or the image's size changed, else its dirty
+    /// rectangle, and sends what the editor may take.
+    let paint () =
+        let struct (w, h) = host.PaintSize
+
+        if w > 0 && h > 0 then
+            if w <> imageWidth || h <> imageHeight then
+                image <- Array.zeroCreate (w * h * 4)
+                imageWidth <- w
+                imageHeight <- h
+                full <- true
+
+            if full then
+                host.Paint image
+                full <- false
+                imageScale <- scale
+                left <- 0
+                top <- 0
+                right <- w
+                bottom <- h
+            else
+                match host.PaintDirty image with
+                | ValueSome rect -> widen (PanelFrame.deviceRect imageScale w h rect)
+                | ValueNone -> ()
+
+            sendUnion ()
+
+    /// Sizes the page and sets its device scale, lowered as <c>PanelFrame.scaleFor</c> gives it; the next paint is
+    /// full.
+    let resize (width: int) (height: int) (requested: float) =
+        let fitted = PanelFrame.scaleFor width height requested
+
+        if fitted <> requested then
+            log
+                $"a full frame of {width}x{height} CSS pixels at the scale {requested} is over {PanelFrame.MaxPixelBytes} bytes or {PreviewMode.MaxSide} device pixels a side, so the scale is {fitted}"
+
+        host.SetDeviceScale (float32 fitted)
+        host.Resize (width, height)
+        scale <- float (float32 fitted)
+        full <- true
+        forget ()
+
+    do
+        if not (PanelFrame.fits width height 1.0) then
+            resize width height 1.0
+
+    override _.Host = host
+
+    /// <summary>
+    /// Waits up to the time until the host's next timer, its next frame or <c>timeout</c>, whichever is first, and less
+    /// once work is posted to the host; cycles the host; then runs a frame and paints when the page asked for one or a
+    /// full paint is due, at most every 16 ms.
+    /// </summary>
+    override _.Step timeout =
+        if closed then
+            false
+        else
+            let current = listener ()
+
+            if current <> 0 && current <> connection then
+                connection <- current
+                sent <- 0
+                answered <- 0
+                full <- true
+                forget ()
+
+            live <- current <> 0
+
+            let due () =
+                host.FrameRequested || (live && full)
+
+            let since () =
+                clock.Elapsed.TotalMilliseconds - lastFrame
+
+            let wait =
+                if host.PendingPostedWork > 0 then
+                    0
+                else
+                    let timer =
+                        match host.NextTimerDelay with
+                        | ValueSome delay -> int (Math.Ceiling (min delay (float timeout)))
+                        | ValueNone -> timeout
+
+                    if due () then
+                        min timer (max 0 (int (Math.Ceiling (16.0 - since ()))))
+                    else
+                        timer
+
+            // The thread sleeps through the wait in slices of at most a millisecond, on SDL's high-resolution timer, and
+            // the host cycles once after it: `Cycle` given a wait polls the native run loop until the wait ends, which
+            // holds a core busy on Windows.
+            let until = clock.Elapsed.TotalMilliseconds + float wait
+
+            while clock.Elapsed.TotalMilliseconds < until
+                  && host.PendingPostedWork = 0 do
+                let rest = until - clock.Elapsed.TotalMilliseconds
+                SDL3.SDL_DelayNS (uint64 (Math.Min (rest, 1.0) * 1e6))
+
+            host.Cycle ()
+
+            if due () && since () >= 16.0 then
+                host.Frame ()
+                lastFrame <- clock.Elapsed.TotalMilliseconds
+
+                if live then
+                    paint ()
+
+            true
+
+    /// <summary>The title, which the panel shows nowhere.</summary>
+    override _.Title
+        with get () = title
+        and set value = title <- value
+
+    override _.Close() =
+        closed <- true
+
+    override _.Raise() = ()
+
+    override _.Resize(width, height, scale) =
+        if width > 0 && height > 0 then
+            resize width height scale
+
+    override _.DeviceScale = scale
+
+    /// <summary>A full paint into a new image; the next paint for the editor is full too.</summary>
+    override _.ReadPixels() =
+        let struct (w, h) = host.PaintSize
+        let pixels: byte[] = Array.zeroCreate (w * h * 4)
+        host.Paint pixels
+        full <- true
+        struct (w, h, pixels)
+
+    override _.Drawn(from, seq) =
+        if from = connection && seq > answered && seq <= sent then
+            answered <- seq
+            sendUnion ()
+
+    override _.Repaint() =
+        answered <- sent
+        full <- true
+        forget ()
+
+    override _.Surface = "panel"
+
+    override _.Dispose() =
+        (host :> IDisposable).Dispose()

@@ -370,6 +370,8 @@ type internal PreviewPipe
     /// The stream of the connection being served or awaited; the first is created here, so a name in use fails at once.
     let mutable current: NamedPipeServerStream = create ()
     let mutable connected = false
+    /// The clients accepted so far.
+    let mutable connections = 0
     let mutable writing = false
     let mutable stopped = false
     let mutable disposed = false
@@ -425,6 +427,7 @@ type internal PreviewPipe
             for frame in greet () do
                 outgoing.Enqueue (Protocol.Frame.encode frame)
 
+            connections <- connections + 1
             connected <- true
             Monitor.PulseAll gate)
 
@@ -554,6 +557,12 @@ type internal PreviewPipe
 
     /// <summary>Whether a client is connected.</summary>
     member _.Connected: bool = lock gate (fun () -> connected)
+
+    /// <summary>
+    /// The number of the connected client, 1 for the pipe's first client and one more for each later client; 0 while
+    /// no client is connected. Thread-safe.
+    /// </summary>
+    member _.Connection: int = lock gate (fun () -> if connected then connections else 0)
 
     /// <summary>
     /// Writes the frames queued for the connected client, for up to 2 seconds, then closes the pipe. A second call does

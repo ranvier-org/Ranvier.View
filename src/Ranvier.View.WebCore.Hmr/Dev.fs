@@ -5,7 +5,7 @@ namespace Ranvier.View.WebCore.Hmr
 // For tests: `-hidden` keeps the window off screen, `-software` uses the software renderer, and `-sources <dir>`
 // reads the project from a copy in another folder.
 // The preview mode (`Dev.Preview`, flags in PreviewMode.fs) reloads a named project and mounts one of its components
-// at a time from a props file.
+// at a time from a props file. With `-panel` it opens no window: its page streams to the editor through the pipe.
 
 open System
 open System.Collections.Concurrent
@@ -196,6 +196,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         match mode with
         | DevMode.Preview _ -> true
         | DevMode.App _ -> false
+
+    /// Whether the preview streams its page to the editor (`-panel`) in place of opening a window.
+    let panel = isPreview && Array.contains "-panel" argv
 
     // The preview reloads through fine alone, the strategy that mounts its root from a props file.
     let strategy =
@@ -3463,7 +3466,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         match mode with
         | DevMode.Preview args ->
-            PreviewMessage.frame (PreviewMessage.hello args.Project (if isNull (box surface) then "window" else surface.Surface))
+            PreviewMessage.frame (PreviewMessage.hello args.Project (if panel then "panel" else "window"))
             :: Option.toList readyStatus
             @ (if lastStatus = readyStatus then
                    []
@@ -3498,15 +3501,22 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             | Request.Front -> onWindow (fun () -> surface.Raise ())
             | Request.Close -> onWindow (fun () -> surface.Close ())
             | Request.Ignored why -> onWindow (fun () -> sendNote $"request ignored: {why}")
-            // The input and flow-control requests belong to the panel surface; the window takes its input from the user.
+            | Request.Drawn seq ->
+                // The connection the request came on, so a frame of an earlier connection answers nothing.
+                let connection =
+                    match pipe with
+                    | Some p -> p.Connection
+                    | None -> 0
+
+                onWindow (fun () -> surface.Drawn (connection, seq))
+            | Request.Repaint -> onWindow (fun () -> surface.Repaint ())
+            // The host leaves the input requests unserved.
             | Request.Mouse _
             | Request.Wheel _
             | Request.Key _
             | Request.Focus _
             | Request.Compose _
-            | Request.Paste _
-            | Request.Drawn _
-            | Request.Repaint -> ()
+            | Request.Paste _ -> ()
 
     // -----------------------------------------------------------------------------------------------------------
     // Watching
@@ -4043,28 +4053,39 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 + $"{project.Sources.Length} sources, {initial.Length} components, props {args.Props}"
             )
 
-        window <-
-            Window.Create (
-                title,
-                width,
-                height,
-                hidden = Array.contains "-hidden" argv,
-                ?renderer =
-                    (if Array.contains "-software" argv then
-                         Some "software"
-                     else
-                         None)
-            )
+        surface <-
+            if panel then
+                // The editor takes frames once the status that ends the warm-up has gone to it.
+                let listener () =
+                    match pipe with
+                    | Some p when warmed -> p.Connection
+                    | _ -> 0
 
-        // The window behind the dev host's surface; `greet` says "window" until it exists.
-        surface <- new WindowSurface (window)
+                new PanelSurface (width, height, send, listener) :> PreviewSurface
+            else
+                window <-
+                    Window.Create (
+                        title,
+                        width,
+                        height,
+                        hidden = Array.contains "-hidden" argv,
+                        ?renderer =
+                            (if Array.contains "-software" argv then
+                                 Some "software"
+                             else
+                                 None)
+                    )
+
+                new WindowSurface (window) :> PreviewSurface
+
         graph <- new Graph ()
 
         // `-size` is in CSS pixels: on a display that scales, the window shrinks to 8192 device pixels a side.
         match mode with
         | DevMode.Preview _ when
-            PreviewMode.clampDeviceSide surface.DeviceScale (float width) < width
-            || PreviewMode.clampDeviceSide surface.DeviceScale (float height) < height
+            not panel
+            && (PreviewMode.clampDeviceSide surface.DeviceScale (float width) < width
+                || PreviewMode.clampDeviceSide surface.DeviceScale (float height) < height)
             ->
             surface.Resize (width, height, surface.DeviceScale)
         | _ -> ()
@@ -4445,8 +4466,10 @@ type Dev =
     /// </summary>
     /// <remarks>
     /// Flags: <c>-project &lt;fsproj&gt;</c> and <c>-props &lt;dir&gt;</c>, both required; <c>-open &lt;key&gt;</c>;
-    /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-size &lt;w&gt;x&lt;h&gt;</c>, 480x640 by default; and <c>-hidden</c>,
-    /// <c>-software</c>, <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as under <c>Dev.Run</c>.
+    /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-panel</c>, which opens no window and streams the page to the editor
+    /// through the pipe as frames of pixels; <c>-size &lt;w&gt;x&lt;h&gt;</c>, 480x640 by default; and <c>-hidden</c>,
+    /// <c>-software</c>, <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as under <c>Dev.Run</c>. <c>-panel</c> makes
+    /// the host ignore <c>-hidden</c> and <c>-software</c>.
     /// </remarks>
     /// <returns>
     /// 0 when the window closes, 3 when an edit needs a restart (<c>Dev.RestartExitCode</c>), and 2
