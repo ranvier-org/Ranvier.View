@@ -1144,4 +1144,81 @@ let hardeningTests =
                     (PreviewMode.restoreLeftOut "A.b" "")
                     "restore: the values of A.b are left out, since no component is open"
                     "no component is open"
+
+            testCase "a props file under another name is found, for -open and for an open, and a key no file defines is refused"
+            <| fun () ->
+                // No `<key>.fs` for the counter and the board: their props files are found by what they define.
+                let prepare (scratch: string) =
+                    let props = Path.Combine (scratch, "props")
+                    File.Move (Path.Combine (props, "PreviewLib.Counter.counter.fs"), Path.Combine (props, "ZCounter.fs"))
+                    File.Move (Path.Combine (props, "PreviewLib.Members.Board.fs"), Path.Combine (props, "ABoard.fs"))
+
+                let run = Host.runPreviewWith [] (fun _ -> []) prepare "preview-props-named" Counter
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+
+            testCase "an open finds a props file under another name among the files the warm-up left, and the open key keeps its file"
+            <| fun () ->
+                // The counter keeps `<key>.fs`, so the warm-up evaluates that file alone. The board's file has another
+                // name, and a second file defines the counter's key with another label.
+                let prepare (scratch: string) =
+                    let props = Path.Combine (scratch, "props")
+                    File.Move (Path.Combine (props, "PreviewLib.Members.Board.fs"), Path.Combine (props, "ABoard.fs"))
+
+                    File.WriteAllText (
+                        Path.Combine (props, "ZCounter.fs"),
+                        File
+                            .ReadAllText(Path.Combine (props, "PreviewLib.Counter.counter.fs"))
+                            .Replace("PreviewLib_Counter_counter", "ZCounter")
+                            .Replace("Knob.string, \"\"", "Knob.string, \"zed\"")
+                    )
+
+                let run = Host.runPreviewWith [] (fun _ -> []) prepare "preview-props-scan" Counter
+
+                Host.expectExit 0 run
+                Expect.stringContains run.Log "props 1/13 files" "the warm-up evaluated one props file of thirteen"
+                Host.expectAllPassed run
+
+            testCase "a named props file that defines another key is refused, and an open without a file finds the key elsewhere"
+            <| fun () ->
+                // `<key>.fs` of the board defines the tally, and a file under another name defines the board.
+                let prepare (scratch: string) =
+                    let props = Path.Combine (scratch, "props")
+                    File.Move (Path.Combine (props, "PreviewLib.Members.Board.fs"), Path.Combine (props, "ABoard.fs"))
+                    File.Move (Path.Combine (props, "PreviewLib.ClassComp.Tally.fs"), Path.Combine (props, "PreviewLib.Members.Board.fs"))
+
+                let run =
+                    Host.runPreviewWith [] (fun _ -> []) prepare "preview-props-other-key" Counter
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+
+            testCase "a props file that calls a project helper keeps its page through lets-only edits, and takes the helper after a whole-file one"
+            <| fun () ->
+                // The left label's default is what `PreviewLib.Later.labels` gives for a sample.
+                let prepare (scratch: string) =
+                    File.WriteAllText (
+                        Path.Combine (scratch, "props", "PreviewLib.Later.pair.fs"),
+                        "module RanvierPreview.PreviewLib_Later_pair\n\nopen Ranvier.View.Preview\n\n"
+                        + "let private sample: PreviewLib.Later.Pair =\n"
+                        + "    { Left = { Count = Unchecked.defaultof<_>; Label = \"a\" }\n"
+                        + "      Right = { Count = Unchecked.defaultof<_>; Label = \"b\" } }\n\n"
+                        + "let preview: Preview =\n"
+                        + "    Preview.create \"PreviewLib.Later.pair\" (fun p ->\n"
+                        + "        let props: PreviewLib.Later.Pair =\n"
+                        + "            { Left =\n"
+                        + "                { Count = p.Signal(\"left.count\", Knob.int, 0)\n"
+                        + "                  Label = p.Value(\"left.label\", Knob.string, PreviewLib.Later.labels sample) }\n"
+                        + "              Right =\n"
+                        + "                { Count = p.Signal(\"right.count\", Knob.int, 0)\n"
+                        + "                  Label = p.Value(\"right.label\", Knob.string, \"\") } }\n\n"
+                        + "        Preview.render PreviewLib.Later.pair props)\n"
+                    )
+
+                let run =
+                    Host.runPreviewWith [] (fun _ -> []) prepare "preview-props-helper" "PreviewLib.Later.pair"
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
         ]

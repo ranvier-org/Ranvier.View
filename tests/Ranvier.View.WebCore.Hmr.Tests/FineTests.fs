@@ -335,3 +335,262 @@ let bridgeTests =
                 Expect.equal (shown d first) "1:9" "the instance keeps the props it had, and its signal"
                 Expect.isGreaterThan effects.Value before "an effect of its setup still follows the signal")
         ]
+
+/// The text of a declaration key as interpolation formats it, its kind through `%+A`.
+let private formattedKey (k: FSharp.Compiler.Declarations.DeclarationKey) =
+    let path = String.Join (".", k.ModulePath)
+    let ordinal = if k.Ordinal > 0 then $"#{k.Ordinal}" else ""
+    $"{path}.{k.Name}:{k.Kind}{ordinal}"
+
+/// The declaration keys of the sources of `project`, a folder beside the tests, as shipped and after each edit that
+/// the scenarios `scenarios` make to them.
+let private scenarioKeys (project: string) (fsproj: string) (scenarios: string -> bool) =
+    let dir = IO.Path.Combine (AppContext.BaseDirectory, project)
+    let loaded = Delivery.loadProjectFile (IO.Path.Combine (dir, fsproj))
+
+    let context =
+        Stamps.context loaded.Fsproj (Array.ofList (Delivery.compilerArgs loaded @ loaded.Sources))
+
+    let texts = Collections.Generic.Dictionary<string, string>()
+
+    for f in loaded.Sources do
+        texts[f] <- IO.File.ReadAllText f
+
+    let keysOf (f: string) (text: string) =
+        FSharp.Compiler.Declarations.DeclarationChecker.Parse (context, f, text)
+        |> FSharp.Compiler.Declarations.DeclarationChecker.Split
+        |> Array.map _.Key
+
+    let keys = ResizeArray<FSharp.Compiler.Declarations.DeclarationKey>()
+
+    for KeyValue (f, text) in texts do
+        keys.AddRange (keysOf f text)
+
+    for script in IO.Directory.GetFiles (IO.Path.Combine (AppContext.BaseDirectory, "scenarios"), "*.json") do
+        if scenarios (IO.Path.GetFileNameWithoutExtension script) then
+            let edited = Collections.Generic.Dictionary<string, string>(texts)
+            use steps = Text.Json.JsonDocument.Parse (IO.File.ReadAllText script)
+
+            let edit (name: string) (find: string) (replace: string) =
+                let f = IO.Path.GetFullPath (IO.Path.Combine (dir, name))
+
+                match edited.TryGetValue f with
+                | true, text ->
+                    let fit (s: string) =
+                        if text.Contains "\r\n" then
+                            s.Replace("\r\n", "\n").Replace("\n", "\r\n")
+                        else
+                            s
+
+                    edited[f] <- text.Replace (fit find, fit replace)
+                    keys.AddRange (keysOf f edited[f])
+                | _ -> ()
+
+            for step in steps.RootElement.EnumerateArray () do
+                let part (e: Text.Json.JsonElement) (n: string) =
+                    match e.TryGetProperty n with
+                    | true, v when v.ValueKind = Text.Json.JsonValueKind.String -> v.GetString ()
+                    | _ -> null
+
+                if part step "op" = "edit" then
+                    edit (part step "file") (part step "find") (part step "replace")
+
+                    if not (isNull (part step "find2")) then
+                        edit (part step "file") (part step "find2") (part step "replace2")
+
+                    match step.TryGetProperty "more" with
+                    | true, items when items.ValueKind = Text.Json.JsonValueKind.Array ->
+                        for item in items.EnumerateArray () do
+                            edit (part item "file") (part item "find") (part item "replace")
+                    | _ -> ()
+
+    List.ofSeq keys |> List.distinct
+
+[<Tests>]
+let stampTests =
+    testList
+        "Stamps"
+        [
+            testCase "the text of a key is the text interpolation gives, for every kind of declaration"
+            <| fun () ->
+                let kinds =
+                    Reflection.FSharpType.GetUnionCases typeof<FSharp.Compiler.Declarations.DeclarationKind>
+                    |> Array.map (fun case -> Reflection.FSharpValue.MakeUnion (case, [||]) :?> FSharp.Compiler.Declarations.DeclarationKind)
+
+                Expect.isGreaterThan kinds.Length 0 "the kinds"
+
+                for kind in kinds do
+                    Expect.equal (Stamps.kindText kind) (sprintf "%+A" kind) "the kind, as %+A formats it"
+
+                    for path in [ []; [ "App" ]; [ "App"; "Inner" ] ] do
+                        for name in [ "counter"; ""; null ] do
+                            for ordinal in [ 0; 1; 12 ] do
+                                let key: FSharp.Compiler.Declarations.DeclarationKey =
+                                    {
+                                        ModulePath = path
+                                        Name = name
+                                        Kind = kind
+                                        Ordinal = ordinal
+                                    }
+
+                                Expect.equal (Stamps.keyText key) (formattedKey key) $"the key {formattedKey key}"
+
+            testCase "the text of each key of the fixtures' sources, as shipped and as the scenarios edit them, is unchanged"
+            <| fun () ->
+                let keys =
+                    scenarioKeys "fixture" "HmrFixture.fsproj" (fun name -> not (name.StartsWith "preview-"))
+                    @ scenarioKeys (IO.Path.Combine ("preview", "lib")) "PreviewLib.fsproj" (fun name -> name.StartsWith "preview-")
+                    @ scenarioKeys (IO.Path.Combine ("preview", "app")) "PreviewApp.fsproj" (fun _ -> false)
+
+                Expect.isGreaterThan keys.Length 50 "the keys of three projects and their edits"
+
+                Expect.isGreaterThan
+                    (keys
+                     |> List.map _.Kind
+                     |> List.distinct
+                     |> List.length)
+                    2
+                    "several kinds of declaration"
+
+                for key in keys do
+                    Expect.equal (Stamps.keyText key) (formattedKey key) $"the key {formattedKey key}"
+        ]
+
+/// The walk the checker gate ran before it kept an index: every declaration scanned again until none is added.
+let private scanned
+    (entries: (struct (string * string) * (string * string option) list) list)
+    (changed: Collections.Generic.HashSet<struct (string * string)>)
+    (stops: string -> bool)
+    (wholeFiles: Collections.Generic.HashSet<string>)
+    =
+    let found = Collections.Generic.HashSet<struct (string * string)>()
+
+    let frontier =
+        Collections.Generic.HashSet<struct (string * string)>(
+            changed
+            |> Seq.filter (fun (struct (_, k)) -> not (stops k))
+        )
+
+    let mutable grew = true
+
+    while grew do
+        grew <- false
+
+        for (me, uses) in entries do
+            if
+                not (changed.Contains me)
+                && not (found.Contains me)
+            then
+                let used =
+                    uses
+                    |> List.exists (fun (file, key) ->
+                        match key with
+                        | Some k -> frontier.Contains (struct (IO.Path.GetFileName file, k))
+                        | None -> wholeFiles.Contains (IO.Path.GetFileName file))
+
+                if used then
+                    found.Add me |> ignore
+                    let struct (_, k) = me
+
+                    if not (stops k) then
+                        frontier.Add me |> ignore
+
+                    grew <- true
+
+    found
+
+[<Tests>]
+let dependentsTests =
+    testList
+        "Dependents"
+        [
+            testCase "with RANVIER_HMR_DEBUG_DEPS, a walk prints the changed declarations it starts from"
+            <| fun () ->
+                let before = Environment.GetEnvironmentVariable "RANVIER_HMR_DEBUG_DEPS"
+                let out = Console.Out
+                let printed = new IO.StringWriter ()
+
+                try
+                    Environment.SetEnvironmentVariable ("RANVIER_HMR_DEBUG_DEPS", "1")
+                    Console.SetOut printed
+
+                    let changed =
+                        Collections.Generic.HashSet<struct (string * string)>([ struct ("Lib.fs", "Lib.helper:Value") ])
+
+                    Delivery.DependentsIndex(Seq.empty).Walk(changed, (fun _ -> false), Collections.Generic.HashSet ()).Extend()
+                    |> ignore
+                finally
+                    Console.SetOut out
+                    Environment.SetEnvironmentVariable ("RANVIER_HMR_DEBUG_DEPS", before)
+
+                Expect.stringContains (printed.ToString ()) "[deps] changed: Lib.fs:Lib.helper:Value" "the changed set"
+
+            testCase "a walk extended as the changed set grows finds what a scan of every declaration finds"
+            <| fun () ->
+                let random = Random 20261202
+
+                for round in 1..300 do
+                    let files = 2 + random.Next 6
+                    let perFile = 1 + random.Next 5
+
+                    let keyOf (file: int) (d: int) =
+                        struct ($"F{file}.fs", $"M{file}.d{d}:Value")
+
+                    // A declaration uses declarations above it: earlier in its file, or in an earlier file.
+                    let entries =
+                        [
+                            for file in 0 .. files - 1 do
+                                for d in 0 .. perFile - 1 do
+                                    let uses =
+                                        [
+                                            for _ in 1 .. random.Next 4 do
+                                                let usedFile = random.Next (file + 1)
+                                                let folder = if random.Next 2 = 0 then "" else "C:/src/"
+
+                                                if random.Next 6 = 0 then
+                                                    yield $"{folder}F{usedFile}.fs", None
+                                                elif usedFile < file || d > 0 then
+                                                    let used = random.Next (if usedFile < file then perFile else d)
+                                                    let struct (_, key) = keyOf usedFile used
+                                                    yield $"{folder}F{usedFile}.fs", Some key
+                                        ]
+
+                                    yield keyOf file d, uses
+                        ]
+
+                    let stopped =
+                        Collections.Generic.HashSet<string>(
+                            entries
+                            |> List.map (fun (struct (_, k), _) -> k)
+                            |> List.filter (fun _ -> random.Next 4 = 0)
+                        )
+
+                    let changed = Collections.Generic.HashSet<struct (string * string)>()
+                    let wholeFiles = Collections.Generic.HashSet<string>()
+
+                    let walk =
+                        Delivery
+                            .DependentsIndex(
+                                entries
+                                |> Seq.map (fun (me, uses) -> me, Seq.ofList uses)
+                            )
+                            .Walk(changed, stopped.Contains, wholeFiles)
+
+                    for step in 1..4 do
+                        // Each step changes a declaration or two, and may take a whole file, as the preview's plan does.
+                        for _ in 1 .. 1 + random.Next 2 do
+                            changed.Add (keyOf (random.Next files) (random.Next perFile))
+                            |> ignore
+
+                        if random.Next 2 = 0 then
+                            let file = random.Next files
+                            wholeFiles.Add $"F{file}.fs" |> ignore
+
+                            for d in 0 .. perFile - 1 do
+                                changed.Add (keyOf file d) |> ignore
+
+                        let expected = scanned entries changed stopped.Contains wholeFiles
+                        let actual = walk.Extend ()
+
+                        Expect.equal (actual |> Seq.sort |> List.ofSeq) (expected |> Seq.sort |> List.ofSeq) $"round {round}, step {step}"
+        ]

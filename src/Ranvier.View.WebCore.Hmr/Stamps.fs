@@ -23,10 +23,27 @@ type Stamp =
 let prefix = "hmr:"
 let compilerKey = "hmr-compiler"
 
+/// The name of a declaration kind's union case, which is the text its `ToString` formats.
+let internal kindText (kind: DeclarationKind) =
+    match kind with
+    | DeclarationKind.Value -> "Value"
+    | DeclarationKind.Type -> "Type"
+    | DeclarationKind.Exception -> "Exception"
+    | DeclarationKind.Module -> "Module"
+    | DeclarationKind.Open -> "Open"
+    | DeclarationKind.ModuleAbbrev -> "ModuleAbbrev"
+    | DeclarationKind.Attribute -> "Attribute"
+    | DeclarationKind.Do -> "Do"
+    | DeclarationKind.RecGroup -> "RecGroup"
+    | DeclarationKind.Augmentation -> "Augmentation"
+
 let keyText (k: DeclarationKey) =
     let path = String.Join (".", k.ModulePath)
-    let ordinal = if k.Ordinal > 0 then $"#{k.Ordinal}" else ""
-    $"{path}.{k.Name}:{k.Kind}{ordinal}"
+
+    if k.Ordinal > 0 then
+        String.Concat (path, ".", k.Name, ":" + kindText k.Kind + "#", string k.Ordinal)
+    else
+        String.Concat (path, ".", k.Name, ":", kindText k.Kind)
 
 let fnv (text: string) =
     let mutable h = 0xcbf29ce484222325UL

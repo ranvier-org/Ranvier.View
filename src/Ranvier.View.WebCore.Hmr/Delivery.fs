@@ -804,6 +804,119 @@ let usesOf (r: FSharp.Compiler.Declarations.DeclarationResult) : (string * strin
             | _ -> ()
     }
 
+/// <summary>
+/// The declarations of a project's sources with their uses, as the checker gave them for one reload. A walk over it
+/// costs the uses it follows.
+/// </summary>
+/// <param name="entries">
+/// (file name, stamp key) of each declaration, with (file, stamp key) of each of its uses; a use without a declaration
+/// key has None.
+/// </param>
+[<Sealed>]
+type internal DependentsIndex(entries: (struct (string * string) * (string * string option) seq) seq) =
+    let declarations = ResizeArray<struct (string * string)>()
+    let users = Dictionary<struct (string * string), ResizeArray<int>>()
+    let keyless = Dictionary<string, ResizeArray<int>>()
+
+    let add (table: Dictionary<'K, ResizeArray<int>>) (key: 'K) (index: int) =
+        match table.TryGetValue key with
+        | true, indexes -> indexes.Add index
+        | _ -> table[key] <- ResizeArray [ index ]
+
+    do
+        for (me, uses) in entries do
+            let index = declarations.Count
+            declarations.Add me
+
+            for (file, key) in uses do
+                let used =
+                    match Path.GetFileName file with
+                    | null -> ""
+                    | used -> used
+
+                match key with
+                | Some key -> add users (struct (used, key)) index
+                | None -> add keyless used index
+
+    /// (file name, stamp key) of each declaration.
+    member _.Declarations = declarations
+
+    /// The indexes of the declarations that use a declaration.
+    member _.Users = users
+
+    /// The indexes of the declarations with a use into a file (by name) that has no declaration key.
+    member _.Keyless = keyless
+
+    /// <summary>
+    /// A walk from the declarations <c>changed</c>, which the caller may add to between two calls of
+    /// <c>Extend</c>, as it may to <c>wholeFiles</c>.
+    /// </summary>
+    /// <param name="changed">(file name, stamp key) of each changed declaration.</param>
+    /// <param name="stops">Whether a stamp key is a component's: a use of one does not propagate.</param>
+    /// <param name="wholeFiles">The names of the files whose every declaration is among <c>changed</c>.</param>
+    member this.Walk(changed: HashSet<struct (string * string)>, stops: string -> bool, wholeFiles: HashSet<string>) : DependentsWalk =
+        DependentsWalk (this, changed, stops, wholeFiles)
+
+/// The declarations that use a growing set of changed declarations, to a fixpoint.
+and [<Sealed>] internal DependentsWalk
+    (index: DependentsIndex, changed: HashSet<struct (string * string)>, stops: string -> bool, wholeFiles: HashSet<string>) =
+    let found = HashSet<struct (string * string)>()
+    let frontier = HashSet<struct (string * string)>()
+    let seenChanged = HashSet<struct (string * string)>()
+    let seenWhole = HashSet<string>()
+    let queue = Queue<struct (string * string)>()
+    let debug = Environment.GetEnvironmentVariable "RANVIER_HMR_DEBUG_DEPS" = "1"
+
+    let propagate (item: struct (string * string)) =
+        let struct (_, key) = item
+
+        if not (stops key) && frontier.Add item then
+            queue.Enqueue item
+
+    let visit (declaration: int) =
+        let me = index.Declarations[declaration]
+
+        if not (changed.Contains me) && found.Add me then
+            propagate me
+
+    /// <summary>
+    /// Follows what <c>changed</c> and <c>wholeFiles</c> gained since the last call. Returns (file name, stamp key) of
+    /// every declaration outside <c>changed</c> that uses one of them, directly or through other declarations: the
+    /// same set on each call, which the next call updates.
+    /// </summary>
+    member _.Extend() : HashSet<struct (string * string)> =
+        if debug then
+            Console.WriteLine (
+                "[deps] changed: "
+                + String.Join (
+                    ", ",
+                    changed
+                    |> Seq.map (fun (struct (f, k)) -> f + ":" + k)
+                )
+            )
+
+        for item in changed do
+            if seenChanged.Add item then
+                found.Remove item |> ignore
+                propagate item
+
+        for file in wholeFiles do
+            if seenWhole.Add file then
+                match index.Keyless.TryGetValue file with
+                | true, declarations ->
+                    for declaration in declarations do
+                        visit declaration
+                | _ -> ()
+
+        while queue.Count > 0 do
+            match index.Users.TryGetValue (queue.Dequeue ()) with
+            | true, declarations ->
+                for declaration in declarations do
+                    visit declaration
+            | _ -> ()
+
+        found
+
 type CheckerGate(project: Project) =
     let rechecked = ConcurrentQueue<string * string>()
     let mutable graph: Rfs.Checker.ProjectGraph = Unchecked.defaultof<_>
@@ -843,22 +956,9 @@ type CheckerGate(project: Project) =
 
         sw.Elapsed.TotalMilliseconds
 
-    /// Declarations (file name, stamp key) that use any of `changed` through their checked contents, to a
-    /// fixpoint. A use of a declaration `stops` says is a component does not propagate: components are found by key
-    /// at mount, so what uses one needs no re-evaluation. `unread` receives each file checked whole, whose uses are
-    /// unknown.
-    member this.Dependents
-        (changed: HashSet<struct (string * string)>, stops: string -> bool, unread: HashSet<string>)
-        : HashSet<struct (string * string)> =
-        this.Dependents (changed, stops, unread, HashSet ())
-
-    /// <summary>
-    /// As the three-argument <c>Dependents</c>, where a use with no declaration key into one of <c>wholeFiles</c> (file
-    /// names) also counts: each declaration of a file evaluated whole is among <c>changed</c>.
-    /// </summary>
-    member _.Dependents
-        (changed: HashSet<struct (string * string)>, stops: string -> bool, unread: HashSet<string>, wholeFiles: HashSet<string>)
-        : HashSet<struct (string * string)> =
+    /// The declarations of every source with their uses, once the checker has built them again after an edit.
+    /// `unread` receives each file checked whole, whose uses are unknown.
+    member internal _.Index(unread: HashSet<string>) : DependentsIndex =
         let byFile =
             project.Sources
             |> List.map (fun f ->
@@ -873,24 +973,7 @@ type CheckerGate(project: Project) =
                      unread.Add f |> ignore
                      null))
 
-        let found = HashSet<struct (string * string)>()
-
-        let frontier =
-            HashSet<struct (string * string)>(
-                changed
-                |> Seq.filter (fun (struct (_, k)) -> not (stops k))
-            )
-
         if Environment.GetEnvironmentVariable "RANVIER_HMR_DEBUG_DEPS" = "1" then
-            Console.WriteLine (
-                "[deps] changed: "
-                + String.Join (
-                    ", ",
-                    changed
-                    |> Seq.map (fun (struct (f, k)) -> f + ":" + k)
-                )
-            )
-
             for (f, results) in byFile do
                 if isNull results then
                     Console.WriteLine $"[deps] {Path.GetFileName f}: no results"
@@ -906,36 +989,34 @@ type CheckerGate(project: Project) =
                             + String.Join (", ", uses)
                         )
 
-        let mutable grew = true
+        DependentsIndex (
+            seq {
+                for (f, results) in byFile do
+                    if not (isNull results) then
+                        let name = Path.GetFileName f
 
-        while grew do
-            grew <- false
+                        for KeyValue (k, r) in results do
+                            yield struct (name, Stamps.keyText k), usesOf r
+            }
+        )
 
-            for (f, results) in byFile do
-                if not (isNull results) then
-                    for KeyValue (k, r) in results do
-                        let me = struct (Path.GetFileName f, Stamps.keyText k)
+    /// Declarations (file name, stamp key) that use any of `changed` through their checked contents, to a
+    /// fixpoint. A use of a declaration `stops` says is a component does not propagate: components are found by key
+    /// at mount, so what uses one needs no re-evaluation. `unread` receives each file checked whole, whose uses are
+    /// unknown.
+    member this.Dependents
+        (changed: HashSet<struct (string * string)>, stops: string -> bool, unread: HashSet<string>)
+        : HashSet<struct (string * string)> =
+        this.Dependents (changed, stops, unread, HashSet ())
 
-                        if
-                            not (changed.Contains me)
-                            && not (found.Contains me)
-                        then
-                            let uses =
-                                usesOf r
-                                |> Seq.exists (fun (file, key) ->
-                                    match key with
-                                    | Some k -> frontier.Contains (struct (Path.GetFileName file, k))
-                                    | None -> wholeFiles.Contains (Path.GetFileName file))
-
-                            if uses then
-                                found.Add me |> ignore
-
-                                if not (stops (Stamps.keyText k)) then
-                                    frontier.Add me |> ignore
-
-                                grew <- true
-
-        found
+    /// <summary>
+    /// As the three-argument <c>Dependents</c>, where a use with no declaration key into one of <c>wholeFiles</c> (file
+    /// names) also counts: each declaration of a file evaluated whole is among <c>changed</c>.
+    /// </summary>
+    member this.Dependents
+        (changed: HashSet<struct (string * string)>, stops: string -> bool, unread: HashSet<string>, wholeFiles: HashSet<string>)
+        : HashSet<struct (string * string)> =
+        this.Index(unread).Walk(changed, stops, wholeFiles).Extend()
 
     /// <summary>
     /// The other sources that declare what the declarations of <c>file</c> use, by their checked contents; None for a

@@ -52,7 +52,7 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | Flag | Meaning |
 | --- | --- |
 | `-project <fsproj>` | The project to reload. It may be a library, which has no entry file, so each of its sources reloads. |
-| `-props <dir>` | A folder of props files: F# files that each define a `Preview` of [Ranvier.View.Preview](../Ranvier.View.Preview/README.md), as `let preview: Preview = Preview.create "<key>" (fun p -> ...)`. Each is evaluated in FSI after the project's FSI baseline, and again when it changes. |
+| `-props <dir>` | A folder of props files: F# files that each define a `Preview` of [Ranvier.View.Preview](../Ranvier.View.Preview/README.md), as `let preview: Preview = Preview.create "<key>" (fun p -> ...)`. A component's props file is `<key>.fs`; it is evaluated in FSI when the component opens, the one `-open` names during the warm-up, and again when it changes or a reload redefines what it names. When the folder has no `<key>.fs`, or that file defines another key, an open that names no file evaluates the folder's other files to find the one that defines the key; a key that has a props file keeps it. A props file names the project's modules, not another props file's, and its top level runs again only when its text changes or a reload redefines what it names. |
 | `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value or function, with the module's compiled name (`CounterModule` for a module beside a type `Counter`), or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
 | `-pipe <name>` | The named pipe to the editor (see "The pipe"). |
 | `-css` | Extracts the project's CSS with `ranvier-css-compile` (see "Styles"). |
@@ -61,7 +61,7 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | `-software` | Renders with the software renderer, for tests on a machine without a GPU. |
 | `-bench <json>` | Plays the scenario of edits, clicks and expectations in the file, writes its results beside it, and closes. |
 | `-nochecker` | Reloads without the checker: only the saved files are evaluated (see "What a save reloads"). |
-| `-baseline`, `-nobaseline`, `-nolazybaseline` | For the host's own tests: take the FSI baseline of every file at the start even for a build the dev compiler stamped, take none, or skip the baseline a file otherwise gets again at its first edit. |
+| `-baseline`, `-nobaseline`, `-nolazybaseline` | For the host's own tests: take the FSI baseline of every file at the start (a preview takes none, since each file is baselined at its first edit, and so does a build the dev compiler stamped), take none, or skip the baseline a file gets at its first edit. |
 
 The host refuses an argument that is not one of these flags or a flag's value. `-props` names a folder of props files
 alone: the project's folder, a folder that holds it, and a folder that holds one of its sources are refused. The

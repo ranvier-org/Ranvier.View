@@ -1,0 +1,30 @@
+[
+  { "op": "expect", "selector": "#pair", "text": "Pair: a/b/" },
+  { "op": "expect", "selector": "#label", "text": "a/b: 0" },
+
+  { "op": "edit", "name": "H1 a helper the props file calls, lets-only", "file": "Later.fs", "contains": "lets-only eval",
+    "find": "pair.Left.Label + \"/\" + pair.Right.Label", "replace": "pair.Left.Label + \"-\" + pair.Right.Label" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: a/b-" },
+
+  { "op": "open", "key": "PreviewLib.Counter.counter" },
+  { "op": "open", "key": "PreviewLib.Later.pair" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: a/b-" },
+
+  { "op": "edit", "name": "H2 the helper again", "file": "Later.fs", "contains": "lets-only eval",
+    "find": "pair.Left.Label + \"-\" + pair.Right.Label", "replace": "pair.Left.Label + \"+\" + pair.Right.Label" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: a/b+" },
+
+  { "op": "edit", "name": "H3 a type of the helper's file gains a member, so the file is evaluated whole", "file": "Later.fs",
+    "contains": "whole-file eval",
+    "find": "type CardProps = { Start: int }", "replace": "type CardProps =\n    { Start: int }\n    member c.Twice = c.Start * 2" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: a+b+" },
+
+  { "op": "edit", "name": "H4 the helper after the whole-file evaluation, lets-only", "file": "Later.fs", "contains": "lets-only eval",
+    "find": "pair.Left.Label + \"+\" + pair.Right.Label", "replace": "pair.Left.Label + \"=\" + pair.Right.Label" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: a+b=" },
+
+  { "op": "open", "key": "PreviewLib.Counter.counter" },
+  { "op": "open", "key": "PreviewLib.Later.pair" },
+  { "op": "expect", "selector": "#pair", "text": "Pair: a+b=" },
+  { "op": "expect", "selector": "#label", "text": "a+b: 0" }
+]

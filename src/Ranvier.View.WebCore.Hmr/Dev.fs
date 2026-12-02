@@ -271,14 +271,23 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// not checked by declaration. Window thread: the key of an open that failed for its props file while no component
     /// was open, which mounts once that file loads.
     let propsState = Dictionary<string, PreviewMode.PropsStatus>()
+    /// Preview mode, worker thread: the preview each props file defined at its last evaluation, with the file's text
+    /// then and the count of whole-file evaluations then.
+    let propsLoaded = Dictionary<string, struct (string * int * Preview)>()
+    /// Worker thread: the number of sources evaluated whole so far. Such an evaluation defines the names of the
+    /// source's module again in FSI, which a props file evaluated afterwards binds to.
+    let mutable wholeEvals = 0
     let unreadNoted = HashSet<string>()
+    /// Preview mode, worker thread: the props files of the folder that the warm-up left unevaluated. An open evaluates
+    /// its own; the others are evaluated when an open finds no file that defines its component.
+    let unevaluatedProps = HashSet<string>()
     let mutable wanted: string option = None
     /// Preview mode, worker thread: queues the report of the open that `-open` asked for, once the warm-up has ended.
     let mutable openAtStart: (unit -> unit) option = None
     /// Preview mode: 1 while a save of the project file waits in the worker's queue.
     let mutable projectSaved = 0
     let leftStale = HashSet<string>()
-    let declared = Dictionary<string, string * string list>()
+    let declared = Dictionary<string, struct (DateTime * int64) * string list>()
     let benching = (arg "-bench").IsSome
     /// Preview mode: the pipe to the editor, the status that ends the warm-up once it ends, and the latest status sent
     /// after it. Window thread: whether the open preview's knobs are due to the editor, the exceptions sent as faults,
@@ -1070,6 +1079,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         ui.Enqueue (fun () -> presenting.Add r)
 
+    /// The folder of the shadow modules.
+    let shadowDir = Path.Combine (project.Dir, "obj", "hmr", "fine")
+
     /// Evaluates a file's lets and nested modules in a shadow module that opens the module already in use.
     let shadowLoad
         (f: string)
@@ -1081,7 +1093,6 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         (live: bool)
         =
         generation <- generation + 1
-        let shadowDir = Path.Combine (project.Dir, "obj", "hmr", "fine")
         Directory.CreateDirectory shadowDir |> ignore
 
         let shadow =
@@ -1224,6 +1235,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 + " (names qualified with a reloaded module bind to the build)"
             | result -> result, "lets-only eval" + note
         | _ ->
+            wholeEvals <- wholeEvals + 1
             let result = fsi.Value.Load f
 
             match result, Delivery.declarations f text with
@@ -1251,11 +1263,23 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | DevMode.Preview args -> PreviewMode.isPropsFile args.Props path
         | DevMode.App _ -> false
 
-    /// Evaluates a props file in FSI, after the project's files, and returns the preview it defines.
-    let loadProps (file: string) : Result<Preview, string list> =
-        match fsi.Value.Load file with
-        | Ok e -> PreviewMode.previewOf file e
-        | Error errors -> Error errors
+    /// Returns the preview the props file `file` defines, whose text is `text`. The file is evaluated in FSI, after the
+    /// project's files, unless it defined a preview at its last evaluation, with this text, and no source was evaluated
+    /// whole since: its names then bind as they did, and that preview stands.
+    let loadProps (file: string) (text: string) : Result<Preview, string list> =
+        match propsLoaded.TryGetValue file with
+        | true, (struct (seen, evals, preview)) when seen = text && evals = wholeEvals -> Ok preview
+        | _ ->
+            let loaded =
+                match fsi.Value.Load file with
+                | Ok e -> PreviewMode.previewOf file e
+                | Error errors -> Error errors
+
+            match loaded with
+            | Ok preview -> propsLoaded[file] <- struct (text, wholeEvals, preview)
+            | Error _ -> propsLoaded.Remove file |> ignore
+
+            loaded
 
     /// The props file that defines the preview of `key`: the file it last loaded from, or else `<key>.fs`.
     let propsFileFor (key: string) : string option =
@@ -1284,6 +1308,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         lastText.Remove file |> ignore
         waitingProps.Remove file |> ignore
         propsState.Remove file |> ignore
+        propsLoaded.Remove file |> ignore
+        unevaluatedProps.Remove file |> ignore
 
         for key in
             propsFileOf
@@ -1316,6 +1342,51 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 // A file that went away, or that an editor is saving: an edit is on its way.
                 true)
 
+    /// Worker thread: records the failure of the props file `f` with the status `status`. A file that waits is evaluated
+    /// again after the next applied reload.
+    let recordFailure (f: string) (status: PreviewMode.PropsStatus) =
+        propsState[f] <- status
+
+        match status with
+        | PreviewMode.Failed _ -> waitingProps.Remove f |> ignore
+        | PreviewMode.Waiting _ -> waitingProps.Add f |> ignore
+        | PreviewMode.Loaded -> ()
+
+    /// Worker thread: evaluates the props file `f` and records the result: its text, and the key it defines or its
+    /// failure, which is logged and takes the status `statusOf` gives its errors. A file that is gone is forgotten.
+    /// With `repoint` false, a key that already has a props file keeps it, and the preview this file defines for it is
+    /// left out. Returns the preview to store, or the file's errors; None for a file that is gone or left out.
+    let evaluateOne (repoint: bool) (statusOf: string list -> PreviewMode.PropsStatus) (f: string) : Result<Preview, string list> option =
+        match
+            (try
+                Some (readText f)
+             with
+             | :? FileNotFoundException
+             | :? DirectoryNotFoundException -> None)
+        with
+        | None ->
+            forgetProps f
+            None
+        | Some text ->
+            lastText[f] <- text
+            unevaluatedProps.Remove f |> ignore
+
+            match loadProps f text with
+            | Ok p ->
+                waitingProps.Remove f |> ignore
+                propsState.Remove f |> ignore
+
+                match propsFileOf.TryGetValue p.Key with
+                | true, other when not repoint && other <> f -> None
+                | _ ->
+                    propsFileOf[p.Key] <- f
+                    Some (Ok p)
+            | Error errors ->
+                log $"props file {Path.GetFileName f} failed: {String.Join (' ', errors |> List.truncate 3)}"
+                let errors = specific errors
+                recordFailure f (statusOf errors)
+                Some (Error errors)
+
     /// Evaluates props files. A file that fails waits for the next applied reload, and its failure stands only after an
     /// applied reload while the project has no pending edit. The outcome's status is that of the props file of
     /// `openKey`; the failures of the others are logged.
@@ -1326,38 +1397,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         let failures = ResizeArray<string * string list>()
 
         for f in List.distinct files do
-            match
-                (try
-                    Some (readText f)
-                 with
-                 | :? FileNotFoundException
-                 | :? DirectoryNotFoundException -> None)
-            with
-            | None -> forgetProps f
-            | Some text ->
-                lastText[f] <- text
+            match evaluateOne true PreviewMode.Waiting f with
+            | Some (Ok p) -> loaded.Add p
+            | Some (Error errors) -> failures.Add ((f, errors))
+            | None -> ()
 
-                match loadProps f with
-                | Ok p ->
-                    waitingProps.Remove f |> ignore
-                    propsState.Remove f |> ignore
-                    propsFileOf[p.Key] <- f
-                    loaded.Add p
-                | Error errors ->
-                    waitingProps.Add f |> ignore
-                    failures.Add ((f, specific errors))
-                    log $"props file {Path.GetFileName f} failed: {String.Join (' ', errors |> List.truncate 3)}"
-
-        let statusOf (errors: string list) =
-            PreviewMode.propsStatus [ errors ] afterReload pendingEdit
-
+        // Whether a failure stands is settled once every file of the call has its text recorded: a file still to be
+        // read counts as a pending edit.
         for (f, errors) in failures do
-            let fileStatus = statusOf errors
-            propsState[f] <- fileStatus
-
-            match fileStatus with
-            | PreviewMode.Failed _ -> waitingProps.Remove f |> ignore
-            | _ -> ()
+            recordFailure f (PreviewMode.propsStatus [ errors ] afterReload pendingEdit)
 
         // The open props file keeps the status of its last evaluation, whether or not this one held it: a save
         // that evaluates other files does not turn its failure into a success.
@@ -1475,15 +1523,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             post { report with Detail = notes } (fun () -> "unchanged", "")
             None
 
-    /// The full names of the modules and types a source declares, parsed again when its text changes.
+    /// The full names of the modules and types a source declares, read and parsed again when the file's write time or
+    /// length changes.
     let namesOf (f: string) : string list =
-        let text = readText f
+        let info = FileInfo f
+        let written = struct (info.LastWriteTimeUtc, info.Length)
 
         match declared.TryGetValue f with
-        | true, (seen, names) when seen = text -> names
+        | true, (seen, names) when seen = written -> names
         | _ ->
-            let names = Delivery.declaredNames f text
-            declared[f] <- (text, names)
+            let names = Delivery.declaredNames f (readText f)
+            declared[f] <- (written, names)
             names
 
     /// Where the project declares the component of `key`.
@@ -1715,9 +1765,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 for f in whole do
                     wholeNames.Add (Path.GetFileName f) |> ignore
 
+            // The checker's declarations are read once for the reload. The walk follows what the changed set and the
+            // files evaluated whole gained since its last step.
+            let index = lazy (gate.Value.Index unread)
+
+            let walker = lazy (index.Value.Walk (changedSet, isComponent, wholeNames))
+
             let walk () =
                 if checking && changedSet.Count > 0 then
-                    gate.Value.Dependents (changedSet, isComponent, unread, wholeNames)
+                    walker.Value.Extend ()
                 else
                     HashSet ()
 
@@ -1984,7 +2040,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                 if values.Count = 0 then
                                     HashSet ()
                                 else
-                                    gate.Value.Dependents (values, (fun _ -> false), HashSet ())
+                                    index.Value.Walk(values, (fun _ -> false), HashSet ()).Extend()
                             else
                                 HashSet ()
 
@@ -2255,39 +2311,72 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                         Applied propsOutcome
 
-    /// Evaluates every props file of the folder, after the project's baseline. A file that fails waits for the next
-    /// applied reload, as one that fails on its own change does.
-    let warmPreviews (args: PreviewMode.PreviewArgs) =
-        let sw = Stopwatch.StartNew ()
-        let files = PreviewMode.propsFiles args.Props
-        let loaded = ResizeArray<Preview>()
-
-        for f in files do
-            match
-                (try
-                    Some (readText f)
-                 with
-                 | :? FileNotFoundException
-                 | :? DirectoryNotFoundException -> None)
-            with
-            | None -> ()
-            | Some text ->
-                lastText[f] <- text
-
-                match loadProps f with
-                | Ok p ->
-                    propsFileOf[p.Key] <- f
-                    loaded.Add p
-                | Error errors ->
-                    waitingProps.Add f |> ignore
-                    propsState[f] <- PreviewMode.Waiting (specific errors)
-                    log $"props file {Path.GetFileName f} failed: {String.Join (' ', errors |> List.truncate 3)}"
+    /// Worker thread: evaluates props files for the first time, and stores the previews they define. A file that fails
+    /// waits for the next applied reload, as one that fails on its own change does. With `repoint` false, a key that
+    /// already has a props file keeps it and its preview. Returns the number of previews stored.
+    let firstEvaluation (repoint: bool) (files: string list) : int =
+        let loaded =
+            files
+            |> List.choose (fun f ->
+                match evaluateOne repoint PreviewMode.Waiting f with
+                | Some (Ok p) -> Some p
+                | _ -> None)
 
         onUi (fun () ->
             for p in loaded do
                 previews[p.Key] <- p)
 
-        $"props {loaded.Count}/{files.Length} files {sw.Elapsed.TotalMilliseconds:F0} ms"
+        loaded.Length
+
+    /// Worker thread: evaluates the props files the warm-up left, in name order. A key that has a props file keeps it.
+    let evaluateRest () =
+        if unevaluatedProps.Count > 0 then
+            firstEvaluation false (List.sort (List.ofSeq unevaluatedProps))
+            |> ignore
+
+    /// Worker thread: the props file that defines the preview of `key`, as `propsFileFor` gives it. When no file is known
+    /// to define it, the props files the warm-up left are evaluated first.
+    let propsFileToOpen (key: string) : string option =
+        match propsFileFor key with
+        | Some f -> Some f
+        | None when unevaluatedProps.Count > 0 ->
+            evaluateRest ()
+            propsFileFor key
+        | None -> None
+
+    /// The warm-up's props files, after the project's baseline: `<key>.fs` alone for the component `-open` names, so its
+    /// mount waits for one evaluation. The other files of the folder are read, and evaluated by the open that needs
+    /// them. Without `-open`, none is evaluated; when the folder has no `<key>.fs`, all are, to find the file that
+    /// defines the key.
+    let warmPreviews (args: PreviewMode.PreviewArgs) =
+        let sw = Stopwatch.StartNew ()
+        let files = PreviewMode.propsFiles args.Props
+
+        // A props file saved with the text it has now is not an edit.
+        for f in files do
+            try
+                lastText[f] <- readText f
+                unevaluatedProps.Add f |> ignore
+            with
+            | :? FileNotFoundException
+            | :? DirectoryNotFoundException -> ()
+
+        let first =
+            match args.Open with
+            | Some key ->
+                let named = Path.Combine (args.Props, key + ".fs")
+
+                match
+                    files
+                    |> List.tryFind (fun f -> String.Equals (f, named, StringComparison.OrdinalIgnoreCase))
+                with
+                | Some f -> [ f ]
+                | None -> files
+            | None -> []
+
+        let loaded = firstEvaluation true first
+
+        $"props {loaded}/{files.Length} files {sw.Elapsed.TotalMilliseconds:F0} ms"
 
     /// Worker thread: the next report, for the files `named` and a change first seen at `startedAt`.
     let newReport (named: string list) (startedAt: int64) (detectMs: float) : Report =
@@ -2345,10 +2434,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// with the files that use their types, and the registration of what it evaluates. Its props file is then evaluated,
     /// and it mounts. A failure of either leaves the open component mounted, and comes back as the reason with the
     /// errors of the props file. A props file that defines another key is refused, and stops being the file of `key`.
-    let openFromProps (key: string) : Result<string, string * string list> =
+    /// When the open named no file (`named` false), the props files the warm-up left are then evaluated, and the open
+    /// goes on from the one that defines `key`, if any.
+    let rec openFromProps (named: bool) (key: string) : Result<string, string * string list> =
         let started = Time.now ()
 
-        match propsFileFor key, mode with
+        match propsFileToOpen key, mode with
         | None, DevMode.Preview args ->
             let expected = Path.Combine (args.Props, key + ".fs")
             Error ($"{key}: no props file defines it, and {expected} does not exist; {kept ()}", [])
@@ -2368,7 +2459,19 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
             let refuseOther () =
                 propsFileOf.Remove key |> ignore
-                Error ($"{key}: {Path.GetFileName propsFile} defines no preview of {key}; {kept ()}", [])
+
+                // A props file the warm-up left can be the one that defines the key. A file the open named is the
+                // only one it asked for.
+                let elsewhere =
+                    not named
+                    && unevaluatedProps.Count > 0
+                    && (evaluateRest ()
+                        propsFileOf.ContainsKey key)
+
+                if elsewhere then
+                    openFromProps false key
+                else
+                    Error ($"{key}: {Path.GetFileName propsFile} defines no preview of {key}; {kept ()}", [])
 
             if not stale.IsEmpty then
                 let report = newReport (stale @ [ propsFile ]) started 0.0
@@ -2415,19 +2518,19 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             match PreviewMode.resolveProps args.Props file with
             | Ok named ->
                 propsFileOf[key] <- named
-                openFromProps key
+                openFromProps true key
             | Error why -> Error ($"{key}: {why}; {kept ()}", [])
-        | _ -> openFromProps key
+        | _ -> openFromProps false key
 
     /// Worker thread: opens the component `-open` names from the props file the warm-up evaluated.
     let openWarmed (key: string) : Result<string, string * string list> =
-        match propsFileFor key with
+        match propsFileToOpen key with
         | Some file ->
             match propsState.TryGetValue file with
             | true, (PreviewMode.Waiting errors | PreviewMode.Failed errors) -> propsFailed key file errors
             | _ when propsFileOf.ContainsKey key -> mountOpened key
-            | _ -> openFromProps key
-        | None -> openFromProps key
+            | _ -> openFromProps false key
+        | None -> openFromProps false key
 
     /// Worker thread: runs `opening`, the open of `key`. Returns its outcome without the errors of the props file, and
     /// the function that queues the outcome as a report, whose time is the open's own whenever it is queued.
@@ -2650,6 +2753,20 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         "-nobaseline"
 
                 parts.Add $"no FSI baseline ({why}, {embedded.Count} stamped files)"
+            elif
+                strategy = Fine
+                && isPreview
+                && not (Array.contains "-baseline" argv)
+            then
+                // The preview mounts later in the warm-up, so a baseline taken now finds no cell. Each file is baselined
+                // at its first edit, against the cells of the mounted preview. The folder the reloads write to is made
+                // now, and a file is written to it and deleted, as the baseline wrote its shadow modules: a host that
+                // cannot write there fails its warm-up, not its first reload.
+                Directory.CreateDirectory shadowDir |> ignore
+                let probe = Path.Combine (shadowDir, $"probe-{Environment.ProcessId}.tmp")
+                File.WriteAllText (probe, "")
+                File.Delete probe
+                parts.Add "no FSI baseline (a preview's files are baselined at their first edit)"
             elif strategy = Fine then
                 // FSI baseline: fingerprints of the mounted code as FSI compiles it, so the first edit of each
                 // file compares FSI output with FSI output.
@@ -3374,7 +3491,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     let outcome = onUi (fun () -> setKnob step.path step.json)
                     results.Add (outcomeOf $"knob {step.path} = {step.json}" step outcome)
                 | "open" ->
-                    let outcome = requestOpen step.key ""
+                    // `file` names the props file, as the editor's `open` does.
+                    let outcome = requestOpen step.key (if isNull step.file then "" else step.file)
                     results.Add (outcomeOf $"open {step.key}" step outcome)
                 | "probe" ->
                     // AppDomain data written by the app's own probes (shared by every code generation).
@@ -3524,7 +3642,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         graph <- new Graph ()
 
-        // A preview mounts once its props files are evaluated, after the project's baseline (`warmPreviews`).
+        // A preview mounts once its props file is evaluated, after the project's baseline (`warmPreviews`).
         let ms =
             match mode with
             | DevMode.App (propsOf = propsOf) ->
