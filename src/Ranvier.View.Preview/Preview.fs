@@ -25,7 +25,10 @@ type PreviewContext() =
     /// </summary>
     abstract Value<'T> : path: string * knob: Knob<'T> * initial: 'T -> 'T
 
-    /// <summary>Records a call of the function argument at <c>path</c>.</summary>
+    /// <summary>
+    /// Records a call of the function argument at <c>path</c>. The editor shows each of <c>args</c> as text in F#'s
+    /// <c>%A</c> format.
+    /// </summary>
     abstract Log: path: string * args: obj[] -> unit
 
     /// <summary>Registers the stylesheet <c>name</c>. <c>css</c> is read after each run.</summary>
@@ -39,7 +42,14 @@ type Preview =
     }
 
 module Preview =
-    /// <summary>A preview of the component <c>key</c>.</summary>
+    /// <summary>
+    /// A preview of the component <c>key</c>, which <c>build</c> renders. A host opens a preview by its key.
+    /// </summary>
+    /// <remarks>
+    /// The key of a module-level component or function is <c>Namespace.Module.name</c>, with the module's compiled name:
+    /// <c>CounterModule</c> for a module that shares its scope with a type <c>Counter</c>. The key of a component type
+    /// is the type's full name.
+    /// </remarks>
     let create (key: string) (build: PreviewContext -> PreviewView) : Preview =
         { Key = key; Build = build }
 

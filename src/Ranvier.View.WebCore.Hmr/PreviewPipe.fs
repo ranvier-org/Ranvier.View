@@ -33,8 +33,9 @@ type internal Request =
     /// <summary>Drop the component's state and the knob values, then mount it again.</summary>
     | Reset
     /// <summary>
-    /// Size the page to <c>width</c> by <c>height</c> CSS pixels. <c>scale</c> is the device scale of the editor's
-    /// surface; the native window keeps its display's scale.
+    /// Size the page to <c>width</c> by <c>height</c> CSS pixels, each within 16..8192, or under 1 for a request that
+    /// gave none. <c>scale</c> is the device scale of the editor's surface, within 0.25..8; the native window keeps its
+    /// display's scale.
     /// </summary>
     | Resize of width: int * height: int * scale: float
     /// <summary>Raise the window.</summary>
@@ -106,9 +107,9 @@ module internal PreviewMessage =
         |}
 
     /// <summary>
-    /// The status of notes on styles that failed while the preview goes on: the host's last status <c>last</c>, its state
-    /// and diagnostics kept, with the notes its detail lacks after that detail; <c>applied</c> with the notes alone
-    /// before any status.
+    /// The status of notes on what happened while the preview goes on, such as styles that failed or a knob value the
+    /// session rejected: the host's last status <c>last</c>, its state and diagnostics kept, with the notes its detail
+    /// lacks after that detail; <c>applied</c> with the notes alone before any status.
     /// </summary>
     let styles (last: Protocol.Status option) (notes: string list) : Protocol.Status =
         match last with
@@ -178,7 +179,9 @@ module internal PreviewMessage =
 
     /// <summary>
     /// The request a JSON message of the editor holds. A knob value is the text of a JSON string, or the JSON text of
-    /// any other value; a missing field is its default, and a request without the fields it needs is ignored.
+    /// any other value; a missing field is its default, and a request without the fields it needs is ignored. So is
+    /// any text that is not a message: the function raises no exception. A resize's sides and scale are brought into
+    /// the ranges the window takes.
     /// </summary>
     let decode (json: string) : Request =
         try
@@ -229,23 +232,33 @@ module internal PreviewMessage =
 
                     Request.Restore (text root "key", values)
                 | "reset" -> Request.Reset
-                | "resize" -> Request.Resize (int (number "width"), int (number "height"), number "scale")
+                | "resize" ->
+                    let side (name: string) =
+                        match number name with
+                        | given when given >= 1.0 -> PreviewMode.clampSide given
+                        | _ -> 0
+
+                    Request.Resize (side "width", side "height", PreviewMode.clampScale (number "scale"))
                 | "front" -> Request.Front
                 | "close" -> Request.Close
                 | null -> Request.Ignored "a message without t"
                 | ("open" | "set" | "restore") as t -> Request.Ignored $"{t} without the fields it needs"
                 | t -> Request.Ignored $"the message {t}"
-        with :? JsonException as e ->
-            Request.Ignored $"a message that is not JSON: {e.Message}"
+        with
+        | :? JsonException as e -> Request.Ignored $"a message that is not JSON: {e.Message}"
+        // A string that is JSON to the parser and fails when read, such as a lone surrogate escape; a null text.
+        | e -> Request.Ignored $"a message that cannot be read: {e.Message}"
 
 /// <summary>The preview window, as the editor sizes it.</summary>
 module internal PreviewWindow =
     /// <summary>
     /// Sizes <c>window</c> so that its page measures <c>width</c> by <c>height</c> CSS pixels at the window's device
-    /// scale. A size under 1 is ignored.
+    /// scale. A size under 1 is ignored, and each side is brought into 16..8192.
     /// </summary>
     let resize (window: Window) (width: int) (height: int) =
         if width > 0 && height > 0 then
+            let width = PreviewMode.clampSide (float width)
+            let height = PreviewMode.clampSide (float height)
             let handle = NativePtr.ofNativeInt<SDL_Window> window.SdlWindow
 
             let density =

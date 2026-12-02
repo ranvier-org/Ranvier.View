@@ -56,8 +56,16 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value or function, with the module's compiled name (`CounterModule` for a module beside a type `Counter`), or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
 | `-pipe <name>` | The named pipe to the editor (see "The pipe"). |
 | `-css` | Extracts the project's CSS with `ranvier-css-compile` (see "Styles"). |
-| `-size <w>x<h>` | The window's size in CSS pixels. The default is `480x640`. |
-| `-hidden`, `-software`, `-bench <json>`, `-nochecker` | As under `dev`. The preview reloads with `fine` alone. |
+| `-size <w>x<h>` | The window's size in CSS pixels. The default is `480x640`. Each side is brought into 16..8192, and so is each side of a `resize` the editor sends. |
+| `-hidden` | Keeps the window off screen, for tests. |
+| `-software` | Renders with the software renderer, for tests on a machine without a GPU. |
+| `-bench <json>` | Plays the scenario of edits, clicks and expectations in the file, writes its results beside it, and closes. |
+| `-nochecker` | Reloads without the checker: only the saved files are evaluated (see "What a save reloads"). |
+| `-baseline`, `-nobaseline`, `-nolazybaseline` | For the host's own tests: take the FSI baseline of every file at the start even for a build the dev compiler stamped, take none, or skip the baseline a file otherwise gets again at its first edit. |
+
+The host refuses an argument that is not one of these flags or a flag's value. `-props` names a folder of props files
+alone: the project's folder, a folder that holds it, and a folder that holds one of its sources are refused. The
+preview reloads with `fine` alone. The host writes its log to its standard output as UTF-8.
 
 A signal knob (`p.Signal`) is written in place. A value knob (`p.Value`) runs the preview again and patches the mounted
 instance with the new props, keeping its signals.
@@ -67,8 +75,8 @@ instance with the new props, keeping its signals.
 | Code | When |
 | --- | --- |
 | 0 | The window closed, or the editor sent `close`. |
-| 3 | The host needs a restart. It publishes a `restart` report, then exits. The editor starts a new host. |
-| 2 | The arguments are invalid, the pipe name is in use or not allowed, or the project's assembly is not one the harness references. The usage line is printed. |
+| 3 | The host needs a restart. It sends the status `restarting` with the reason, then exits. The editor starts a new host. |
+| 2 | The host cannot start, or cannot go on. The reason is the last of its standard error. The arguments are invalid (the flags are printed after the reason); the pipe name is in use or not allowed; the project file is not XML, or one of its `Compile` items is not a file on disk (the host reads each `Include` as a path, and evaluates no `$(...)` property, wildcard or condition); the project's assembly is not one the harness references; the warm-up failed, as when FSI does not start; or the host met an error it does not handle. |
 
 ### What keeps its state
 
@@ -79,7 +87,9 @@ A reload of the open component's file, and a knob rebuild, keep the instance's s
   file is left stale, see "Limits");
 - a file the preview does not reach: it comes after the open component's file.
 
-These layouts mount the component fresh. Each says so in the status detail, which contains:
+These layouts mount the component fresh. Each says so in the status detail, which contains the text below. A reload
+says it in its own status. A knob and a `reset` say it in a note: the last status again, its state kept, with
+`set <path>: ...` or `reset: ...` and this text after its detail.
 
 | Layout | Detail |
 | --- | --- |
@@ -90,17 +100,38 @@ These layouts mount the component fresh. Each says so in the status detail, whic
 
 A function's argument of kind `string`, `int`, `float`, `bool` or `char` reaches the setup and the readers of the mounted instance, which keeps its state.
 
+An `open` of another component mounts it fresh: a component that both trees render, such as a shared row, starts from
+its setup. An `open` of the component that is already open keeps its state.
+
 ### Props files that fail
 
 A props file that does not compile or evaluate gives `waiting` with the detail `waiting for the project to reload`. It is
 evaluated again after the next applied reload, since it is usually ahead of a props type the project is about to gain.
 After a reload that applied, with no edit pending, a props file that still fails gives `failed` with its errors. While
-the open props file fails, the window keeps its last render.
+the open props file fails, the window keeps its last render, and every later status says so: a save that evaluates
+nothing, such as a comment or another component's props file, repeats `failed` with the errors, and a knob set
+meanwhile is stored and noted in that status.
+
+An `open`, and `-open`, do not wait: a props file that fails gives one `failed` status at once, with the file's errors
+as diagnostics and what stays in the window (`<key> stays mounted`, or `no component is open`). While no component is
+open, the key that was asked for mounts as soon as its props file loads, with the status `open: opened <key> ...`.
+
+A preview whose build throws after a reload gives `failed` with the exception's message. The reload's other components
+are patched all the same, and the open root takes the reload once its preview builds again.
 
 ### Limits
 
 - A file whose re-evaluated `let`s name a private or internal type of the built assembly cannot be evaluated in FSI. An
-  edit to it gives `restart` with the reason, and the host exits with 3. App mode has the same limit.
+  edit to it gives `restarting` with the reason, and the host exits with 3. App mode has the same limit, and reports
+  `restart`.
+- The host reads the project's `Compile` items once, at its start. When a save of the project file changes them (a file
+  added, removed, renamed or moved), the host sends `restarting` and exits with 3. Other edits to the project file,
+  such as a package reference, are not seen: restart the preview after them.
+- A source that is deleted or renamed while the project file still lists it fails the next save with `failed` and the
+  file's name. Reloads go on once the file is back.
+- A props file that is deleted or renamed away is forgotten. When it is the open component's, the window keeps its last
+  render, and an `open` of that component says that the file does not exist. When the props folder itself is deleted,
+  the host goes on, and it evaluates the folder's files again once the folder is back.
 - A file that comes after the open component's file is left stale: an edit to it reports
   `<File>.fs: after <Component>.fs, so left stale`. It is evaluated when something the preview reaches uses it, or when
   the editor opens a component that does.
@@ -121,13 +152,24 @@ the open props file fails, the window keeps its last render.
 
 With `-pipe <name>`, the host creates the named pipe at start, so the editor can connect during the warm-up. It serves one
 client at a time. `Ranvier.View.Preview.Protocol` defines the frames and the messages. The host sends `hello` first on every
-connection, and `status ready` once the warm-up ends. A client that connects after that gets `ready` right after `hello`,
-and a client that connects as the warm-up ends can get it twice, so a client accepts a repeated `ready`. A reconnecting
-client then gets the last status the host sent, `knobs` at the next frame step, and every later message. The editor sends
-`open`, `set`, `restore`, `reset`, `resize`, `front` and `close`. The pipe reads one request at a time, and `open` holds
-it until the component has mounted. `open` evaluates the props file its `file` gives, which must be a file of the props
-folder; with an empty `file`, the host uses the file that last defined the key's preview, else `<key>.fs`. An open that
-mounts sends `applied` with the detail `open: opened <key> in <ms> ms`, and one that fails sends `failed` with the reason.
+connection, and `status ready` once the warm-up ends: no `knobs` and no other status comes before it. The component
+`-open` names mounts during the warm-up, and its knobs and its status, that of an open, follow `ready`. A client that connects after the warm-up gets `ready` right
+after `hello`, and a client that connects as the warm-up ends can get it twice, so a client accepts a repeated `ready`. A
+reconnecting client then gets the last status the host sent, `knobs` at the next frame step, and every later message.
+
+The editor sends `open`, `set`, `restore`, `reset`, `resize`, `front` and `close`. The pipe reads one request at a time,
+and `open` holds it until the component has mounted. `open` evaluates the props file its `file` gives: a full path, or a
+file name alone, of a file of the props folder. With an empty `file`, the host uses the file that last defined the key's
+preview, else `<key>.fs`. An open that mounts sends `applied` with the detail `open: opened <key> in <ms> ms`, and one
+that fails sends `failed` with the reason. The status of an open is published in the order of the reloads around it.
+
+The host answers a request it does not serve with a note: the last status again, its state and diagnostics kept, with
+the note after its detail. A `set` the knob rejects gives `set <path>: <reason>`; a `set` or a `restore` stored while the
+open props file fails gives `...: stored; the preview takes it once its props file loads`; a `restore` for a key that is
+not open, a request without the fields it needs and a message with an unknown `t` say that they were left out. The
+next request that succeeds sends the last status again without the note.
+
+A status detail is one line. An exception's stack trace is in the `fault` message and in the host's log.
 
 ### Styles
 
@@ -141,8 +183,11 @@ mounts sends `applied` with the detail `open: opened <key> in <ms> ms`, and one 
   runs on a background thread. A tool that runs for more than 120 s is killed with its
   process tree and noted.
 - A stylesheet that throws, and an extraction that fails, keep the preview running. The note
-  (`stylesheet <name>: <message>`, `ranvier-css-compile exited with <code>`, `ranvier-css-compile timed out after 120 s`,
-  `ranvier-css-compile wrote no <path>`) is appended to the detail of the reload's status. A note that no reload
+  (`stylesheet <name>: <message>`, `ranvier-css-compile exited with <code>: <the first line of its error output>`,
+  `ranvier-css-compile timed out after 120 s`, `ranvier-css-compile wrote no <path>`,
+  `ranvier-css-compile did not start: <reason>; install the ranvier-css-compile dotnet tool, or set
+  RANVIER_PREVIEW_CSS_TOOL to its command line`) is appended to the detail of the reload's status. The tool's whole
+  output is in the host's log. A note that no reload
   carries is sent as a status that repeats the last status's state, diagnostics and `ms`, with the note appended to its
   detail. A client recognises `waiting` by its state, not its detail.
 - Two settings exist for the host's own tests: `RANVIER_PREVIEW_CSS_OUTPUT` is the folder the tool writes `app.css` to,
@@ -152,6 +197,12 @@ mounts sends `applied` with the detail `open: opened <key> in <ms> ms`, and one 
 
 The dev host now publishes every report of a burst of edits, in order. Before, a later report could replace an earlier
 one that was not yet published.
+
+An `error` report of an exception carries the exception's message on one line; the stack trace is in the host's log.
+A source that is deleted while the project file lists it gives an `error` report with its name at the next save, where
+it ended the host before, and reloads go on once the file is back. A watched folder that is deleted and created again
+is watched again. The host reads sources without holding off an editor's save. A project file with a `Compile` item
+that is not a file on disk is refused at the start, with the item.
 
 ## Strategies
 

@@ -1,0 +1,4 @@
+[
+  { "op": "expect", "selector": "body", "style": "background-color", "text": "rgba(0, 0, 0, 0)" },
+  { "op": "expect", "selector": "#label", "count": 0 }
+]

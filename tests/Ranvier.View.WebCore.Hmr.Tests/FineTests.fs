@@ -289,3 +289,49 @@ let tests =
                 let back, _ = mountOwned restored (box { Props.Start = 5 })
                 Expect.equal (shown restored back) "5:4" "the saved instance's Count")
         ]
+
+[<Tests>]
+let bridgeTests =
+    testList
+        "FineBridge"
+        [
+            testCase "a Rebridge whose setup throws leaves the instance on a live run of its setup with the props it had"
+            <| inGraph (fun () ->
+                let effects = ref 0
+                let failing = ref false
+                // The instance of the setup run that last returned.
+                let latest = ref Unchecked.defaultof<Counter>
+
+                let watched: Component<Props> =
+                    Component.template
+                        (fun _ (p: Props) ->
+                            if failing.Value && p.Start < 0 then
+                                failwith "setup refused the props"
+
+                            let c = counterOf p.Start
+
+                            Api.createEffect (fun () ->
+                                c.Count.Value |> ignore
+                                effects.Value <- effects.Value + 1)
+
+                            latest.Value <- c
+                            c)
+                        face
+
+                let engine, d = instrumentOf watched
+                let first = mount d (box { Props.Start = 1 })
+                Api.flush ()
+                failing.Value <- true
+
+                Expect.throws
+                    (fun () ->
+                        engine.Rebridge (key, box { Props.Start = -1 })
+                        |> ignore)
+                    "the setup refuses the props"
+
+                let before = effects.Value
+                latest.Value.Count.Value <- 9
+                Api.flush ()
+                Expect.equal (shown d first) "1:9" "the instance keeps the props it had, and its signal"
+                Expect.isGreaterThan effects.Value before "an effect of its setup still follows the signal")
+        ]

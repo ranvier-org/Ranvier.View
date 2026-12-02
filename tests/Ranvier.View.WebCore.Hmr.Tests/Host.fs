@@ -161,6 +161,51 @@ let runPreviewWith (extra: string list) (env: string -> (string * string) list) 
 let runPreview (scenario: string) (key: string) : Run =
     runPreviewWith [] (fun _ -> []) ignore scenario key
 
+/// Runs the preview harness with the arguments `arguments lib props` gives for a scratch copy of `preview/lib` and
+/// `preview/props`, and returns its exit code with its standard output and standard error, read as UTF-8. For
+/// arguments the host refuses before it opens a window: a host still running after a minute is killed, and yields -1.
+let runRefused (arguments: string -> string -> string list) : int * string =
+    let scratch = scratchFolder ()
+    let lib = Path.Combine (scratch, "lib")
+    let props = Path.Combine (scratch, "props")
+    copyFiles (Path.Combine ("preview", "lib")) lib
+    copyFiles (Path.Combine ("preview", "props")) props
+
+    let info =
+        ProcessStartInfo (
+            "dotnet",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Text.Encoding.UTF8,
+            StandardErrorEncoding = Text.Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = scratch
+        )
+
+    info.ArgumentList.Add (Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll"))
+
+    for argument in arguments lib props do
+        info.ArgumentList.Add argument
+
+    use host = Process.Start info
+    let output = host.StandardOutput.ReadToEndAsync ()
+    let errors = host.StandardError.ReadToEndAsync ()
+    let exited = host.WaitForExit (TimeSpan.FromMinutes 1.0)
+
+    if not exited then
+        host.Kill true
+        host.WaitForExit ()
+
+    let code = if exited then host.ExitCode else -1
+
+    try
+        Directory.Delete (scratch, true)
+    with _ ->
+        ()
+
+    code, output.Result + errors.Result
+
 /// A preview harness running in the background over a scratch copy of `preview/lib` and `preview/props`.
 type Running =
     {
@@ -178,16 +223,48 @@ type Running =
     /// The host's standard output and standard error so far.
     member r.Log = lock r.Output (fun () -> r.Output.ToString ())
 
-/// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
-/// renderer, over a scratch copy of `preview/lib` and `preview/props`. The host also takes the arguments `extra` and
-/// the variables `env scratch`, for the scratch folder `scratch`, which `prepare` receives first. The caller stops it
-/// with `stop`.
-let startPreviewWith (extra: string list) (env: string -> (string * string) list) (prepare: string -> unit) (key: string) (pipe: string) : Running =
+/// A project the preview harness references, and its props files: folders of `preview` beside the tests, and the
+/// project file's name.
+type Previewed =
+    {
+        Sources: string
+        Project: string
+        PropsFiles: string
+    }
+
+/// The library `preview/lib` with the props files of `preview/props`.
+let previewLib =
+    {
+        Sources = "lib"
+        Project = "PreviewLib.fsproj"
+        PropsFiles = "props"
+    }
+
+/// The app `preview/app`, an exe with an entry file, with the props files of `preview/appprops`.
+let previewApp =
+    {
+        Sources = "app"
+        Project = "PreviewApp.fsproj"
+        PropsFiles = "appprops"
+    }
+
+/// Starts the preview harness on `previewed` with the component `key` open, the pipe `pipe`, a hidden window and the
+/// software renderer, over a scratch copy of the project's sources in `lib` and of its props files in `props`. The host
+/// also takes the arguments `extra` and the variables `env scratch`, for the scratch folder `scratch`, which `prepare`
+/// receives first. The caller stops it with `stop`.
+let startPreviewOf
+    (previewed: Previewed)
+    (extra: string list)
+    (env: string -> (string * string) list)
+    (prepare: string -> unit)
+    (key: string)
+    (pipe: string)
+    : Running =
     let scratch = scratchFolder ()
     let lib = Path.Combine (scratch, "lib")
     let props = Path.Combine (scratch, "props")
-    copyFiles (Path.Combine ("preview", "lib")) lib
-    copyFiles (Path.Combine ("preview", "props")) props
+    copyFiles (Path.Combine ("preview", previewed.Sources)) lib
+    copyFiles (Path.Combine ("preview", previewed.PropsFiles)) props
     prepare scratch
 
     let info =
@@ -204,7 +281,7 @@ let startPreviewWith (extra: string list) (env: string -> (string * string) list
         [
             Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll")
             "-project"
-            Path.Combine (lib, "PreviewLib.fsproj")
+            Path.Combine (lib, previewed.Project)
             "-props"
             props
             "-open"
@@ -241,6 +318,13 @@ let startPreviewWith (extra: string list) (env: string -> (string * string) list
         Pipe = pipe
         Output = output
     }
+
+/// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
+/// renderer, over a scratch copy of `preview/lib` and `preview/props`. The host also takes the arguments `extra` and
+/// the variables `env scratch`, for the scratch folder `scratch`, which `prepare` receives first. The caller stops it
+/// with `stop`.
+let startPreviewWith (extra: string list) (env: string -> (string * string) list) (prepare: string -> unit) (key: string) (pipe: string) : Running =
+    startPreviewOf previewLib extra env prepare key pipe
 
 /// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
 /// renderer, over a scratch copy of `preview/lib` and `preview/props`. The caller stops it with `stop`.

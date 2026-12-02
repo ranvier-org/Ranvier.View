@@ -1,0 +1,10 @@
+[
+  {"op": "expect", "selector": "#label", "text": "Clicks: 0"},
+  {"op": "edit", "name": "B1 a function the props file calls throws", "file": "Members.fs", "error": true, "contains": "board broke", "find": "Title = (if props.Title = \"\" then \"Board\" else props.Title)", "replace": "Title = failwith \"board broke\""},
+  {"op": "expect", "selector": "#label", "text": "Clicks: 0"},
+  {"op": "edit", "name": "B2 a child of the open root changes while its props still fail to build", "file": "Counter.fs", "error": true, "contains": "board broke", "find": "+ \": \"", "replace": "+ \" = \""},
+  {"op": "expect", "selector": "#label", "text": "Clicks = 0"},
+  {"op": "revert", "name": "B3 the function returns again", "file": "Members.fs"},
+  {"op": "expect", "selector": "#label", "text": "Clicks = 0"},
+  {"op": "expect", "selector": "#pair", "text": "Pair: /"}
+]

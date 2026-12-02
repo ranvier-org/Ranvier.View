@@ -1,0 +1,13 @@
+[
+  {"op": "expect", "selector": "#hits", "text": "Hits: 0"},
+  {"op": "click", "selector": "#hit", "times": 2},
+  {"op": "expect", "selector": "#hits", "text": "Hits: 2"},
+  {"op": "open", "key": "PreviewLib.Cards.row"},
+  {"op": "expect", "selector": "#tag", "count": 0},
+  {"op": "expect", "selector": "#hits", "text": "Hits: 0"},
+  {"op": "click", "selector": "#hit"},
+  {"op": "expect", "selector": "#hits", "text": "Hits: 1"},
+  {"op": "open", "key": "PreviewLib.Cards.framed"},
+  {"op": "expect", "selector": "#tag", "text": "Tag: none"},
+  {"op": "expect", "selector": "#hits", "text": "Hits: 0"}
+]

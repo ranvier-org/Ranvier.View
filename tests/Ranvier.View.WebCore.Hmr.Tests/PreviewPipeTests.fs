@@ -172,10 +172,11 @@ type private Editor(name: string) =
         member _.Dispose() =
             stream.Dispose ()
 
-/// Starts the harness with `key` open, a new pipe, the arguments `extra` and the variables `env scratch`, once
-/// `prepare scratch` has run, connects to it, and runs `body`. The host is killed when it still runs afterwards; a
-/// failure carries the host's log, and keeps the scratch copy.
-let private withHostUsing
+/// Starts the harness on `previewed` with `key` open, a new pipe, the arguments `extra` and the variables
+/// `env scratch`, once `prepare scratch` has run, connects to it, and runs `body`. The host is killed when it still runs
+/// afterwards; a failure carries the host's log, and keeps the scratch copy.
+let private withHostOf
+    (previewed: Host.Previewed)
     (extra: string list)
     (env: string -> (string * string) list)
     (prepare: string -> unit)
@@ -183,7 +184,7 @@ let private withHostUsing
     (body: Host.Running -> Editor -> unit)
     =
     let name = pipeName ()
-    let host = Host.startPreviewWith extra env prepare key name
+    let host = Host.startPreviewOf previewed extra env prepare key name
     let mutable passed = false
 
     try
@@ -200,6 +201,17 @@ let private withHostUsing
             failwith $"{e.Message}{Environment.NewLine}Host log:{Environment.NewLine}{host.Log}{Environment.NewLine}Scratch copy: {host.Scratch}"
     finally
         Host.stop passed host
+
+/// Starts the harness on the library with `key` open, a new pipe, the arguments `extra` and the variables `env scratch`,
+/// once `prepare scratch` has run, connects to it, and runs `body`, as `withHostOf` does.
+let private withHostUsing
+    (extra: string list)
+    (env: string -> (string * string) list)
+    (prepare: string -> unit)
+    (key: string)
+    (body: Host.Running -> Editor -> unit)
+    =
+    withHostOf Host.previewLib extra env prepare key body
 
 /// Starts the harness with `key` open and a new pipe, connects to it, and runs `body`. The host is killed when it still
 /// runs afterwards; a failure carries the host's log, and keeps the scratch copy.
@@ -289,8 +301,8 @@ let private exits (host: Host.Running) (code: int) (seconds: float) =
 let private nextStatus (editor: Editor) (what: string) =
     editor.Next what 60.0 (isA "status")
 
-/// The first knobs of the component `key`, once the status that ends the host's warm-up has come too, in either order.
-/// Edits wait for that status: the host does not reload an edit saved during its warm-up.
+/// The first knobs of the component `key`, once the status that ends the host's warm-up and the status of `-open`
+/// have come too. Edits wait for the first of the two: the host does not reload an edit saved during its warm-up.
 let private started (editor: Editor) (key: string) : JsonElement =
     match
         editor.All
@@ -298,10 +310,13 @@ let private started (editor: Editor) (key: string) : JsonElement =
             [
                 $"the knobs of {key}", (fun m -> isA "knobs" m && text m "key" = key)
                 "the first status", isA "status"
+                "the status of -open", isA "status"
             ]
     with
-    | [ knobs; ready ] ->
+    | [ knobs; ready; opened ] ->
         Expect.equal (text ready "state") "ready" $"the first status: {ready.GetRawText ()}"
+        Expect.equal (text opened "state") "applied" $"the status of -open: {opened.GetRawText ()}"
+        Expect.stringStarts (text opened "detail") $"open: opened {key}" "the status of -open names the key"
         knobs
     | _ -> failwith "All gives one message for each wanted message"
 
@@ -461,9 +476,11 @@ let tests =
                     expectState "failed" (nextStatus editor "the status of a props-type edit while the props file fails")
 
                     editor.Send """{"t":"set","path":"left.label","value":"\"Z\""}"""
-                    let waits = nextStatus editor "the status of a knob set while a remount waits"
-                    expectState "waiting" waits
-                    Expect.equal (text waits "detail") Waiting "the waiting detail"
+                    // The value is stored, and the props file still fails: the status stays failed, with its errors.
+                    let stored = nextStatus editor "the status of a knob set while a remount waits"
+                    expectState "failed" stored
+                    expectDiagnostic (Path.Combine (host.Props, "PreviewLib.Later.pair.fs")) stored
+                    Expect.stringContains (detail stored) "set left.label" "the knob"
 
                     edit
                         host.Lib
@@ -559,7 +576,11 @@ let tests =
 
                     Expect.equal (text fault "t") "fault" $"a fault comes first: {fault.GetRawText ()}"
                     Expect.stringContains (text fault "message") "setup broke" "the fault's text"
-                    expectState "failed" (nextStatus editor "the status of a setup that throws")
+                    let broke = nextStatus editor "the status of a setup that throws"
+                    expectState "failed" broke
+                    Expect.stringContains (detail broke) "setup broke" "the exception's message"
+                    Expect.isFalse ((detail broke).Contains "   at ") $"no stack trace in the detail: {detail broke}"
+                    Expect.isFalse ((detail broke).Contains(char 10)) $"one line: {detail broke}"
 
                     editor.Send """{"t":"resize","width":400,"height":300,"scale":1}"""
                     editor.Send """{"t":"close"}"""
@@ -609,6 +630,8 @@ let tests =
 
                     openFrom (Path.Combine (host.Props, "Named.fs"))
                     expectOpened "title" "\"Named\""
+                    // The open is a report of the reload worker, published in the order of its reloads.
+                    logged host "Named.fs: open | detect" 10.0
 
                     openFrom (Path.Combine (host.Props, "PreviewLib.Counter.counter.fs"))
                     expectOpened "label" "\"\""
@@ -740,7 +763,7 @@ let tests =
                     edit host.Lib "Secret.fs" [ "\"Secret: \"", "\"Secret - \"" ]
                     exits host 3 15.0)
 
-            testCase "a refused open fails after the status of its props file, and a reconnect gets the latest status"
+            testCase "a refused open is one failed status with its props file's errors, and a reconnect gets it"
             <| fun () ->
                 withHost Counter (fun host editor ->
                     started editor Counter |> ignore
@@ -749,13 +772,11 @@ let tests =
                     expectState "applied" (nextStatus editor "the status of another component's props file")
 
                     editor.Send """{"t":"open","key":"PreviewLib.Members.Board"}"""
-                    let props = nextStatus editor "the status of the open's props file"
-                    expectState "waiting" props
-                    Expect.equal (text props "detail") Waiting "the waiting detail"
-
                     let refused = nextStatus editor "the status of the refused open"
                     expectState "failed" refused
-                    Expect.stringContains (text refused "detail") "its props file failed" "the open's reply"
+                    expectDiagnostic (Path.Combine (host.Props, "PreviewLib.Members.Board.fs")) refused
+                    Expect.stringContains (detail refused) "PreviewLib.Members.Board.fs failed" "the props file"
+                    Expect.stringContains (detail refused) $"{Counter} stays mounted" "what stays"
 
                     (editor :> IDisposable).Dispose()
                     use again = new Editor (host.Pipe)
@@ -795,7 +816,7 @@ let tests =
                                 "the extractor's status",
                                 (fun m ->
                                     isA "status" m
-                                    && detail m = "ranvier-css-compile exited with 3")
+                                    && (detail m).Contains "ranvier-css-compile exited with 3: css stub: there is no file at ")
                             ]
                     with
                     | [ _; extractor ] -> expectState "applied" extractor
@@ -844,7 +865,7 @@ let tests =
                             "the first extraction's status",
                             (fun m ->
                                 isA "status" m
-                                && detail m = "ranvier-css-compile exited with 3")
+                                && (detail m).Contains "ranvier-css-compile exited with 3: css stub: there is no file at ")
                         ]
                     |> ignore
 
@@ -867,10 +888,10 @@ let tests =
                     expectState "failed" noted
                     Expect.equal (strings noted "diagnostics") (strings failed "diagnostics") "the failed reload's diagnostics"
 
-                    Expect.equal
+                    Expect.stringStarts
                         (detail noted)
                         (detail failed
-                         + "; ranvier-css-compile exited with 3")
+                         + "; ranvier-css-compile exited with 3: css stub: there is no file at ")
                         "the note after the detail"
 
                     (editor :> IDisposable).Dispose()
@@ -902,7 +923,7 @@ let tests =
                     let timedOut =
                         editor.Next "the extraction's status" 60.0 (fun m ->
                             isA "status" m
-                            && detail m = "ranvier-css-compile timed out after 1 s")
+                            && (detail m).EndsWith "ranvier-css-compile timed out after 1 s")
 
                     expectState "applied" timedOut
 
@@ -930,9 +951,407 @@ let tests =
                     let noted =
                         editor.Next "the extraction's status" 60.0 (fun m ->
                             isA "status" m
-                            && detail m = $"ranvier-css-compile wrote no {file}")
+                            && (detail m).EndsWith $"ranvier-css-compile wrote no {file}")
 
                     expectState "applied" noted
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+        ]
+
+[<Literal>]
+let private Framed = "PreviewLib.Cards.framed"
+
+[<Literal>]
+let private Board = "PreviewLib.Members.Board"
+
+/// The next status whose state is `state`, passing over the others.
+let private nextOf (editor: Editor) (state: string) (what: string) =
+    editor.Next what 60.0 (fun m -> isA "status" m && text m "state" = state)
+
+/// Copies the files of the folder `from` into the folder `into`, which it creates.
+let private copyFolder (from: string) (into: string) =
+    Directory.CreateDirectory into |> ignore
+
+    for file in Directory.GetFiles from do
+        File.Copy (file, Path.Combine (into, Path.GetFileName file))
+
+/// The edit that makes the pair's props file read a field its props type lacks.
+let private pairAhead =
+    [
+        "Label = p.Value(\"right.label\", Knob.string, \"\") } }",
+        "Label = p.Value(\"right.label\", Knob.string, \"\") }\n              Note = p.Value(\"note\", Knob.string, \"\") }"
+    ]
+
+[<Tests>]
+let hardeningTests =
+    testSequenced
+    <| testList
+        "PreviewPipeHardening"
+        [
+            testCase "the greeting is hello, then ready, and the knobs and the open's status follow"
+            <| fun () ->
+                withHost Counter (fun _ editor ->
+                    editor.Next "the knobs" 90.0 (fun m -> isA "knobs" m && text m "key" = Counter)
+                    |> ignore
+
+                    let kinds =
+                        editor.Seen
+                        |> List.map (fun json ->
+                            use document = JsonDocument.Parse json
+                            let root = document.RootElement
+
+                            match text root "t" with
+                            | "status" -> "status " + text root "state"
+                            | t -> t)
+
+                    Expect.equal (List.truncate 2 kinds) [ "hello"; "status ready" ] $"hello, then ready: %A{kinds}"
+
+                    let opened =
+                        editor.Next "the status of -open" 30.0 (fun m ->
+                            isA "status" m
+                            && (detail m).StartsWith $"open: opened {Counter}")
+
+                    expectState "applied" opened)
+
+            testCase "a save that evaluates nothing keeps the failed status of the open props file, with its errors"
+            <| fun () ->
+                withHost Pair (fun host editor ->
+                    started editor Pair |> ignore
+                    let propsFile = Path.Combine (host.Props, "PreviewLib.Later.pair.fs")
+
+                    edit host.Props "PreviewLib.Later.pair.fs" pairAhead
+
+                    nextOf editor "waiting" "the status of a props file ahead of its type"
+                    |> ignore
+
+                    edit host.Lib "Counter.fs" [ "{ \"+\" }", "{ \"Add\" }" ]
+
+                    let failed =
+                        nextOf editor "failed" "the status of a reload while the props file fails"
+
+                    expectDiagnostic propsFile failed
+
+                    // A comment: nothing is evaluated.
+                    edit
+                        host.Lib
+                        "Theme.fs"
+                        [
+                            "/// The page's background colour.", "/// The colour of the page's background."
+                        ]
+
+                    let kept = nextStatus editor "the status of a save that evaluates nothing"
+                    expectState "failed" kept
+                    expectDiagnostic propsFile kept
+
+                    // Another component's props file: the open one is not evaluated.
+                    edit host.Props "PreviewLib.Members.Board.fs" [ "Knob.string, \"\")", "Knob.string, \"B\")" ]
+                    let other = nextStatus editor "the status of another component's props file"
+                    expectState "failed" other
+                    expectDiagnostic propsFile other
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a knob that mounts a function's result fresh, and a reset, say in a status that the state was reset"
+            <| fun () ->
+                withHost Framed (fun host editor ->
+                    started editor Framed |> ignore
+
+                    editor.Send """{"t":"set","path":"arg:tag","value":"\"x\""}"""
+
+                    let fresh =
+                        editor.Next "the status of an argument knob" 20.0 (fun m ->
+                            isA "status" m
+                            && (detail m).Contains "state reset: a function's result")
+
+                    expectState "applied" fresh
+                    Expect.stringContains (detail fresh) "arg:tag" "the knob"
+
+                    editor.Send """{"t":"reset"}"""
+
+                    let reset =
+                        editor.Next "the status of a reset" 20.0 (fun m ->
+                            isA "status" m
+                            && (detail m).Contains "state reset: the editor reset the preview")
+
+                    expectState "applied" reset
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a value the session rejects, and a request the host drops, say why in a status"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+
+                    let noted (what: string) (texts: string list) =
+                        let status =
+                            editor.Next what 20.0 (fun m ->
+                                isA "status" m
+                                && texts |> List.forall (detail m).Contains)
+
+                        Expect.notEqual (text status "state") "failed" $"the state of {status.GetRawText ()}"
+
+                    // A string knob's value is JSON text: the bare word is not.
+                    editor.Send """{"t":"set","path":"label","value":"red"}"""
+                    noted "the status of a value that is not JSON text" [ "set label"; "red"; "JSON text" ]
+
+                    editor.Send """{"t":"set","path":"nope","value":"1"}"""
+                    noted "the status of a set of a knob that does not exist" [ "set nope"; "There is no knob at nope" ]
+
+                    editor.Send $$"""{"t":"restore","key":"{{Pair}}","values":[{"path":"left.label","value":"\"X\""}]}"""
+                    noted "the status of a restore for another key" [ "restore"; Pair; $"{Counter} is open" ]
+
+                    editor.Send """{"t":"set"}"""
+                    noted "the status of a set without its fields" [ "set without the fields it needs" ]
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a warm-up that fails ends the host with 2 and the reason"
+            <| fun () ->
+                // The folder the host writes its shadow modules to is a file.
+                let prepare (scratch: string) =
+                    let hmr = Path.Combine (scratch, "lib", "obj", "hmr")
+                    Directory.CreateDirectory hmr |> ignore
+                    File.WriteAllText (Path.Combine (hmr, "fine"), "")
+
+                let host = Host.startPreviewWith [] (fun _ -> []) prepare Counter (pipeName ())
+
+                let mutable passed = false
+
+                try
+                    try
+                        exits host 2 90.0
+                        Expect.stringContains host.Log "the warm-up failed" "the reason"
+                        passed <- true
+                    with e ->
+                        failwith $"{e.Message}{Environment.NewLine}Host log:{Environment.NewLine}{host.Log}"
+                finally
+                    Host.stop passed host
+
+            testCase "a source deleted while the host runs fails the next save with its name, and reloads once it is back"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    let later = Path.Combine (host.Lib, "Later.fs")
+                    let text = File.ReadAllText later
+                    File.Delete later
+                    Thread.Sleep 500
+
+                    edit host.Lib "Counter.fs" [ "{ \"+\" }", "{ \"Add\" }" ]
+                    let failed = nextOf editor "failed" "the status of a save while a source is missing"
+                    Expect.stringContains (detail failed) "Later.fs" "the missing source"
+
+                    File.WriteAllText (later, text)
+
+                    let applied =
+                        editor.Next "the status once the source is back" 60.0 (fun m -> isA "status" m && (detail m).StartsWith "patch")
+
+                    expectState "applied" applied
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a Compile item added to the project file sends restarting, and the host exits with 3"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    File.WriteAllText (Path.Combine (host.Lib, "Greeting.fs"), "module PreviewLib.Greeting\n\nlet hello = \"Hi\"\n")
+
+                    edit
+                        host.Lib
+                        "PreviewLib.fsproj"
+                        [
+                            "<Compile Include=\"Counter.fs\" />", "<Compile Include=\"Greeting.fs\" />\n        <Compile Include=\"Counter.fs\" />"
+                        ]
+
+                    let restarting =
+                        nextOf editor "restarting" "the status of a project file with another file list"
+
+                    Expect.stringContains (detail restarting) "PreviewLib.fsproj" "the project file"
+                    exits host 3 10.0)
+
+            testCase "the props folder deleted leaves the host running, and created again it is watched again"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    let saved = Path.Combine (host.Scratch, "props-saved")
+                    copyFolder host.Props saved
+                    Directory.Delete (host.Props, true)
+                    Thread.Sleep 500
+
+                    edit host.Lib "Counter.fs" [ "{ \"+\" }", "{ \"Add\" }" ]
+
+                    editor.Next "the status of a save with no props folder" 60.0 (fun m -> isA "status" m && (detail m).StartsWith "patch")
+                    |> expectState "applied"
+
+                    edit saved "PreviewLib.Counter.counter.fs" [ "Knob.string, \"\")", "Knob.string, \"Again\")" ]
+                    copyFolder saved host.Props
+
+                    editor.Next "the knobs of the props file written again" 60.0 (fun m ->
+                        isA "knobs" m
+                        && knobValue m "label" = Some "\"Again\"")
+                    |> ignore
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "an open of a props file that is gone says so, and a file name alone is a file of the props folder"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    let file = Path.Combine (host.Props, "PreviewLib.Counter.counter.fs")
+                    File.Move (file, file + ".bak")
+                    Thread.Sleep 500
+
+                    let openOf (key: string) (file: string) =
+                        editor.Send (JsonSerializer.Serialize {| t = "open"; key = key; file = file |})
+
+                    openOf Counter ""
+                    let gone = nextOf editor "failed" "the status of an open whose props file is gone"
+                    Expect.stringContains (detail gone) "does not exist" "the reason"
+                    Expect.stringContains (detail gone) $"{Counter} stays mounted" "what stays"
+
+                    openOf Counter file
+
+                    let named =
+                        nextOf editor "failed" "the status of an open that names the file that is gone"
+
+                    Expect.stringContains (detail named) "does not exist" "the reason"
+                    Expect.isFalse ((detail named).Contains "is not a props file") $"not a file outside the folder: {detail named}"
+
+                    openOf Board "PreviewLib.Members.Board.fs"
+
+                    match
+                        editor.All
+                            60.0
+                            [
+                                "the status of the open",
+                                (fun m ->
+                                    isA "status" m
+                                    && (detail m).StartsWith $"open: opened {Board}")
+                                "the board's knobs", (fun m -> isA "knobs" m && text m "key" = Board)
+                            ]
+                    with
+                    | opened :: _ -> expectState "applied" opened
+                    | [] -> ()
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a failed -open is a failed status with the props file's errors, and the fixed props file mounts"
+            <| fun () ->
+                let prepare (scratch: string) =
+                    edit (Path.Combine (scratch, "props")) "PreviewLib.Counter.counter.fs" [ "Label = p.Value(", "Caption = p.Value(" ]
+
+                withHostUsing [] (fun _ -> []) prepare Counter (fun host editor ->
+                    let ready = nextStatus editor "the first status"
+                    expectState "ready" ready
+                    Expect.isFalse ((detail ready).Contains "open failed") $"the warm-up's summary: {detail ready}"
+
+                    let failed = nextStatus editor "the status of the failed -open"
+                    expectState "failed" failed
+                    expectDiagnostic (Path.Combine (host.Props, "PreviewLib.Counter.counter.fs")) failed
+                    Expect.stringContains (detail failed) "no component is open" "what is open"
+                    Expect.isFalse ((detail failed).Contains "no props file defines") $"the reason: {detail failed}"
+
+                    edit host.Props "PreviewLib.Counter.counter.fs" [ "Caption = p.Value(", "Label = p.Value(" ]
+
+                    match
+                        editor.All
+                            60.0
+                            [
+                                "the status of the props file that mounts",
+                                (fun m ->
+                                    isA "status" m
+                                    && (detail m).Contains $"opened {Counter}")
+                                "the counter's knobs", (fun m -> isA "knobs" m && text m "key" = Counter)
+                            ]
+                    with
+                    | opened :: _ -> expectState "applied" opened
+                    | [] -> ()
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a save of the entry file alone keeps the failed status of the open props file, with its errors"
+            <| fun () ->
+                let badge = "PreviewApp.Badge.badge"
+
+                withHostOf Host.previewApp [] (fun _ -> []) ignore badge (fun host editor ->
+                    started editor badge |> ignore
+                    let propsFile = Path.Combine (host.Props, "PreviewApp.Badge.badge.fs")
+
+                    edit host.Props "PreviewApp.Badge.badge.fs" [ "Text = p.Value", "Caption = p.Value" ]
+
+                    nextOf editor "waiting" "the status of a props file ahead of its type"
+                    |> ignore
+
+                    edit host.Lib "Badge.fs" [ "\"Badge: \"", "\"Badge - \"" ]
+
+                    let failed =
+                        nextOf editor "failed" "the status of a reload while the props file fails"
+
+                    expectDiagnostic propsFile failed
+
+                    edit host.Lib "Program.fs" [ "// The entry file", "// The app's entry file" ]
+                    let kept = nextStatus editor "the status of a save of the entry file"
+                    expectState "failed" kept
+                    expectDiagnostic propsFile kept
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "requests sent during the warm-up are answered after ready, and nothing but hello comes before it"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    let hello = editor.Next "the first message" 30.0 (fun _ -> true)
+                    Expect.equal (text hello "t") "hello" "the first message is hello"
+                    editor.Send """{"t":"opne"}"""
+                    editor.Send """{"t":"reset"}"""
+
+                    editor.Next "the note on the reset" 90.0 (fun m -> isA "status" m && (detail m).Contains "reset: ")
+                    |> ignore
+
+                    let kinds =
+                        editor.Seen
+                        |> List.map (fun json ->
+                            use document = JsonDocument.Parse json
+                            let root = document.RootElement
+
+                            match text root "t" with
+                            | "status" -> "status " + text root "state"
+                            | t -> t)
+
+                    Expect.equal (List.truncate 2 kinds) [ "hello"; "status ready" ] $"hello, then ready: %A{kinds}"
+
+                    Expect.isTrue
+                        (editor.Seen
+                         |> List.exists (fun json -> json.Contains "request ignored: the message opne"))
+                        "the unknown message is noted after ready"
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a save of the project file that keeps its Compile items does not restart the host"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+
+                    edit
+                        host.Lib
+                        "PreviewLib.fsproj"
+                        [
+                            "<OutputType>Library</OutputType>", "<OutputType>Library</OutputType>\n        <Nullable>disable</Nullable>"
+                        ]
+
+                    Thread.Sleep 1500
+                    Expect.isFalse host.Process.HasExited "the host runs on"
+
+                    edit host.Lib "Counter.fs" [ "{ \"+\" }", "{ \"Add\" }" ]
+                    let applied = nextStatus editor "the first status after the project file's save"
+                    expectState "applied" applied
+                    Expect.stringStarts (detail applied) "patch" "the reload of the source"
+
                     editor.Send """{"t":"close"}"""
                     exits host 0 5.0)
         ]

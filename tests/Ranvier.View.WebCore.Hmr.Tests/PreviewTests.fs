@@ -83,14 +83,22 @@ let private emittedNested (outer: string) (inner: string) =
     outerType.CreateType () |> ignore
     innerType.CreateType ()
 
-/// A project file (`<name>.fsproj` holding `content`) and a props folder that exist, in a temporary folder that
-/// disposing deletes.
+/// A project file (`<name>.fsproj` holding `content`) in a temporary folder that disposing deletes, and a props folder
+/// in it.
 type private TempProject(?name: string, ?content: string) =
     let dir = Directory.CreateTempSubdirectory("ranvier-preview-args").FullName
     let fsproj = Path.Combine (dir, defaultArg name "Lib" + ".fsproj")
-    do File.WriteAllText (fsproj, defaultArg content "<Project />")
+    let props = Path.Combine (dir, "props")
 
-    member _.Paths = fsproj, dir
+    do
+        File.WriteAllText (fsproj, defaultArg content "<Project />")
+        Directory.CreateDirectory props |> ignore
+
+    /// The project file and the props folder.
+    member _.Paths = fsproj, props
+
+    /// The project's folder.
+    member _.Dir = dir
 
     interface IDisposable with
         member _.Dispose() =
@@ -726,9 +734,11 @@ let modeTests =
             <| fun () ->
                 let errors = [ [ "P.fs(1,1): no" ] ]
                 Expect.equal (PreviewMode.propsStatus [] true (fun () -> false)) PreviewMode.Loaded "none failed"
-                Expect.equal (PreviewMode.propsStatus errors false (fun () -> false)) PreviewMode.Waiting "on its own change"
-
-                Expect.equal (PreviewMode.propsStatus errors true (fun () -> true)) PreviewMode.Waiting "an edit is pending"
+                let waiting = PreviewMode.Waiting [ "P.fs(1,1): no" ]
+                Expect.equal (PreviewMode.propsStatus errors false (fun () -> false)) waiting "on its own change, with its errors"
+                Expect.equal (PreviewMode.propsStatus errors true (fun () -> true)) waiting "an edit is pending"
+                Expect.equal (PreviewMode.failures waiting) [] "a file that waits reports no diagnostics"
+                Expect.equal (PreviewMode.verdict waiting) (Some ("waiting", PreviewMode.WaitingDetail)) "the waiting detail"
 
                 Expect.equal
                     (PreviewMode.propsStatus errors true (fun () -> false))
@@ -771,7 +781,7 @@ let modeTests =
                 let args: PreviewMode.PreviewArgs =
                     {
                         Project = Path.Combine (lib, "PreviewLib.fsproj")
-                        Props = lib
+                        Props = Path.Combine (AppContext.BaseDirectory, "preview", "props")
                         Open = None
                         Pipe = None
                         Css = false
@@ -807,4 +817,331 @@ let modeTests =
                     Expect.equal (secret.GetType().GetGenericArguments().[0]) found "Reflected.value reads the evaluated component"
                 finally
                     Reflected.resolver <- previous
+        ]
+
+[<Tests>]
+let hardeningTests =
+    testList
+        "PreviewHardening"
+        [
+            testCase "parse refuses a flag it does not know, and a value without its flag"
+            <| fun () ->
+                use project = new TempProject ()
+                let fsproj, props = project.Paths
+
+                let reason argv =
+                    match PreviewMode.parse (Array.append [| "-project"; fsproj; "-props"; props |] argv) with
+                    | Ok _ -> failtest $"expected an error for %A{argv}"
+                    | Error reason -> reason
+
+                Expect.stringContains (reason [| "-sise"; "1x1" |]) "-sise" "a misspelt flag"
+                Expect.stringContains (reason [| "-csss" |]) "-csss" "a misspelt switch"
+                Expect.stringContains (reason [| "--help" |]) "--help" "a flag of another style"
+                Expect.stringContains (reason [| "stray" |]) "stray" "a value without a flag"
+
+                match
+                    PreviewMode.parse
+                        [|
+                            "-project"
+                            fsproj
+                            "-props"
+                            props
+                            "-css"
+                            "-hidden"
+                            "-software"
+                            "-nochecker"
+                            "-bench"
+                            "s.json"
+                        |]
+                with
+                | Ok args -> Expect.isTrue args.Css "the flags the host reads itself pass"
+                | Error reason -> failtest reason
+
+            testCase "parse clamps -size to 16..8192 a side"
+            <| fun () ->
+                use project = new TempProject ()
+                let fsproj, props = project.Paths
+
+                let size (text: string) =
+                    match PreviewMode.parse [| "-project"; fsproj; "-props"; props; "-size"; text |] with
+                    | Ok args -> args.Width, args.Height
+                    | Error reason -> failtest reason
+
+                Expect.equal (size "100000x100000") (8192, 8192) "too large"
+                Expect.equal (size "1x2") (16, 16) "too small"
+                Expect.equal (size "375x812") (375, 812) "in range"
+
+            testCase "parse refuses a props folder that is the project's folder, or holds it"
+            <| fun () ->
+                use project = new TempProject ()
+                let fsproj, _ = project.Paths
+                let dir = project.Dir
+
+                let reason (props: string) =
+                    match PreviewMode.parse [| "-project"; fsproj; "-props"; props |] with
+                    | Ok _ -> failtest $"expected an error for -props {props}"
+                    | Error reason -> reason
+
+                Expect.stringContains (reason dir) "-props" "the project's folder"
+                Expect.stringContains (reason (Path.GetDirectoryName dir)) "-props" "a folder that holds the project's folder"
+                Expect.stringContains (reason (Path.GetPathRoot dir)) "holds the project's folder" "the root of the drive"
+
+            testCase "a resize is clamped to 16..8192 a side, and its scale to 0.25..8"
+            <| fun () ->
+                Expect.equal
+                    (PreviewMessage.decode """{"t":"resize","width":100000,"height":20000,"scale":64}""")
+                    (Request.Resize (8192, 8192, 8.0))
+                    "too large"
+
+                Expect.equal
+                    (PreviewMessage.decode """{"t":"resize","width":1,"height":5,"scale":0.01}""")
+                    (Request.Resize (16, 16, 0.25))
+                    "too small"
+
+                Expect.equal
+                    (PreviewMessage.decode """{"t":"resize","width":1e400,"height":300}""")
+                    (Request.Resize (8192, 300, 1.0))
+                    "an overflowing width"
+
+                Expect.equal
+                    (PreviewMessage.decode """{"t":"resize","width":400,"height":300,"scale":2}""")
+                    (Request.Resize (400, 300, 2.0))
+                    "in range"
+
+            testCase "decode ignores every malformed message"
+            <| fun () ->
+                let ignored (json: string) =
+                    match PreviewMessage.decode json with
+                    | Request.Ignored _ -> ()
+                    | other -> failtest $"expected Ignored for {json}, got %A{other}"
+
+                // A lone surrogate escape fails outside the JSON parser, when the string is read.
+                ignored "{\"t\":\"set\",\"path\":\"\\ud83d\",\"value\":\"1\"}"
+                ignored "{\"t\":\"\\ud83d\"}"
+                ignored "{\"t\":\"open\",\"key\":\"\\udc00\"}"
+                ignored "not json"
+                ignored "[1]"
+                ignored null
+
+            testCase "a project file with a Compile item that is not a file on disk is refused, with the items"
+            <| fun () ->
+                let failureOf (content: string) =
+                    use project = new TempProject ("Refused", content)
+                    let fsproj, _ = project.Paths
+                    File.WriteAllText (Path.Combine (project.Dir, "Real.fs"), "module Real")
+
+                    let failure =
+                        Expect.throwsC (fun () -> Delivery.loadProjectFile fsproj |> ignore) id
+
+                    Expect.isTrue
+                        (failure :? InvalidOperationException)
+                        $"an InvalidOperationException, got {failure.GetType().Name}: {failure.Message}"
+
+                    failure.Message
+
+                let items (includes: string list) =
+                    let compiles =
+                        String.Join (
+                            "",
+                            includes
+                            |> List.map (fun i -> $"<Compile Include=\"{i}\" />")
+                        )
+
+                    $"<Project><ItemGroup>{compiles}</ItemGroup></Project>"
+
+                let property =
+                    failureOf (items [ "Real.fs"; "$(MSBuildThisFileDirectory)Shared.fs" ])
+
+                Expect.stringContains property "$(MSBuildThisFileDirectory)Shared.fs" "the item with a property"
+                Expect.stringContains property "Refused.fsproj" "the project file"
+                Expect.isFalse (property.Contains "Real.fs") "an item that is a file is not listed"
+
+                Expect.stringContains (failureOf (items [ "*.fs" ])) "*.fs" "a wildcard"
+                Expect.stringContains (failureOf (items [ "Generated.fs" ])) "Generated.fs" "a file that is not on disk"
+                Expect.stringContains (failureOf "<Project><ItemGroup>") "Refused.fsproj" "a project file that is not XML"
+
+            testCase "a file another process holds open for writing is read"
+            <| fun () ->
+                let dir = Directory.CreateTempSubdirectory("ranvier-preview-read").FullName
+                let file = Path.Combine (dir, "Saved.fs")
+
+                try
+                    File.WriteAllText (file, "module Saved")
+
+                    // An editor writing in place: its handle allows other readers and writers.
+                    use held =
+                        new FileStream (file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite ||| FileShare.Delete)
+
+                    Expect.equal (Files.readText file) "module Saved" "the text"
+                    held.Dispose ()
+                finally
+                    Directory.Delete (dir, true)
+
+            testCase "a file that is not on disk fails at once, and a file locked for a moment is read again"
+            <| fun () ->
+                let dir = Directory.CreateTempSubdirectory("ranvier-preview-read").FullName
+                let file = Path.Combine (dir, "Locked.fs")
+
+                try
+                    let waited = Diagnostics.Stopwatch.StartNew ()
+
+                    Expect.throwsT<FileNotFoundException>
+                        (fun () ->
+                            Files.readText (Path.Combine (dir, "Missing.fs"))
+                            |> ignore)
+                        "a missing file"
+
+                    Expect.isLessThan waited.ElapsedMilliseconds 60L "no retry for a missing file"
+
+                    File.WriteAllText (file, "module Locked")
+
+                    let locked =
+                        new FileStream (file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+
+                    try
+                        // A thread of its own releases the lock: a pool task can wait longer than the read retries
+                        // when the other tests keep the pool busy.
+                        let release =
+                            Threading.Thread (fun () ->
+                                Threading.Thread.Sleep 30
+                                locked.Dispose ())
+
+                        release.Start ()
+                        Expect.equal (Files.readText file) "module Locked" "read once the lock is gone"
+                        release.Join ()
+                    finally
+                        locked.Dispose ()
+                finally
+                    Directory.Delete (dir, true)
+
+            testCase "a props folder that is not on disk has no props files"
+            <| fun () ->
+                let dir =
+                    Path.Combine (
+                        Path.GetTempPath (),
+                        "ranvier-preview-gone-"
+                        + Guid.NewGuid().ToString "N"
+                    )
+
+                Expect.equal (PreviewMode.propsFiles dir) [] "no folder"
+                Expect.equal (PreviewMode.propsFileNamed dir (Path.Combine (dir, "A.fs"))) None "no file"
+            testCase "open mounts another component fresh, without the state of the tree it replaces"
+            <| fun () ->
+                // A props file for the row that the frame renders as a child.
+                let prepare (scratch: string) =
+                    File.WriteAllText (
+                        Path.Combine (scratch, "props", "PreviewLib.Cards.row.fs"),
+                        "module RanvierPreview.PreviewLib_Cards_row\n\nopen Ranvier.View.Preview\n\n"
+                        + "let preview: Preview =\n"
+                        + "    Preview.create \"PreviewLib.Cards.row\" (fun _ -> Preview.render PreviewLib.Cards.row (fun () -> 0))\n"
+                    )
+
+                let run =
+                    Host.runPreviewWith [] (fun _ -> []) prepare "preview-open-fresh" "PreviewLib.Cards.framed"
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+
+            testCase "a props build that throws after a reload still patches the batch's other components"
+            <| fun () ->
+                // The props file calls project code before it builds the props.
+                let prepare (scratch: string) =
+                    let file = Path.Combine (scratch, "props", "PreviewLib.Later.pair.fs")
+                    let text = File.ReadAllText file
+                    let build = "Preview.create \"PreviewLib.Later.pair\" (fun p ->"
+
+                    let eol = if text.Contains "\r\n" then "\r\n" else "\n"
+
+                    let call =
+                        "        PreviewLib.Members.Board.Create(Unchecked.defaultof<_>, { Title = \"\"; Start = 0 }) |> ignore"
+
+                    if not (text.Contains build) then
+                        failwith $"'{build}' is not in {file}"
+
+                    File.WriteAllText (file, text.Replace (build, build + eol + call))
+
+                let run =
+                    Host.runPreviewWith [] (fun _ -> []) prepare "preview-build-throws" "PreviewLib.Later.pair"
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+
+            testCase "a reload whose props file renders another component mounts that component"
+            <| fun () -> expectPreview "preview-root-identity" Counter
+
+            testCase "arguments the host refuses end it with 2, the reason and the usage"
+            <| fun () ->
+                let refused (what: string) (arguments: string -> string -> string list) (expected: string list) =
+                    let code, log = Host.runRefused arguments
+                    Expect.equal code 2 $"{what}: the exit code. Host log:\n{log}"
+
+                    for text in expected do
+                        Expect.stringContains log text $"{what}: the host's output"
+
+                    Expect.isFalse (log.Contains "Unhandled exception") $"{what}: no unhandled exception. Host log:\n{log}"
+
+                let project (lib: string) =
+                    Path.Combine (lib, "PreviewLib.fsproj")
+
+                refused
+                    "a misspelt flag"
+                    (fun lib props -> [ "-project"; project lib; "-props"; props; "-sise"; "1x1" ])
+                    [ "-sise"; "Dev.Preview -project" ]
+
+                refused
+                    "a project file that is not XML"
+                    (fun lib props ->
+                        let solution = Path.Combine (lib, "App.sln")
+                        File.WriteAllText (solution, "Microsoft Visual Studio Solution File, Format Version 12.00\n")
+                        [ "-project"; solution; "-props"; props ])
+                    [ "App.sln" ]
+
+                refused
+                    "a Compile item that is not on disk"
+                    (fun lib props ->
+                        let file = project lib
+                        let text = File.ReadAllText file
+                        let first = "<Compile Include=\"Counter.fs\" />"
+                        File.WriteAllText (file, text.Replace (first, "<Compile Include=\"Generated.fs\" />" + first))
+                        [ "-project"; file; "-props"; props ])
+                    [ "Generated.fs" ]
+
+                refused "a props folder that holds the project's sources" (fun lib _ -> [ "-project"; project lib; "-props"; lib ]) [ "-props" ]
+
+                refused
+                    "a path outside ASCII"
+                    (fun lib props -> [ "-project"; Path.Combine (lib, "My App é 日本", "App.fsproj"); "-props"; props ])
+                    [ "My App é 日本" ]
+
+            testCase "a failed mount leaves the page without the stylesheets of the run that failed"
+            <| fun () ->
+                // The counter's props file registers the theme and gives the counter props its setup cannot take.
+                let prepare (scratch: string) =
+                    File.WriteAllText (
+                        Path.Combine (scratch, "props", "PreviewLib.Counter.counter.fs"),
+                        "module RanvierPreview.PreviewLib_Counter_counter\n\nopen Ranvier.View.Preview\n\n"
+                        + "let preview: Preview =\n"
+                        + "    Preview.create \"PreviewLib.Counter.counter\" (fun p ->\n"
+                        + "        p.Stylesheet(\"PreviewLib.Theme.sheet\", fun () -> PreviewLib.Theme.sheet ())\n"
+                        + "        Preview.renderUntyped PreviewLib.Counter.counter (box 5))\n"
+                    )
+
+                let run =
+                    Host.runPreviewWith [] (fun _ -> []) prepare "preview-failed-sheet" Counter
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+                Expect.stringContains run.Log $"{Counter} did not open" "the mount failed"
+
+            testCase "a restore that is left out says which component is open, or that none is"
+            <| fun () ->
+                Expect.equal
+                    (PreviewMode.restoreLeftOut "A.b" "C.d")
+                    "restore: the values of A.b are left out, since C.d is open"
+                    "another component is open"
+
+                Expect.equal
+                    (PreviewMode.restoreLeftOut "A.b" "")
+                    "restore: the values of A.b are left out, since no component is open"
+                    "no component is open"
         ]

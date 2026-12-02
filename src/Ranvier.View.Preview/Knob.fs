@@ -212,6 +212,8 @@ module internal KnobJson =
                             finished <- true
 
             if isNull failure then Result.Ok i else Result.Error failure
+        elif c = '{' then
+            Result.Error "The array holds a JSON object, which no knob takes."
         else
             let mutable i = start
 
@@ -470,9 +472,29 @@ module Knob =
             | ValueSome value -> Result.Ok value
             | ValueNone -> wrong "a decimal" text)
 
-    /// <summary>A <c>string</c> knob.</summary>
+    /// <summary>A <c>string</c> knob. Its text is a JSON string: <c>"red"</c> with its quotes, not <c>red</c>.</summary>
     let string: Knob<string> =
-        make "string" null [||] "string" KnobJson.quote KnobJson.tryString
+        make "string" null [||] "string" KnobJson.quote (fun text ->
+            match KnobJson.tryString text with
+            | Result.Ok value -> Result.Ok value
+            | Result.Error reason ->
+                let token = KnobJson.trim text
+
+                if token.Length > 0 && token.[0] = '"' then
+                    Result.Error (
+                        "The text "
+                        + KnobJson.quote text
+                        + " is not a JSON string: "
+                        + reason
+                    )
+                else
+                    Result.Error (
+                        "The text "
+                        + KnobJson.quote text
+                        + " is not a JSON string. A knob's value is JSON text, which for this text is "
+                        + KnobJson.quote (KnobJson.quote token)
+                        + "."
+                    ))
 
     /// <summary>A <c>bool</c> knob.</summary>
     let bool: Knob<bool> =
@@ -554,8 +576,8 @@ module Knob =
             (decodeItems item)
 
     /// <summary>
-    /// A knob shown as text. Its encode is <c>sprintf "%A"</c>, which is not JSON, and its decode always fails, so the
-    /// editor cannot set it.
+    /// A knob shown as text. Its encode is <c>sprintf "%A"</c>, which is not JSON and spans several lines for a large
+    /// value, and its decode always fails, so the editor cannot set it.
     /// </summary>
     let readOnly<'T> () : Knob<'T> =
         make "readonly" null [||] "readonly" (fun value -> sprintf "%A" value) (fun text -> Result.Error "A read-only knob cannot be set.")

@@ -52,7 +52,8 @@ The argument of `build`. Each member names a knob by a path: a record field is `
 
 `Knob.int`, `float`, `decimal`, `string`, `bool` and `char` are the primitive knobs. `Knob.cases names` is a choice among
 named cases. `Knob.option`, `Knob.list` and `Knob.array` take the knob of their element. `Knob.readOnly` shows a value
-that the editor cannot set. A knob carries the codec of its values as JSON text. A knob's value survives a restart of
+that the editor cannot set. A knob carries the codec of its values as JSON text: `5` for an int, `"red"` with its quotes for a string. A text the
+codec refuses gives a reason that quotes it. A knob's value survives a restart of
 the host because the editor keeps it and sends it back with `restore`.
 
 ### `Reflected`
@@ -61,7 +62,8 @@ Reaches what a generated file cannot name because it is private or internal, by 
 `Reflected.value`, `Reflected.call`, `Reflected.record`, `Reflected.union`, `Reflected.signal`, and
 `Reflected.ofMembers` and `Reflected.ofClass`, which build a component from a type as `Component.ofMembers` and
 `Component.ofClass` do. `Reflected.resolver` finds the type; the host replaces it with one that sees the newest FSI
-evaluation.
+evaluation. A record, a union case or a call that the values do not fit raises an `InvalidOperationException` that
+names the type and lists the fields, the cases or the signatures it has.
 
 ### `PreviewSession`
 
@@ -70,6 +72,10 @@ evaluation.
 - `Run preview` builds the preview in a new scope, and disposes the scope of the previous run once the build succeeds. A
   knob path registered earlier keeps its signal and value when its type is the same. After the run, `Knobs` and
   `Stylesheets` list only what that run registered.
+- `Stage preview` builds the preview as `Run` does and keeps the previous run. `Commit` then disposes the previous run,
+  and `Rollback` disposes the staged one and brings the previous one back, with its stylesheets; it gives `false` when
+  no run came before the staged one. A host stages a run,
+  mounts its view, and rolls back when the mount fails, so the view it mounts again has live props.
 - `Set(path, json)` writes a signal knob, or stores a value knob (the caller runs the preview again). It gives
   `Written`, `Rebuild` or `Rejected reason`.
 - `Restore` applies stored values, and keeps those for a path no run has registered yet. `Reset` drops every knob and

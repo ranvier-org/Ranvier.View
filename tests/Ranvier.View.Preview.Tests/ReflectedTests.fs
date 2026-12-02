@@ -17,6 +17,13 @@ module Fixtures =
         | Dot
         | Box of width: int * label: string
 
+    type private Sized =
+        {
+            Width: float
+            Total: int64
+            Count: int
+        }
+
     type Card =
         {
             Held: Props
@@ -144,6 +151,66 @@ let tests =
                         Reflected.call Fx "greet" [| box "ab"; box -1 |]
                         |> ignore)
                     "not a TargetInvocationException")
+
+            testCase "a record with the wrong fields is refused with the type and the fields it takes" (fun () ->
+                let failure (fields: obj[]) =
+                    try
+                        Reflected.record (Fx + ".Props") fields |> ignore
+                        failwith "expected InvalidOperationException"
+                    with :? InvalidOperationException as e ->
+                        e.Message
+
+                let count = failure [| box "ada" |]
+                Expect.stringContains count (Fx + ".Props") "the type"
+                Expect.stringContains count "Name: String, Count: Int32" "the fields it takes"
+                Expect.stringContains count "1" "the number given"
+
+                let kind = failure [| box "ada"; box "three" |]
+                Expect.stringContains kind (Fx + ".Props") "the type"
+                Expect.stringContains kind "Count" "the field"
+                Expect.stringContains kind "Int32" "the type the field takes"
+                Expect.stringContains kind "String" "the type given")
+
+            testCase "a record and a union case take a value the field's type converts from, and null for a number" (fun () ->
+                let sized = Reflected.record (Fx + ".Sized") [| box 4; box 7; null |]
+
+                Expect.equal
+                    (Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields (sized, BindingFlags.Public ||| BindingFlags.NonPublic))
+                    [| box 4.0; box 7L; box 0 |]
+                    "an int for a float and for an int64, and null for an int"
+
+                let box' = Reflected.union (Fx + ".Shape") "Box" [| null; box "wide" |]
+                Expect.equal (Reflected.call Fx "shapeLabel" [| box' |] :?> string) "wide/0" "null for an int field of a case")
+
+            testCase "a union case that is missing or has the wrong fields is refused with what would fit" (fun () ->
+                let failure (case: string) (fields: obj[]) =
+                    try
+                        Reflected.union (Fx + ".Shape") case fields
+                        |> ignore
+
+                        failwith "expected InvalidOperationException"
+                    with :? InvalidOperationException as e ->
+                        e.Message
+
+                let missing = failure "Circle" [||]
+                Expect.stringContains missing "Circle" "the case asked for"
+                Expect.stringContains missing "Dot, Box" "the cases the type has"
+
+                let count = failure "Box" [| box 4 |]
+                Expect.stringContains count "Box" "the case"
+                Expect.stringContains count "width: Int32, label: String" "the fields it takes"
+
+                let kind = failure "Box" [| box "wide"; box "wide" |]
+                Expect.stringContains kind "width" "the field"
+                Expect.stringContains kind "Int32" "the type the field takes")
+
+            testCase "a call no overload fits is refused with the arguments given and the signatures there are" (fun () ->
+                try
+                    Reflected.call Fx "greet" [| box "ab" |] |> ignore
+                    failwith "expected InvalidOperationException"
+                with :? InvalidOperationException as e ->
+                    Expect.stringContains e.Message "greet(String)" "the arguments given"
+                    Expect.stringContains e.Message "greet(String, Int32)" "the function there is")
 
             testCase "an unknown type names the type" (fun () ->
                 try

@@ -76,25 +76,76 @@ let private assemblyNameOf (fsproj: string) (doc: XDocument) : string =
     |> Option.map (fun e -> e.Value.Trim ())
     |> Option.defaultValue (Path.GetFileNameWithoutExtension fsproj)
 
-/// The project of `fsproj`, reloaded from its sources against `own`, the assembly it builds.
-let private load (fsproj: string) (doc: XDocument) (own: Assembly) : Project =
-    let dir = Path.GetDirectoryName fsproj
+/// The `Include` of each Compile item of a project file, in order.
+let private compileIncludes (doc: XDocument) : string list =
+    doc.Descendants ()
+    |> Seq.filter (fun e ->
+        e.Name.LocalName = "Compile"
+        && not (isNull (e.Attribute (XName.Get "Include"))))
+    |> Seq.map (fun e -> e.Attribute(XName.Get "Include").Value)
+    |> Seq.toList
 
-    let sources =
-        doc.Descendants ()
-        |> Seq.filter (fun e ->
-            e.Name.LocalName = "Compile"
-            && not (isNull (e.Attribute (XName.Get "Include"))))
-        // MSBuild reads either separator on every system.
-        |> Seq.map (fun e -> Path.GetFullPath (Path.Combine (dir, e.Attribute(XName.Get "Include").Value.Replace('\\', '/'))))
-        |> Seq.toList
+/// Whether a Compile item's `Include` is more than a path: a property, an item list, a wildcard or several paths.
+let private isExpression (item: string) =
+    item.Contains "$("
+    || item.Contains "@("
+    || item.IndexOfAny [| '*'; '?'; ';' |] >= 0
+
+/// The full path of a Compile item of a project file in the folder `dir`.
+let private sourcePath (dir: string) (item: string) =
+    // MSBuild reads either separator on every system.
+    Path.GetFullPath (Path.Combine (dir, item.Replace ('\\', '/')))
+
+/// <summary>
+/// The Compile items of the project file <c>fsproj</c>, in order: the full path of each <c>Include</c> that is a path,
+/// and any other <c>Include</c> as written. None for a file that cannot be read or is not XML, as a project file is
+/// while an editor saves it.
+/// </summary>
+let compileItems (fsproj: string) : string list option =
+    try
+        let dir = Path.GetDirectoryName fsproj
+
+        compileIncludes (XDocument.Parse (Files.readText fsproj))
+        |> List.map (fun item -> if isExpression item then item else sourcePath dir item)
+        |> Some
+    with
+    | :? IOException
+    | :? UnauthorizedAccessException
+    | :? Xml.XmlException -> None
+
+/// The sources of the project file `fsproj`, in compile order. Raises InvalidOperationException, with the items, when
+/// a Compile item is not a file on disk.
+let private sourcesOf (fsproj: string) (doc: XDocument) : string list =
+    let dir = Path.GetDirectoryName fsproj
+    let items = compileIncludes doc
+
+    match
+        items
+        |> List.filter (fun item ->
+            isExpression item
+            || not (File.Exists (sourcePath dir item)))
+    with
+    | [] -> items |> List.map (sourcePath dir)
+    | unread ->
+        let listed = String.Join (", ", unread)
+
+        raise (
+            InvalidOperationException (
+                $"{Path.GetFileName fsproj} lists Compile items that are not files on disk: {listed}. "
+                + "The host reads each Include as a path: it evaluates no $(...) property, wildcard or condition."
+            )
+        )
+
+/// The project of `fsproj`, reloaded from `sources` against `own`, the assembly it builds.
+let private load (fsproj: string) (sources: string list) (own: Assembly) : Project =
+    let dir = Path.GetDirectoryName fsproj
 
     let entry =
         if isNull own.EntryPoint then
             ""
         else
             sources
-            |> List.tryFindBack (fun f -> File.ReadAllText(f).Contains "EntryPoint")
+            |> List.tryFindBack (fun f -> (Files.readText f).Contains "EntryPoint")
             |> Option.defaultValue (List.last sources)
 
     let runtimeDir = RuntimeEnvironment.GetRuntimeDirectory ()
@@ -149,10 +200,20 @@ let private load (fsproj: string) (doc: XDocument) (own: Assembly) : Project =
 /// references. The host loads the assembly by name, from beside its entry assembly.
 /// </summary>
 /// <remarks>A library's <c>Entry</c> is empty, so each of its sources reloads.</remarks>
-/// <exception cref="T:System.InvalidOperationException">The host cannot load the assembly the project builds.</exception>
+/// <exception cref="T:System.InvalidOperationException">
+/// The project file is not XML, one of its Compile items is not a file on disk, or the host cannot load the assembly
+/// the project builds.
+/// </exception>
 let loadProjectFile (fsproj: string) : Project =
     let fsproj = Path.GetFullPath fsproj
-    let doc = XDocument.Load fsproj
+
+    let doc =
+        try
+            XDocument.Load fsproj
+        with :? Xml.XmlException as e ->
+            raise (InvalidOperationException ($"{Path.GetFileName fsproj} is not a project file the host can read: {e.Message}", e))
+
+    let sources = sourcesOf fsproj doc
     let name = assemblyNameOf fsproj doc
 
     let own =
@@ -167,7 +228,7 @@ let loadProjectFile (fsproj: string) : Project =
                 )
             )
 
-    load fsproj doc own
+    load fsproj sources own
 
 /// <summary>The project of the nearest project file above <c>callerFile</c>, which builds the entry assembly.</summary>
 let loadProject (callerFile: string) : Project =
@@ -180,7 +241,7 @@ let loadProject (callerFile: string) : Project =
             | files -> files[0].FullName
 
     let fsproj = findProject (FileInfo(callerFile).Directory)
-    load fsproj (XDocument.Load fsproj) (Assembly.GetEntryAssembly ())
+    load fsproj (sourcesOf fsproj (XDocument.Load fsproj)) (Assembly.GetEntryAssembly ())
 
 let private errorsOf (diagnostics: FSharpDiagnostic array) =
     diagnostics
