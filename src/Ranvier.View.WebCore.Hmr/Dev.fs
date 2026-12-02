@@ -2906,6 +2906,14 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         let sw = Stopwatch.StartNew ()
         let parts = ResizeArray<string>()
 
+        // The checker starts on its own thread, beside FSI, the props file and the mount. The warm-up waits for it
+        // before the stamps, and `gateReady` stays false until then.
+        let checkerStart =
+            if strategy = Fine && useChecker then
+                Some (Tasks.Task.Factory.StartNew ((fun () -> gate.Value.Start ()), Tasks.TaskCreationOptions.LongRunning))
+            else
+                None
+
         match strategy with
         | Alc ->
             match alc.Value.Compile () with
@@ -2993,12 +3001,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 | None -> parts.Add "no component open"
             | DevMode.App _ -> ()
 
-            if strategy = Fine && useChecker then
+            match checkerStart with
+            | Some started ->
+                let waitedFrom = sw.Elapsed.TotalMilliseconds
+
                 try
-                    parts.Add $"checker ready {gate.Value.Start ():F0} ms"
+                    let ms = started.GetAwaiter().GetResult()
+                    parts.Add $"checker ready {ms:F0} ms (waited {sw.Elapsed.TotalMilliseconds - waitedFrom:F0} ms)"
                     gateReady <- true
                 with e ->
                     parts.Add $"checker failed ({e.Message}); continuing without it"
+            | None -> ()
 
             if strategy = Fine then
                 // Stamps of the running code: embedded by the dev compiler, or computed from the sources it started from.
