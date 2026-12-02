@@ -1306,4 +1306,48 @@ let hardeningTests =
                 Expect.equal (PreviewMode.clampDeviceSide 0.5 100000.0) 8192 "a scale under 1 keeps the CSS cap"
                 Expect.equal (PreviewMode.clampDeviceSide 1000.0 8192.0) 16 "a scale that leaves less than the smallest side"
                 Expect.equal (PreviewMode.clampDeviceSide nan 8192.0) 8192 "a scale that is not a number counts as 1"
+
+            testCase "the drift check compares a source with the checksum in the build's PDB, or else with the assembly's write time"
+            <| fun () ->
+                let scratch = Directory.CreateTempSubdirectory("ranvier-drift").FullName
+
+                try
+                    // The fixture's sources as the build compiled them, in another folder than the build's.
+                    let lib = Path.Combine (scratch, "lib")
+                    let source = Path.Combine (AppContext.BaseDirectory, "preview", "lib")
+
+                    for file in Directory.GetFiles (source, "*.fs", SearchOption.AllDirectories) do
+                        let target = Path.Combine (lib, Path.GetRelativePath (source, file))
+
+                        Directory.CreateDirectory (Path.GetDirectoryName target)
+                        |> ignore
+
+                        File.Copy (file, target)
+
+                    let built = Path.Combine (AppContext.BaseDirectory, "PreviewLib.dll")
+                    let differs = Delivery.differsFromBuild built lib
+                    let counter = Path.Combine (lib, "Counter.fs")
+                    let tile = Path.Combine (lib, "Widgets", "Tile.fs")
+                    Expect.isFalse (differs counter) "a source as the PDB recorded it"
+                    Expect.isFalse (differs tile) "a source of a subfolder as the PDB recorded it"
+                    File.AppendAllText (counter, "\n// Saved after the build wrote its PDB.\n")
+                    Expect.isTrue (differs counter) "a source saved after the build wrote its PDB"
+
+                    // An assembly without its PDB: the write times decide.
+                    let alone = Path.Combine (scratch, "alone", "PreviewLib.dll")
+
+                    Directory.CreateDirectory (Path.GetDirectoryName alone)
+                    |> ignore
+
+                    File.Copy (built, alone)
+                    File.SetLastWriteTimeUtc (alone, DateTime.UtcNow.AddMinutes -10.0)
+                    File.SetLastWriteTimeUtc (tile, DateTime.UtcNow.AddMinutes -20.0)
+                    let byTime = Delivery.differsFromBuild alone lib
+                    Expect.isTrue (byTime counter) "a source written after the assembly"
+                    Expect.isFalse (byTime tile) "a source written before the assembly"
+                finally
+                    try
+                        Directory.Delete (scratch, true)
+                    with _ ->
+                        ()
         ]

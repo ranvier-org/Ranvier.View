@@ -978,6 +978,45 @@ let private copyFolder (from: string) (into: string) =
     for file in Directory.GetFiles from do
         File.Copy (file, Path.Combine (into, Path.GetFileName file))
 
+/// Saves the counter's props file with the label "P" and, in the same batch, `Counter.fs` with an error, expects the
+/// batch to fail with `failed` in one report (whose log line holds `refused`), then undoes the error, and expects the props file's
+/// label in the knobs, without another save of the props file.
+let private expectDeferred (host: Host.Running) (editor: Editor) (refused: string) =
+    let counter = Path.Combine (host.Lib, "Counter.fs")
+    let original = File.ReadAllText counter
+    edit host.Props "PreviewLib.Counter.counter.fs" [ "Knob.string, \"\")", "Knob.string, \"P\")" ]
+
+    edit
+        host.Lib
+        "Counter.fs"
+        [
+            "type CounterProps = { Count: Signal<int>; Label: string }",
+            "let private wrong: int = \"a\"\n\ntype CounterProps = { Count: Signal<int>; Label: string }"
+        ]
+
+    nextOf editor "failed" "the status of the batch that is refused"
+    |> ignore
+
+    logged host "Counter.fs,PreviewLib.Counter.counter.fs: error | detect" 10.0
+    logged host refused 10.0
+
+    Expect.isFalse
+        (editor.Seen
+         |> List.exists (fun json ->
+             json.Contains "\"knobs\""
+             && json.Contains "\\\"P\\\""))
+        "the props file waits while the batch is refused"
+
+    File.WriteAllText (counter, original)
+
+    editor.Next "the knobs of the props file once the source is undone" 30.0 (fun m ->
+        isA "knobs" m
+        && knobValue m "label" = Some "\"P\"")
+    |> ignore
+
+    editor.Send """{"t":"close"}"""
+    exits host 0 5.0
+
 /// The edit that makes the pair's props file read a field its props type lacks.
 let private pairAhead =
     [
@@ -1701,4 +1740,16 @@ let hardeningTests =
                     expectDiagnostic propsFile kept
                     editor.Send """{"t":"close"}"""
                     exits host 0 5.0)
+
+            testCase "a props file saved with a source the check refuses is evaluated once the source is undone"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    expectDeferred host editor "was expected to have type")
+
+            testCase "a props file saved with a source FSI refuses is evaluated once the source is undone"
+            <| fun () ->
+                withHostUsing [ "-nochecker" ] (fun _ -> []) ignore Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    expectDeferred host editor "did not evaluate it")
         ]
