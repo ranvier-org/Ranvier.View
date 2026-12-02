@@ -56,7 +56,7 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value or function, with the module's compiled name (`CounterModule` for a module beside a type `Counter`), or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
 | `-pipe <name>` | The named pipe to the editor (see "The pipe"). |
 | `-css` | Extracts the project's CSS with `ranvier-css-compile` (see "Styles"). |
-| `-size <w>x<h>` | The window's size in CSS pixels. The default is `480x640`. Each side is brought into 16..8192, and so is each side of a `resize` the editor sends. |
+| `-size <w>x<h>` | The window's size in CSS pixels. The default is `480x640`. Each side is brought into 16..8192, and to at most 8192 device pixels on a display that scales, and so is each side of a `resize` the editor sends. |
 | `-hidden` | Keeps the window off screen, for tests. |
 | `-software` | Renders with the software renderer, for tests on a machine without a GPU. |
 | `-bench <json>` | Plays the scenario of edits, clicks and expectations in the file, writes its results beside it, and closes. |
@@ -76,7 +76,7 @@ instance with the new props, keeping its signals.
 | --- | --- |
 | 0 | The window closed, or the editor sent `close`. |
 | 3 | The host needs a restart. It sends the status `restarting` with the reason, then exits. The editor starts a new host. |
-| 2 | The host cannot start, or cannot go on. The reason is the last of its standard error. The arguments are invalid (the flags are printed after the reason); the pipe name is in use or not allowed; the project file is not XML, or one of its `Compile` items is not a file on disk (the host reads each `Include` as a path, and evaluates no `$(...)` property, wildcard or condition); the project's assembly is not one the harness references; the warm-up failed, as when FSI does not start; or the host met an error it does not handle. |
+| 2 | The host cannot start, or cannot go on. The reason is the last line of its standard error, and an exception's trace is in the log on its standard output. The arguments are invalid (the flags are printed after the reason); the pipe name is in use or not allowed; the project file is not XML, or one of its `Compile` items is not a file on disk (the host reads each `Include` as a path, and evaluates no `$(...)` property, wildcard or condition); the project's assembly is not one the harness references; the warm-up failed, as when FSI does not start; or the host met an error it does not handle. |
 
 ### What keeps its state
 
@@ -100,24 +100,32 @@ says it in its own status. A knob and a `reset` say it in a note: the last statu
 
 A function's argument of kind `string`, `int`, `float`, `bool` or `char` reaches the setup and the readers of the mounted instance, which keeps its state.
 
+A `reset` whose build or mount fails leaves the component, its state and its knobs as they were, and its note says why.
+
 An `open` of another component mounts it fresh: a component that both trees render, such as a shared row, starts from
 its setup. An `open` of the component that is already open keeps its state.
 
 ### Props files that fail
 
-A props file that does not compile or evaluate gives `waiting` with the detail `waiting for the project to reload`. It is
-evaluated again after the next applied reload, since it is usually ahead of a props type the project is about to gain.
-After a reload that applied, with no edit pending, a props file that still fails gives `failed` with its errors. While
-the open props file fails, the window keeps its last render, and every later status says so: a save that evaluates
-nothing, such as a comment or another component's props file, repeats `failed` with the errors, and a knob set
-meanwhile is stored and noted in that status.
+A props file that does not compile or evaluate gives `waiting` with the detail `waiting for the project to reload`, and
+its errors as diagnostics. It is evaluated again after the next applied reload, since it is usually ahead of a props type
+the project is about to gain. After a reload that applied, with no edit pending, a props file that still fails gives
+`failed` with its errors. While the open props file fails, the window keeps its last render, and every later status says
+so: a save that evaluates nothing, such as a comment or another component's props file, repeats `failed` with the
+errors. A knob set while a structural change waits for the props file is stored and noted in that status, and the
+remount takes it; any other knob set applies through the last preview that loaded.
 
 An `open`, and `-open`, do not wait: a props file that fails gives one `failed` status at once, with the file's errors
 as diagnostics and what stays in the window (`<key> stays mounted`, or `no component is open`). While no component is
-open, the key that was asked for mounts as soon as its props file loads, with the status `open: opened <key> ...`.
+open, the key that was asked for stands for the open one: every later status repeats its props file's failure, and it
+mounts as soon as its props file loads, with the status `open: opened <key>, mounted in <ms> ms`.
 
-A preview whose build throws after a reload gives `failed` with the exception's message. The reload's other components
-are patched all the same, and the open root takes the reload once its preview builds again.
+A preview whose build throws gives `failed` with the detail `the preview of <key> failed to build: <message>`, and a
+diagnostic of its props file at the line of the trace's frame in that file (line 1 when no frame is in it). A reload's
+other components are patched all the same. A save that evaluates nothing, and a save of another component's props file,
+repeat the failure until the preview builds or another component opens, and the open root takes the reload once its
+preview builds again. An open whose preview throws as it builds fails the same way, and while no
+component is open its key mounts once its props file loads and builds.
 
 ### Limits
 
@@ -127,8 +135,9 @@ are patched all the same, and the open root takes the reload once its preview bu
 - The host reads the project's `Compile` items once, at its start. When a save of the project file changes them (a file
   added, removed, renamed or moved), the host sends `restarting` and exits with 3. Other edits to the project file,
   such as a package reference, are not seen: restart the preview after them.
-- A source that is deleted or renamed while the project file still lists it fails the next save with `failed` and the
-  file's name. Reloads go on once the file is back.
+- A source that is deleted or renamed while the project file still lists it fails the next save, of a source or of a
+  props file, and every `open`, with `failed` and the file's name. Reloads go on once the file is back, and a props file
+  saved meanwhile is evaluated then.
 - A props file that is deleted or renamed away is forgotten. When it is the open component's, the window keeps its last
   render, and an `open` of that component says that the file does not exist. When the props folder itself is deleted,
   the host goes on, and it evaluates the folder's files again once the folder is back.
@@ -139,8 +148,13 @@ are patched all the same, and the open root takes the reload once its preview bu
 - A named stylesheet reaches the file that declares it and the files that file's declarations use. When the checker
   cannot analyse that file (a file of one declaration, or a `module rec`), the stylesheet reaches that file alone, so a
   helper it uses in another file can be stale until that helper's file is evaluated.
-- Edits saved while the host warms up become part of its starting snapshot, and the running code misses them until that
-  declaration changes again. Wait for `status ready` before saving.
+- At its warm-up the host compares each source with the checksum the build's portable PDB holds for it, or, without a
+  PDB, the source's write time with the assembly's. The compiler takes those checksums when it writes the PDB, at the end
+  of the project's compile. So a source saved after the project compiled (while the rest of the build, the copy, the
+  host's start or its warm-up ran) is caught: it reloads once the host is `ready`, as if each of its declarations
+  changed. A source saved while the project compiles is not seen: the running code keeps the text the compiler read, and
+  a later edit of that source does not bring the earlier one in (the reload compares with the text on disk). The editor
+  that runs the build rebuilds when it saw a save during the compile.
 - A component instance of a class (an `ofClass` type, or a class that a setup returns) carries its signals across a
   reload, but a signal held in a private field of its base class starts over.
 - A reload that resets the state, held while the open props file fails, can keep the state instead when a knob change
@@ -160,16 +174,19 @@ reconnecting client then gets the last status the host sent, `knobs` at the next
 The editor sends `open`, `set`, `restore`, `reset`, `resize`, `front` and `close`. The pipe reads one request at a time,
 and `open` holds it until the component has mounted. `open` evaluates the props file its `file` gives: a full path, or a
 file name alone, of a file of the props folder. With an empty `file`, the host uses the file that last defined the key's
-preview, else `<key>.fs`. An open that mounts sends `applied` with the detail `open: opened <key> in <ms> ms`, and one
-that fails sends `failed` with the reason. The status of an open is published in the order of the reloads around it.
+preview, else `<key>.fs`. An open that mounts sends `applied` with the detail `open: opened <key>, mounted in <ms> ms`,
+where `<ms>` is the mount and the status's `ms` the whole open, and one that fails sends `failed` with the reason. The
+status of an open is published in the order of the reloads around it.
 
 The host answers a request it does not serve with a note: the last status again, its state and diagnostics kept, with
-the note after its detail. A `set` the knob rejects gives `set <path>: <reason>`; a `set` or a `restore` stored while the
-open props file fails gives `...: stored; the preview takes it once its props file loads`; a `restore` for a key that is
-not open, a request without the fields it needs and a message with an unknown `t` say that they were left out. The
-next request that succeeds sends the last status again without the note.
+the note after its detail; before any other status, a note repeats `ready`. A `set` the knob rejects gives
+`set <path>: <reason>`; a `set` or a `restore` stored while a structural change waits for the open props file gives
+`...: stored; the preview takes it once its props file loads`; a `restore` for a key that is not open, a request
+without the fields it needs (a `resize` without a width and a height included) and a message with an unknown `t` say
+that they were left out. The next request that succeeds sends the last status again without the note.
 
-A status detail is one line. An exception's stack trace is in the `fault` message and in the host's log.
+A status detail is one line. It names each error of its diagnostics by file and position (`Counter.fs(25,15)`), and the
+error's text is in the diagnostics. An exception's stack trace is in the `fault` message and in the host's log.
 
 ### Styles
 
@@ -203,6 +220,13 @@ A source that is deleted while the project file lists it gives an `error` report
 it ended the host before, and reloads go on once the file is back. A watched folder that is deleted and created again
 is watched again. The host reads sources without holding off an editor's save. A project file with a `Compile` item
 that is not a file on disk is refused at the start, with the item.
+
+A reload whose setup throws, and a props change whose setup throws, leave each instance on a live
+run of the setup it had, with the props it had: the view goes on following the instance's state, and
+the report is the exception's message. A source saved after the project compiled reloads once the
+host is ready; a save during the compile is the build's to repeat (see "Limits" under "Preview
+mode"). On Windows and macOS, a `Compile` item in another case than the file on disk reloads at the
+file's save.
 
 ## Strategies
 

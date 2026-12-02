@@ -52,6 +52,15 @@ let clampSide (side: float) : int =
     else
         int (Math.Clamp (side, float MinSide, float MaxSide))
 
+/// <summary>
+/// A side of the window in CSS pixels, brought into <c>MinSide</c>..<c>MaxSide</c> and to at most <c>MaxSide</c> device
+/// pixels at the device scale <c>scale</c>; a scale that is not finite or not positive counts as 1.
+/// </summary>
+let clampDeviceSide (scale: float) (side: float) : int =
+    let scale = if Double.IsFinite scale && scale > 0.0 then scale else 1.0
+
+    min (clampSide side) (max MinSide (int (Math.Floor (float MaxSide / scale))))
+
 /// <summary>A device scale brought into 0.25..8; 1 for a scale that is missing, not finite or not positive.</summary>
 let clampScale (scale: float) : float =
     if Double.IsFinite scale && scale > 0.0 then
@@ -655,12 +664,12 @@ let verdict (status: PropsStatus) : (string * string) option =
     | Waiting _ -> Some ("waiting", WaitingDetail)
     | Failed errors -> Some ("error", String.Join (" | ", errors |> List.truncate 3))
 
-/// <summary>The errors of a status that failed for good; empty for any other status.</summary>
+/// <summary>The errors of a status that waits or failed for good; empty for <c>Loaded</c>.</summary>
 let failures (status: PropsStatus) : string list =
     match status with
-    | Failed errors -> errors
-    | Loaded
-    | Waiting _ -> []
+    | Failed errors
+    | Waiting errors -> errors
+    | Loaded -> []
 
 /// <summary>
 /// The status of props files evaluated together, given the errors of those that failed: a failure waits for the next
@@ -688,6 +697,55 @@ let rec messageOf (error: exn) : string =
             error.Message.Split ([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
             |> Array.map _.Trim()
         )
+
+/// <summary><c>text</c> on one line: each run of white space, line breaks included, is one space.</summary>
+let oneLine (text: string) : string =
+    if isNull text then
+        ""
+    else
+        String.Join (" ", text.Split ([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries))
+
+/// <summary>
+/// The detail of a status for a report whose detail is <c>detail</c> and whose diagnostics are <c>diagnostics</c>, on one
+/// line: each diagnostic with a position that the detail holds is named by its file and position alone
+/// (<c>Counter.fs(25,15)</c>), since the status carries its text among its diagnostics.
+/// </summary>
+let statusDetail (detail: string) (diagnostics: string list) : string =
+    let mutable text = if isNull detail then "" else detail
+
+    for diagnostic in diagnostics |> List.sortByDescending String.length do
+        match diagnostic.IndexOf "): " with
+        | at when
+            at > 0
+            && diagnostic.IndexOf '(' > 0
+            && text.Contains diagnostic
+            ->
+            text <- text.Replace (diagnostic, diagnostic.Substring (0, at + 1))
+        | _ -> ()
+
+    oneLine text
+
+/// <summary>
+/// The diagnostic of a props file <c>file</c> (full path) whose preview threw <c>error</c> as it built: the position of the
+/// first frame of the exception's trace in that file, or <c>(1,0)</c>, and the exception's message.
+/// </summary>
+let buildDiagnostic (file: string) (error: exn) : string =
+    let frame = Regex (Regex.Escape file + @":line (\d+)", RegexOptions.IgnoreCase)
+
+    let line =
+        match frame.Match (string error) with
+        | m when m.Success -> m.Groups[1].Value
+        | _ -> "1"
+
+    $"{file}({line},0): {messageOf error}"
+
+/// <summary>
+/// The reason a reload or an open does not run while the sources <c>missing</c> of the project file <c>fsproj</c> are not
+/// on disk.
+/// </summary>
+let missingSources (fsproj: string) (missing: string list) : string =
+    let names = String.Join (", ", missing |> List.map Path.GetFileName)
+    $"{names}: listed in {Path.GetFileName fsproj} and not on disk; nothing reloads until the file is back or the project file changes"
 
 /// <summary>
 /// The detail of a restart report for an evaluation that FSI failed after the check passed. An error about a name that

@@ -964,6 +964,9 @@ let private Framed = "PreviewLib.Cards.framed"
 [<Literal>]
 let private Board = "PreviewLib.Members.Board"
 
+[<Literal>]
+let private Card = "PreviewLib.Cards.card"
+
 /// The next status whose state is `state`, passing over the others.
 let private nextOf (editor: Editor) (state: string) (what: string) =
     editor.Next what 60.0 (fun m -> isA "status" m && text m "state" = state)
@@ -974,6 +977,45 @@ let private copyFolder (from: string) (into: string) =
 
     for file in Directory.GetFiles from do
         File.Copy (file, Path.Combine (into, Path.GetFileName file))
+
+/// Saves the counter's props file with the label "P" and, in the same batch, `Counter.fs` with an error, expects the
+/// batch to fail with `failed` in one report (whose log line holds `refused`), then undoes the error, and expects the
+/// props file's label in the knobs, without another save of the props file.
+let private expectDeferred (host: Host.Running) (editor: Editor) (refused: string) =
+    let counter = Path.Combine (host.Lib, "Counter.fs")
+    let original = File.ReadAllText counter
+    edit host.Props "PreviewLib.Counter.counter.fs" [ "Knob.string, \"\")", "Knob.string, \"P\")" ]
+
+    edit
+        host.Lib
+        "Counter.fs"
+        [
+            "type CounterProps = { Count: Signal<int>; Label: string }",
+            "let private wrong: int = \"a\"\n\ntype CounterProps = { Count: Signal<int>; Label: string }"
+        ]
+
+    nextOf editor "failed" "the status of the batch that is refused"
+    |> ignore
+
+    logged host "Counter.fs,PreviewLib.Counter.counter.fs: error | detect" 10.0
+    logged host refused 10.0
+
+    Expect.isFalse
+        (editor.Seen
+         |> List.exists (fun json ->
+             json.Contains "\"knobs\""
+             && json.Contains "\\\"P\\\""))
+        "the props file waits while the batch is refused"
+
+    File.WriteAllText (counter, original)
+
+    editor.Next "the knobs of the props file once the source is undone" 30.0 (fun m ->
+        isA "knobs" m
+        && knobValue m "label" = Some "\"P\"")
+    |> ignore
+
+    editor.Send """{"t":"close"}"""
+    exits host 0 5.0
 
 /// The edit that makes the pair's props file read a field its props type lacks.
 let private pairAhead =
@@ -1131,6 +1173,12 @@ let hardeningTests =
 
             testCase "a shadow folder that refuses new files ends the host with 2 at its start"
             <| fun () ->
+                if
+                    not (OperatingSystem.IsWindows ())
+                    && Environment.IsPrivilegedProcess
+                then
+                    skiptest "The process runs as root, which writes to a folder whatever its mode."
+
                 let folder (scratch: string) =
                     Path.Combine (scratch, "lib", "obj", "hmr", "fine")
 
@@ -1412,4 +1460,296 @@ let hardeningTests =
 
                     editor.Send """{"t":"close"}"""
                     exits host 0 5.0)
+
+            testCase "after a failed -open, saves keep the asked-for props file failed, and its own failure waits with its errors"
+            <| fun () ->
+                let prepare (scratch: string) =
+                    edit (Path.Combine (scratch, "props")) "PreviewLib.Counter.counter.fs" [ "Label = p.Value(", "Caption = p.Value(" ]
+
+                withHostUsing [] (fun _ -> []) prepare Counter (fun host editor ->
+                    let propsFile = Path.Combine (host.Props, "PreviewLib.Counter.counter.fs")
+                    expectState "ready" (nextStatus editor "the first status")
+                    let failed = nextStatus editor "the status of the failed -open"
+                    expectState "failed" failed
+                    expectDiagnostic propsFile failed
+
+                    // A comment: nothing is evaluated, and the props file still fails.
+                    edit
+                        host.Lib
+                        "Theme.fs"
+                        [
+                            "/// The page's background colour.", "/// The colour of the page's background."
+                        ]
+
+                    let kept =
+                        nextStatus editor "the status of a comment while the asked-for props file fails"
+
+                    expectState "failed" kept
+                    expectDiagnostic propsFile kept
+
+                    // The props file saved with another error waits for the next reload, with that error.
+                    edit host.Props "PreviewLib.Counter.counter.fs" [ "Caption = p.Value(", "Title = p.Value(" ]
+
+                    let waiting =
+                        nextStatus editor "the status of the props file saved with another error"
+
+                    expectState "waiting" waiting
+                    expectDiagnostic propsFile waiting
+
+                    Expect.isTrue
+                        (strings waiting "diagnostics"
+                         |> List.exists (fun d -> d.Contains "Title"))
+                        $"the new error: {waiting.GetRawText ()}"
+
+                    // A reload that applies: the props file fails for good, with the new error.
+                    edit host.Lib "Counter.fs" [ "{ \"+\" }", "{ \"Add\" }" ]
+
+                    let after =
+                        nextStatus editor "the status of a reload while the asked-for props file fails"
+
+                    expectState "failed" after
+
+                    Expect.isTrue
+                        (strings after "diagnostics"
+                         |> List.exists (fun d -> d.StartsWith propsFile && d.Contains "Title"))
+                        $"the new error: {after.GetRawText ()}"
+
+                    edit host.Props "PreviewLib.Counter.counter.fs" [ "Title = p.Value(", "Label = p.Value(" ]
+
+                    let opened =
+                        editor.Next "the status of the props file that mounts" 60.0 (fun m ->
+                            isA "status" m
+                            && (detail m).Contains $"opened {Counter}")
+
+                    expectState "applied" opened
+                    Expect.stringStarts (detail opened) $"open: opened {Counter}, mounted in " "the open's detail"
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a props build that throws fails with a diagnostic of its props file, through saves that evaluate nothing and an open"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    let propsFile = Path.Combine (host.Props, "PreviewLib.Counter.counter.fs")
+                    let message = "boom from the props file"
+
+                    edit
+                        host.Props
+                        "PreviewLib.Counter.counter.fs"
+                        [
+                            "        Preview.render PreviewLib.Counter.counter props",
+                            $"        (if true then failwith \"{message}\")\n        Preview.render PreviewLib.Counter.counter props"
+                        ]
+
+                    let failed = nextOf editor "failed" "the status of a props build that throws"
+                    Expect.stringContains (detail failed) $"the preview of {Counter} failed to build: {message}" "the reason"
+                    expectDiagnostic propsFile failed
+
+                    // A comment: nothing is evaluated, and the build still throws.
+                    edit
+                        host.Lib
+                        "Theme.fs"
+                        [
+                            "/// The page's background colour.", "/// The colour of the page's background."
+                        ]
+
+                    let kept = nextStatus editor "the status of a comment while the props build throws"
+                    expectState "failed" kept
+                    expectDiagnostic propsFile kept
+
+                    // Another component's props file: the open preview still throws as it builds.
+                    edit host.Props "PreviewLib.Members.Board.fs" [ "Knob.string, \"\")", "Knob.string, \"B\")" ]
+
+                    let other =
+                        nextStatus editor "the status of another component's props file while the props build throws"
+
+                    expectState "failed" other
+                    expectDiagnostic propsFile other
+
+                    // An open of the open component: its build throws again, and the window keeps what it showed.
+                    editor.Send (
+                        JsonSerializer.Serialize
+                            {|
+                                t = "open"
+                                key = Counter
+                                file = ""
+                            |}
+                    )
+
+                    let refused = nextOf editor "failed" "the status of an open of the open component"
+                    expectDiagnostic propsFile refused
+                    Expect.stringContains (detail refused) $"{Counter} stays mounted as it was" "what stays"
+                    Expect.isFalse ((detail refused).Contains "knobs started over") $"the knobs of the open key: {detail refused}"
+
+                    Expect.equal ((detail refused).Split message).Length 2 $"the message once: {detail refused}"
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a compile error's status detail is one line, and the error's text is in the diagnostics"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+
+                    edit
+                        host.Lib
+                        "Counter.fs"
+                        [
+                            "type CounterProps = { Count: Signal<int>; Label: string }",
+                            "let private wrong: int = \"a\"\n\ntype CounterProps = { Count: Signal<int>; Label: string }"
+                        ]
+
+                    let failed = nextOf editor "failed" "the status of a compile error"
+                    let said = detail failed
+                    Expect.isFalse (said.Contains '\n') $"one line: {said}"
+                    Expect.isFalse (said.Contains "was expected to have type") $"the compiler's text, once: {said}"
+                    Expect.stringContains said "Counter.fs(" "where the error is"
+                    expectDiagnostic (Path.Combine (host.Lib, "Counter.fs")) failed
+
+                    Expect.isTrue
+                        (strings failed "diagnostics"
+                         |> List.exists (fun d -> d.Contains "was expected to have type"))
+                        $"the compiler's text: {failed.GetRawText ()}"
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "with no component open, a note repeats the ready status, and a resize without its sides is noted"
+            <| fun () ->
+                withHost "" (fun host editor ->
+                    let ready = nextStatus editor "the first status"
+                    expectState "ready" ready
+
+                    editor.Send """{"t":"reset"}"""
+                    let noted = nextStatus editor "the note on a reset with nothing open"
+                    expectState "ready" noted
+                    Expect.stringContains (detail noted) "reset: no component is open" "the note"
+                    Expect.equal (noted.GetProperty("ms").GetDouble()) (ready.GetProperty("ms").GetDouble()) "the ms of ready"
+
+                    editor.Send """{"t":"resize"}"""
+
+                    let resized =
+                        editor.Next "the note on a resize without its sides" 20.0 (fun m ->
+                            isA "status" m
+                            && (detail m).Contains "resize without the fields it needs")
+
+                    expectState "ready" resized
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "while a source is missing, a save of the open props file and an open name the missing source"
+            <| fun () ->
+                withHost Card (fun host editor ->
+                    started editor Card |> ignore
+                    let later = Path.Combine (host.Lib, "Later.fs")
+                    let text = File.ReadAllText later
+                    File.Delete later
+                    Thread.Sleep 500
+
+                    let missing = "Later.fs: listed in PreviewLib.fsproj and not on disk"
+
+                    edit host.Props "PreviewLib.Cards.card.fs" [ "Knob.int, 0)", "Knob.int, 2)" ]
+
+                    let saved =
+                        nextOf editor "failed" "the status of a props save while a source is missing"
+
+                    Expect.stringContains (detail saved) missing "the missing source"
+
+                    editor.Send (JsonSerializer.Serialize {| t = "open"; key = Card; file = "" |})
+
+                    let refused =
+                        nextOf editor "failed" "the status of an open while a source is missing"
+
+                    Expect.stringContains (detail refused) missing "the missing source"
+                    Expect.stringContains (detail refused) $"{Card} stays mounted" "what stays"
+
+                    File.WriteAllText (later, text)
+
+                    editor.Next "the knobs of the props file once the source is back" 60.0 (fun m -> isA "knobs" m && knobValue m "start" = Some "2")
+                    |> ignore
+
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a reset whose mount fails keeps the run and the knobs the view runs on"
+            <| fun () ->
+                withHost Board (fun host editor ->
+                    started editor Board |> ignore
+                    editor.Send """{"t":"set","path":"title","value":"\"x\""}"""
+
+                    editor.Next "the title knob" 30.0 (fun m ->
+                        isA "knobs" m
+                        && knobValue m "title" = Some "\"x\"")
+                    |> ignore
+
+                    // The setup refuses the empty title, which is the knob's first value.
+                    edit
+                        host.Lib
+                        "Members.fs"
+                        [
+                            "Title = (if props.Title = \"\" then \"Board\" else props.Title)",
+                            "Title = (if props.Title = \"\" then failwith \"no title\" else props.Title)"
+                        ]
+
+                    nextOf editor "applied" "the status of the setup's edit"
+                    |> ignore
+
+                    editor.Send """{"t":"reset"}"""
+
+                    let noted =
+                        editor.Next "the note on the reset" 30.0 (fun m -> isA "status" m && (detail m).Contains "no title")
+
+                    Expect.stringContains (detail noted) "reset" "the request"
+                    let knobs = editor.Next "the knobs after the reset" 30.0 (isA "knobs")
+                    Expect.equal (knobValue knobs "title") (Some "\"x\"") "the title the view runs on"
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a save that evaluates nothing while a props build that throws is still applied keeps the failure"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    let propsFile = Path.Combine (host.Props, "PreviewLib.Counter.counter.fs")
+
+                    // The build runs 4 s before it throws, so the next save reaches the worker while the window thread
+                    // applies the failure.
+                    edit
+                        host.Props
+                        "PreviewLib.Counter.counter.fs"
+                        [
+                            "        Preview.render PreviewLib.Counter.counter props",
+                            "        (if true then\n            System.Threading.Thread.Sleep 4000\n            failwith \"slow boom\")\n        Preview.render PreviewLib.Counter.counter props"
+                        ]
+
+                    Thread.Sleep 1500
+
+                    edit
+                        host.Lib
+                        "Theme.fs"
+                        [
+                            "/// The page's background colour.", "/// The colour of the page's background."
+                        ]
+
+                    let failed = nextStatus editor "the status of the props build that throws"
+                    expectState "failed" failed
+
+                    let kept =
+                        nextStatus editor "the status of the comment saved while the failure was applied"
+
+                    expectState "failed" kept
+                    expectDiagnostic propsFile kept
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a props file saved with a source the check refuses is evaluated once the source is undone"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    expectDeferred host editor "was expected to have type")
+
+            testCase "a props file saved with a source FSI refuses is evaluated once the source is undone"
+            <| fun () ->
+                withHostUsing [ "-nochecker" ] (fun _ -> []) ignore Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    expectDeferred host editor "did not evaluate it")
         ]

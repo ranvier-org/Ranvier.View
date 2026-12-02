@@ -68,6 +68,8 @@ type PreviewSession(graph: Graph) =
     let mutable heldOwner: Owner = Unchecked.defaultof<Owner>
     let mutable heldPublished: (string * (unit -> string))[] = [||]
     let mutable staged = false
+    // The knobs, their order and the kept restores of the run before one that StageReset staged, until Commit or Rollback.
+    let mutable heldKnobs: (Entry[] * string[] * (string * string)[]) option = None
 
     let takePending (knob: Knob<'T>) (path: string) : 'T voption =
         match pending.TryGetValue path with
@@ -329,6 +331,51 @@ type PreviewSession(graph: Graph) =
         if key <> "" && preview.Key <> key then
             this.Reset ()
 
+        this.Build preview
+
+    /// <summary>
+    /// Builds <c>preview</c> as <c>Stage</c> does, with every knob at its first value as after <c>Reset</c>. The run
+    /// before, its knobs, their values and the kept restores stay until <c>Commit</c> disposes them or <c>Rollback</c>
+    /// brings them back: a host resets the preview, mounts its view, and rolls back when the mount fails.
+    /// </summary>
+    /// <remarks>A build that throws leaves the run and the knobs as they were.</remarks>
+    member this.StageReset(preview: Preview) : PreviewView =
+        this.Commit ()
+        let held = [| for entry in entries.Values -> entry |]
+        let heldOrder = order.ToArray ()
+        let heldPending = [| for KeyValue (path, value) in pending -> path, value |]
+        entries.Clear ()
+        order.Clear ()
+        pending.Clear ()
+
+        try
+            let view = this.Build preview
+            heldKnobs <- Some (held, heldOrder, heldPending)
+            view
+        with _ ->
+            this.Restored (held, heldOrder, heldPending)
+            reraise ()
+
+    /// Puts back the knobs `held` in the order `heldOrder`, and the restores `heldPending`, in place of the knobs
+    /// registered since they were taken out, which are disposed.
+    member private _.Restored(held: Entry[], heldOrder: string[], heldPending: (string * string)[]) =
+        graph.Run (fun () ->
+            for path in order.ToArray () do
+                drop path)
+
+        entries.Clear ()
+        order.Clear ()
+        pending.Clear ()
+
+        for entry in held do
+            entries.[entry.Path] <- entry
+
+        order.AddRange heldOrder
+
+        for path, value in heldPending do
+            pending.[path] <- value
+
+    member private this.Build(preview: Preview) : PreviewView =
         key <- preview.Key
         seen.Clear ()
         sheets.Clear ()
@@ -399,7 +446,10 @@ type PreviewSession(graph: Graph) =
             else
                 pending.[path] <- value
 
-    /// <summary>Disposes the run before a staged one. Without a staged run, it does nothing.</summary>
+    /// <summary>
+    /// Disposes the run before a staged one, and the knobs <c>StageReset</c> held with it. Without a staged run, it does
+    /// nothing.
+    /// </summary>
     member _.Commit() : unit =
         if staged then
             staged <- false
@@ -410,15 +460,25 @@ type PreviewSession(graph: Graph) =
                 heldOwner <- Unchecked.defaultof<Owner>
                 graph.Run (fun () -> old.Dispose ())
 
+            match heldKnobs with
+            | Some (held, _, _) ->
+                heldKnobs <- None
+
+                graph.Run (fun () ->
+                    for entry in held do
+                        if not (isNull (box entry.Scope)) then
+                            entry.Scope.Dispose ())
+            | None -> ()
+
     /// <summary>
     /// Disposes a staged run and brings back the run before it, with the stylesheets it registered. The knobs keep the
-    /// values and the paths of the staged run.
+    /// values and the paths of the staged run, except after <c>StageReset</c>, whose held knobs come back.
     /// </summary>
     /// <returns>
     /// True when the run before the staged one is the current run again; false, with nothing changed, without a staged
     /// run and when no run came before it.
     /// </returns>
-    member _.Rollback() : bool =
+    member this.Rollback() : bool =
         if staged && not (isNull (box heldOwner)) then
             let failed = runOwner
             runOwner <- heldOwner
@@ -427,6 +487,13 @@ type PreviewSession(graph: Graph) =
             heldPublished <- [||]
             staged <- false
             graph.Run (fun () -> failed.Dispose ())
+
+            match heldKnobs with
+            | Some (held, heldOrder, heldPending) ->
+                heldKnobs <- None
+                this.Restored (held, heldOrder, heldPending)
+            | None -> ()
+
             true
         else
             false

@@ -63,7 +63,9 @@ Reaches what a generated file cannot name because it is private or internal, by 
 `Reflected.ofMembers` and `Reflected.ofClass`, which build a component from a type as `Component.ofMembers` and
 `Component.ofClass` do. `Reflected.resolver` finds the type; the host replaces it with one that sees the newest FSI
 evaluation. A record, a union case or a call that the values do not fit raises an `InvalidOperationException` that
-names the type and lists the fields, the cases or the signatures it has.
+names the type and lists the fields, the cases or the signatures it has; a refused value is blamed on its own field.
+A type's name is its compiled full name: a module that shares its name with a type is `App.CounterModule`. A generic
+type definition is refused as generic, since `Reflected` builds closed types only.
 
 ### `PreviewSession`
 
@@ -76,6 +78,10 @@ names the type and lists the fields, the cases or the signatures it has.
   and `Rollback` disposes the staged one and brings the previous one back, with its stylesheets; it gives `false` when
   no run came before the staged one. A host stages a run,
   mounts its view, and rolls back when the mount fails, so the view it mounts again has live props.
+- `StageReset preview` stages a run as `Stage` does, with every knob at its first value. The previous run keeps its
+  knobs, their values and the restores kept for later runs until `Commit` disposes them; `Rollback` brings them back
+  with the run. A build that throws leaves the knobs as they were. A host resets the preview this way, so a reset whose
+  mount fails leaves the view on live props and knobs.
 - `Set(path, json)` writes a signal knob, or stores a value knob (the caller runs the preview again). It gives
   `Written`, `Rebuild` or `Rejected reason`.
 - `Restore` applies stored values, and keeps those for a path no run has registered yet. `Reset` drops every knob and

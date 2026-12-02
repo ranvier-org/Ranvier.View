@@ -1,0 +1,21 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 1" },
+  { "op": "edit", "name": "T1 Create refuses the title bad", "file": "Members.fs",
+    "find": "Title = (if props.Title = \"\" then \"Board\" else props.Title)",
+    "replace": "Title = (if props.Title = \"bad\" then failwith \"bad title\" elif props.Title = \"\" then \"Board\" else props.Title)" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 1" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+  { "op": "knob", "path": "title", "value": "\"bad\"", "error": true, "contains": "bad title" },
+  { "op": "expect", "selector": "#title", "text": "Board" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 4" },
+  { "op": "knob", "path": "title", "value": "\"fine\"", "contains": "bridged" },
+  { "op": "expect", "selector": "#title", "text": "fine" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 5" }
+]

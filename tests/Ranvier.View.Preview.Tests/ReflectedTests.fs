@@ -24,6 +24,12 @@ module Fixtures =
             Count: int
         }
 
+    type private Labelled = { Width: float; Name: string }
+
+    type private Mark = Pin of size: float * name: string
+
+    type private Row<'T> = { Value: 'T }
+
     type Card =
         {
             Held: Props
@@ -203,6 +209,41 @@ let tests =
                 let kind = failure "Box" [| box "wide"; box "wide" |]
                 Expect.stringContains kind "width" "the field"
                 Expect.stringContains kind "Int32" "the type the field takes")
+
+            testCase "a refused value is blamed on its own field, not on a number before it that widens to its field" (fun () ->
+                let failure (make: unit -> obj) =
+                    try
+                        make () |> ignore
+                        failwith "expected InvalidOperationException"
+                    with :? InvalidOperationException as e ->
+                        e.Message
+
+                let record =
+                    failure (fun () -> Reflected.record (Fx + ".Labelled") [| box 1; box 5 |])
+
+                Expect.stringContains record "the field Name is a String" "the field that refused its value"
+                Expect.isFalse (record.Contains "field Width") $"the widened value: {record}"
+
+                let case =
+                    failure (fun () -> Reflected.union (Fx + ".Mark") "Pin" [| box 2; box 5 |])
+
+                Expect.stringContains case "the field name is a String" "the field of the case that refused its value"
+                Expect.isFalse (case.Contains "field size") $"the widened value of the case: {case}")
+
+            testCase "a generic type definition is refused as generic" (fun () ->
+                let failure (make: unit -> obj) =
+                    try
+                        make () |> ignore
+                        failwith "expected InvalidOperationException"
+                    with :? InvalidOperationException as e ->
+                        e.Message
+
+                for message in
+                    [
+                        failure (fun () -> Reflected.record (Fx + ".Row`1") [| box 1 |])
+                        failure (fun () -> Reflected.signal (Fx + ".Row`1") (box 1))
+                    ] do
+                    Expect.stringContains message (Fx + ".Row`1 is generic") $"the type: {message}")
 
             testCase "a call no overload fits is refused with the arguments given and the signatures there are" (fun () ->
                 try

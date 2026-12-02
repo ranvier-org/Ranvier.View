@@ -91,6 +91,20 @@ let private shown (definition: TemplateComponent) (inst: obj) =
     | TextSlotNode s -> unbox<string>(s.Read.Invoke inst)
     | other -> failtest $"unexpected root %A{other}"
 
+/// The text the template shows for `inst`, as a binding of a mounted template holds it: an effect runs the reader, and
+/// runs it again when what it read changes.
+let private bound (definition: TemplateComponent) (inst: obj) : string ref =
+    let seen = ref ""
+
+    match definition.Root with
+    | TextSlotNode s ->
+        Api.createRoot (fun _ -> Api.createEffect (fun () -> seen.Value <- unbox<string>(s.Read.Invoke inst)))
+        |> ignore
+    | other -> failtest $"unexpected root %A{other}"
+
+    Api.flush ()
+    seen
+
 [<Tests>]
 let tests =
     testList
@@ -334,6 +348,84 @@ let bridgeTests =
                 Api.flush ()
                 Expect.equal (shown d first) "1:9" "the instance keeps the props it had, and its signal"
                 Expect.isGreaterThan effects.Value before "an effect of its setup still follows the signal")
+
+            testCase "a Patch whose setup throws leaves a binding of the instance following the state of its live run"
+            <| inGraph (fun () ->
+                let failing = ref false
+                // The instance of the setup run that last returned.
+                let latest = ref Unchecked.defaultof<Counter>
+
+                let watched: Component<Props> =
+                    Component.template
+                        (fun _ (p: Props) ->
+                            if failing.Value && p.Start < 0 then
+                                failwith "setup refused the props"
+
+                            let c = counterOf p.Start
+                            latest.Value <- c
+                            c)
+                        face
+
+                let engine, d = instrumentOf watched
+                let first = mount d (box { Props.Start = 1 })
+                let read = bound d first
+                latest.Value.Count.Value <- 3
+                Api.flush ()
+                Expect.equal read.Value "1:3" "the binding before the patch"
+                failing.Value <- true
+
+                Expect.throws
+                    (fun () ->
+                        engine.Patch (key, watched, false, ValueSome (box { Props.Start = -1 }))
+                        |> ignore)
+                    "the setup refuses the props"
+
+                latest.Value.Count.Value <- 9
+                Api.flush ()
+                Expect.equal read.Value "1:9" "the binding reads the instance's live run, with the props it had")
+
+            testCase "a Patch whose setup throws for a later instance runs the instances bridged before it on their setup and props"
+            <| inGraph (fun () ->
+                let runs = ref 0
+                let throwAt = ref 0
+                // The instance of the setup run that last returned, by the props' Start.
+                let latest = Collections.Generic.Dictionary<int, Counter>()
+
+                let flaky: Component<Props> =
+                    Component.template
+                        (fun _ (p: Props) ->
+                            runs.Value <- runs.Value + 1
+
+                            if runs.Value = throwAt.Value then
+                                failwith "setup failed"
+
+                            let c = counterOf p.Start
+                            latest[p.Start] <- c
+                            c)
+                        face
+
+                let engine, d = instrumentOf flaky
+                let a = mount d (box { Props.Start = 1 })
+                let b = mount d (box { Props.Start = 2 })
+                let readA = bound d a
+                let readB = bound d b
+                // The bridge of `a` is the next run, and the bridge of `b` the one after it, which throws.
+                throwAt.Value <- runs.Value + 2
+
+                Expect.throws
+                    (fun () ->
+                        engine.Patch (key, flaky, false, ValueSome (box { Props.Start = 5 }))
+                        |> ignore)
+                    "the second bridge fails"
+
+                Api.flush ()
+                Expect.equal (shown d a) "1:0" "the instance bridged first runs its setup again with the props it had"
+                Expect.equal (shown d b) "2:0" "the instance whose setup threw keeps the props it had"
+                latest[1].Count.Value <- 3
+                latest[2].Count.Value <- 4
+                Api.flush ()
+                Expect.equal readA.Value "1:3" "the binding of the instance bridged first follows its live run"
+                Expect.equal readB.Value "2:4" "the binding of the instance whose setup threw follows its live run")
         ]
 
 /// The text of a declaration key as interpolation formats it, its kind through `%+A`.
@@ -504,8 +596,9 @@ let dependentsTests =
     testList
         "Dependents"
         [
-            testCase "with RANVIER_HMR_DEBUG_DEPS, a walk prints the changed declarations it starts from"
-            <| fun () ->
+            // The test swaps the console's writer and sets a variable, which every test of the process shares.
+            testSequenced
+            <| testCase "with RANVIER_HMR_DEBUG_DEPS, a walk prints the changed declarations it starts from" (fun () ->
                 let before = Environment.GetEnvironmentVariable "RANVIER_HMR_DEBUG_DEPS"
                 let out = Console.Out
                 let printed = new IO.StringWriter ()
@@ -523,7 +616,7 @@ let dependentsTests =
                     Console.SetOut out
                     Environment.SetEnvironmentVariable ("RANVIER_HMR_DEBUG_DEPS", before)
 
-                Expect.stringContains (printed.ToString ()) "[deps] changed: Lib.fs:Lib.helper:Value" "the changed set"
+                Expect.stringContains (printed.ToString ()) "[deps] changed: Lib.fs:Lib.helper:Value" "the changed set")
 
             testCase "a walk extended as the changed set grows finds what a scan of every declaration finds"
             <| fun () ->

@@ -1,0 +1,7 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "edit", "name": "C1 the label, in the file whose Compile item names it in another case", "file": "Counter.fs",
+    "find": "\"Clicks\"", "replace": "\"Taps\"" },
+  { "op": "expect", "selector": "#label", "text": "Taps: 1" }
+]

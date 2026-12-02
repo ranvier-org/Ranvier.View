@@ -358,6 +358,55 @@ let cases: (string * (unit -> unit)) list =
                 graph.Run (fun () -> flush ())
                 expect (runs.[0] > before) "the previous run's effect was disposed")
 
+        "a reset run holds the knobs of the run before until the commit, and a rollback brings them back",
+        fun () ->
+            withSession (fun graph session ->
+                let counts = ResizeArray<Signal<int>>()
+
+                let preview =
+                    dummy "k" (fun p ->
+                        counts.Add (p.Signal ("count", Knob.int, 0))
+                        p.Value ("label", Knob.string, "a") |> ignore)
+
+                session.Run preview |> ignore
+                graph.Run (fun () -> counts.[0].Value <- 5)
+                graph.Run (fun () -> flush ())
+                session.Set ("label", "\"b\"") |> ignore
+                session.Restore [| "later", "1" |]
+
+                session.StageReset preview |> ignore
+                expectEqual (find session "count").value "0" "the reset run's count"
+                expectEqual (find session "label").value "\"a\"" "the reset run's label"
+                expect (not (obj.ReferenceEquals (counts.[1], counts.[0]))) "the reset run made its own signal"
+
+                expect (session.Rollback ()) "the rollback found the run before"
+                expectEqual (find session "count").value "5" "the count brought back"
+                expectEqual (find session "label").value "\"b\"" "the label brought back"
+                session.Run preview |> ignore
+                expect (obj.ReferenceEquals (counts.[2], counts.[0])) "the next run takes the signal brought back"
+
+                // A build that throws leaves the knobs as they were.
+                let failed =
+                    try
+                        session.StageReset (dummy "k" (fun _ -> failwith "boom"))
+                        |> ignore
+
+                        false
+                    with _ ->
+                        true
+
+                expect failed "the build did not throw"
+                expectEqual (find session "count").value "5" "the count after a reset whose build threw"
+                expectEqual (find session "label").value "\"b\"" "the label after a reset whose build threw"
+
+                // A commit drops the knobs of the run before.
+                session.StageReset preview |> ignore
+                session.Commit ()
+                expectEqual (find session "count").value "0" "the count after the commit"
+                expectEqual (find session "label").value "\"a\"" "the label after the commit"
+                session.Run preview |> ignore
+                expect (obj.ReferenceEquals (counts.[4], counts.[3])) "the committed reset run keeps its signal")
+
         "a path whose type changed is created again from the new initial value",
         fun () ->
             withSession (fun _ session ->
