@@ -41,6 +41,28 @@ type internal Request =
     | Front
     /// <summary>Close the host.</summary>
     | Close
+    /// <summary>
+    /// A mouse event at <c>x</c>, <c>y</c> CSS pixels: <c>action</c> 0 move, 1 down or 2 up; <c>button</c> -1 none, 0
+    /// left, 1 middle or 2 right. A <c>leave</c> is the move to -1, -1 with no button.
+    /// </summary>
+    | Mouse of action: int * x: float * y: float * button: int * clicks: int * modifiers: int
+    /// <summary>A wheel turn at <c>x</c>, <c>y</c> by <c>dx</c>, <c>dy</c> CSS pixels, positive right and down.</summary>
+    | Wheel of x: float * y: float * dx: float * dy: float * modifiers: int
+    /// <summary>A key event: <c>action</c> 0 down, 1 up or 2 char.</summary>
+    | Key of action: int * key: string * code: string * text: string * modifiers: int * repeat: bool
+    /// <summary>The surface gained or lost the focus.</summary>
+    | Focus of bool
+    /// <summary>
+    /// An input method composition: <c>action</c> is <c>update</c>, <c>commit</c> or <c>cancel</c>, and <c>start</c> and
+    /// <c>finish</c> are the selection inside <c>text</c>.
+    /// </summary>
+    | Compose of action: string * text: string * start: int * finish: int
+    /// <summary>Paste the text.</summary>
+    | Paste of string
+    /// <summary>The editor drew the frame numbered so.</summary>
+    | Drawn of int
+    /// <summary>Make the next paint full.</summary>
+    | Repaint
     /// <summary>A message the host leaves unserved, and why.</summary>
     | Ignored of why: string
 
@@ -64,15 +86,27 @@ module internal PreviewMessage =
             | -1 -> version
             | i -> version.Substring (0, i)
 
-    /// <summary>The first message of a connection, for the host previewing the project file <c>project</c>.</summary>
-    let hello (project: string) : Protocol.Hello =
+    /// <summary>
+    /// The first message of a connection, for the host previewing the project file <c>project</c> on the surface
+    /// <c>surface</c>, <c>panel</c> or <c>window</c>.
+    /// </summary>
+    let hello (project: string) (surface: string) : Protocol.Hello =
         {|
             t = "hello"
             protocol = Protocol.version
             pid = Environment.ProcessId
             project = project
             ranvierView = ranvierView ()
+            surface = surface
         |}
+
+    /// <summary>The cursor the page shows, as a CSS cursor name.</summary>
+    let cursor (name: string) : Protocol.Cursor =
+        {| t = "cursor"; cursor = name |}
+
+    /// <summary>Text the page wrote to the clipboard.</summary>
+    let clipboard (text: string) : Protocol.Clipboard =
+        {| t = "clipboard"; text = text |}
 
     /// <summary>
     /// The status of a published reload report: <c>waiting</c> for the path <c>waiting</c>, <c>failed</c> for
@@ -210,6 +244,26 @@ module internal PreviewMessage =
                 let given (name: string) =
                     not (String.IsNullOrEmpty (text root name))
 
+                // A number field as an int, saturating at the int range; `missing` when absent or not a number.
+                let whole (name: string) (missing: int) =
+                    match root.TryGetProperty name with
+                    | true, value when value.ValueKind = JsonValueKind.Number ->
+                        let n = value.GetDouble ()
+
+                        if Double.IsNaN n then 0
+                        elif n >= 2147483647.0 then Int32.MaxValue
+                        elif n <= -2147483648.0 then Int32.MinValue
+                        else int n
+                    | _ -> missing
+
+                let flag (name: string) =
+                    match root.TryGetProperty name with
+                    | true, value -> value.ValueKind = JsonValueKind.True
+                    | _ -> false
+
+                let orEmpty (value: string) =
+                    if isNull value then "" else value
+
                 match text root "t" with
                 | "open" when given "key" -> Request.Open (text root "key", (if given "file" then text root "file" else ""))
                 | "set" when given "path" && not (isNull (knobValue root)) -> Request.Set (text root "path", knobValue root)
@@ -241,8 +295,46 @@ module internal PreviewMessage =
                     )
                 | "front" -> Request.Front
                 | "close" -> Request.Close
+                | "mouse" ->
+                    let modifiers = whole "modifiers" 0
+
+                    match text root "action" with
+                    | "move" -> Request.Mouse (0, number "x", number "y", whole "button" (-1), whole "clicks" 0, modifiers)
+                    | "down" -> Request.Mouse (1, number "x", number "y", whole "button" (-1), whole "clicks" 0, modifiers)
+                    | "up" -> Request.Mouse (2, number "x", number "y", whole "button" (-1), whole "clicks" 0, modifiers)
+                    | "leave" -> Request.Mouse (0, -1.0, -1.0, -1, 0, modifiers)
+                    | null -> Request.Ignored "mouse without the fields it needs"
+                    | action -> Request.Ignored $"the mouse action {action}"
+                | "wheel" -> Request.Wheel (number "x", number "y", number "dx", number "dy", whole "modifiers" 0)
+                | "key" ->
+                    let key action =
+                        Request.Key (
+                            action,
+                            orEmpty (text root "key"),
+                            orEmpty (text root "code"),
+                            orEmpty (text root "text"),
+                            whole "modifiers" 0,
+                            flag "repeat"
+                        )
+
+                    match text root "action" with
+                    | "down" -> key 0
+                    | "up" -> key 1
+                    | "char" -> key 2
+                    | null -> Request.Ignored "key without the fields it needs"
+                    | action -> Request.Ignored $"the key action {action}"
+                | "focus" -> Request.Focus (flag "focused")
+                | "compose" ->
+                    match text root "action" with
+                    | ("update" | "commit" | "cancel") as action ->
+                        Request.Compose (action, orEmpty (text root "text"), whole "start" 0, whole "end" 0)
+                    | null -> Request.Ignored "compose without the fields it needs"
+                    | action -> Request.Ignored $"the compose action {action}"
+                | "paste" when not (isNull (text root "text")) -> Request.Paste (text root "text")
+                | "drawn" when whole "seq" (-1) >= 0 -> Request.Drawn (whole "seq" 0)
+                | "repaint" -> Request.Repaint
                 | null -> Request.Ignored "a message without t"
-                | ("open" | "set" | "restore" | "resize") as t -> Request.Ignored $"{t} without the fields it needs"
+                | ("open" | "set" | "restore" | "resize" | "paste" | "drawn") as t -> Request.Ignored $"{t} without the fields it needs"
                 | t -> Request.Ignored $"the message {t}"
         with
         | :? JsonException as e -> Request.Ignored $"a message that is not JSON: {e.Message}"

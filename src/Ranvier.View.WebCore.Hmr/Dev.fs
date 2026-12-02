@@ -3462,7 +3462,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         match mode with
         | DevMode.Preview args ->
-            PreviewMessage.frame (PreviewMessage.hello args.Project)
+            PreviewMessage.frame (PreviewMessage.hello args.Project "window")
             :: Option.toList readyStatus
             @ (if lastStatus = readyStatus then
                    []
@@ -3497,6 +3497,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             | Request.Front -> onWindow (fun () -> window.Raise ())
             | Request.Close -> onWindow (fun () -> window.Close ())
             | Request.Ignored why -> onWindow (fun () -> sendNote $"request ignored: {why}")
+            // The input and flow-control requests belong to the panel surface; the window takes its input from the user.
+            | Request.Mouse _
+            | Request.Wheel _
+            | Request.Key _
+            | Request.Focus _
+            | Request.Compose _
+            | Request.Paste _
+            | Request.Drawn _
+            | Request.Repaint -> ()
 
     // -----------------------------------------------------------------------------------------------------------
     // Watching
