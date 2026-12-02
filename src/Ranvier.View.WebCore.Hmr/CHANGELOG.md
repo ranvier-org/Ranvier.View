@@ -1,5 +1,5 @@
 ---
-last_commit_released: e4c80d1bc844b933b3a90b6d164a21cc28fa17ed
+last_commit_released: 494fcb249df50d3b5773a3fba85c04532c43e619
 depends_on:
   - ../Ranvier.View.WebCore.Sdl/
   - ../Ranvier.View.Preview/
@@ -15,6 +15,14 @@ updaters:
 # Changelog
 
 This changelog is generated from conventional commits by [EasyBuild.ShipIt](https://github.com/easybuild-org/EasyBuild.ShipIt).
+
+## 0.4.0 - 2026-12-02
+
+### ⚡ Performance Improvements
+
+* *(hmr)* Take the preview's styles from the running app (#231) ([494fcb2](https://github.com/ranvier-org/Ranvier.View/commit/494fcb249df50d3b5773a3fba85c04532c43e619))
+
+<strong><small>[View changes on Github](https://github.com/ranvier-org/Ranvier.View/compare/e4c80d1bc844b933b3a90b6d164a21cc28fa17ed..494fcb249df50d3b5773a3fba85c04532c43e619)</small></strong>
 
 ## 0.3.0 - 2026-12-02
 
