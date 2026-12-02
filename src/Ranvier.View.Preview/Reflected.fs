@@ -17,9 +17,11 @@ open Ranvier.View.Template
 /// </summary>
 /// <remarks>
 /// The preview host replaces <c>resolver</c> with one that sees the newest FSI interaction. Each function's
-/// <c>typeName</c> is the full name of a type or a module as the source names it, with <c>.</c> between a namespace, a
-/// module and its members: <c>App.Cards.CardProps</c> for the type <c>CardProps</c> of the module <c>App.Cards</c>, and
-/// <c>App.Cards</c> for that module's own values and functions.
+/// <c>typeName</c> is the full name of a compiled type or module, with <c>.</c> between a namespace, a module and its
+/// members: <c>App.Cards.CardProps</c> for the type <c>CardProps</c> of the module <c>App.Cards</c>, and
+/// <c>App.Cards</c> for that module's own values and functions. A module that shares its name with a type compiles with
+/// the <c>Module</c> suffix, so its name is <c>App.CounterModule</c> beside a type <c>App.Counter</c>. A generic type
+/// definition is refused: <c>Reflected</c> builds closed types only.
 /// </remarks>
 module Reflected =
     let private statics =
@@ -100,6 +102,8 @@ module Reflected =
     let private typeOf (typeName: string) : Type =
         match resolver typeName with
         | null -> raise (InvalidOperationException (sprintf "No loaded type is named %s" typeName))
+        | t when t.ContainsGenericParameters ->
+            raise (InvalidOperationException (sprintf "%s is generic, and Reflected builds only closed types" typeName))
         | t -> t
 
     /// Runs the member and raises its own exception rather than a TargetInvocationException.
@@ -127,10 +131,27 @@ module Reflected =
     let private kindOf (value: obj) : string =
         if isNull value then "null" else value.GetType().Name
 
+    [<Sealed; AbstractClass>]
+    type private Probe =
+        static member Take<'T>(_: 'T) : unit = ()
+
+    /// Whether an argument of the type `t` takes `value` in a reflection call, as the members FSharp.Reflection calls take
+    /// their arguments: a number that widens to `t`, and null, are taken.
+    let private takes (t: Type) (value: obj) : bool =
+        isNull value
+        || t.IsInstanceOfType value
+        || (try
+                typeof<Probe>.GetMethod("Take", statics).MakeGenericMethod([| t |]).Invoke(null, [| value |])
+                |> ignore
+
+                true
+            with _ ->
+                false)
+
     /// What `make` builds from `values` for `fields`, the fields of `what`. FSharp.Reflection decides which values a
     /// field takes: a number that widens to the field's type, and null for a value type, are taken. Raises
-    /// InvalidOperationException with the fields when their number differs, and with the field that refused its value
-    /// when `make` throws.
+    /// InvalidOperationException with the fields when their number differs, and with the first field that refuses its
+    /// value when `make` throws.
     let private built (what: string) (fields: PropertyInfo[]) (values: obj[]) (make: unit -> obj) : obj =
         let listed =
             String.Join (
@@ -152,9 +173,7 @@ module Reflected =
 
             match
                 Array.zip fields values
-                |> Array.tryFind (fun (field, value) ->
-                    not (isNull value)
-                    && not (field.PropertyType.IsInstanceOfType value))
+                |> Array.tryFind (fun (field, value) -> not (takes field.PropertyType value))
             with
             | Some (field, value) ->
                 raise (
