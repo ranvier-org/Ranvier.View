@@ -1,0 +1,21 @@
+[
+  { "op": "expect", "selector": "#caption", "text": "caption one" },
+  { "op": "expect", "selector": "#tone", "text": "Plain" },
+
+  { "op": "edit", "name": "B1 a value and its dependent in a later file share one FSI evaluation", "file": "Lib.fs",
+    "find": "let suffix = \"one\"", "replace": "let suffix = \"two\"", "contains": "2 files in one FSI evaluation" },
+  { "op": "expect", "selector": "#caption", "text": "caption two" },
+
+  { "op": "edit", "name": "B2 a private type and a private value of it in the later file", "file": "App.fs",
+    "find": "let tone = Plain", "replace": "type private Mood =\n    | Calm\n\nlet private mood = Calm\n\nlet tone = Plain",
+    "contains": "whole-file eval" },
+  { "op": "expect", "selector": "#tone", "text": "Plain" },
+
+  { "op": "edit", "name": "B3 the shared evaluation fails on the private type, and the error names the later file", "file": "Lib.fs",
+    "find": "let suffix = \"two\"", "replace": "let suffix = \"three\"", "error": true,
+    "contains": "App.fs passed the check and FSI did not evaluate it" },
+
+  { "op": "revert", "name": "B4 both files back", "file": "Lib.fs", "more": [ { "file": "App.fs" } ] },
+  { "op": "expect", "selector": "#caption", "text": "caption one" },
+  { "op": "expect", "selector": "#tone", "text": "Plain" }
+]

@@ -56,6 +56,53 @@ module private Time =
     let now () =
         Stopwatch.GetTimestamp ()
 
+/// The host process's memory, cheap enough to read at every reload.
+module private Memory =
+    [<Struct; StructLayout(LayoutKind.Sequential)>]
+    type private Counters =
+        val mutable Cb: uint32
+        val mutable PageFaultCount: uint32
+        val mutable PeakWorkingSetSize: unativeint
+        val mutable WorkingSetSize: unativeint
+        val mutable QuotaPeakPagedPoolUsage: unativeint
+        val mutable QuotaPagedPoolUsage: unativeint
+        val mutable QuotaPeakNonPagedPoolUsage: unativeint
+        val mutable QuotaNonPagedPoolUsage: unativeint
+        val mutable PagefileUsage: unativeint
+        val mutable PeakPagefileUsage: unativeint
+        val mutable PrivateUsage: unativeint
+
+    [<DllImport("kernel32.dll", EntryPoint = "K32GetProcessMemoryInfo")>]
+    extern bool private getProcessMemoryInfo(nativeint proc, Counters& counters, uint32 cb)
+
+    /// The process's private bytes on Windows, as `private <n> MiB`, and its working set elsewhere, as
+    /// `working set <n> MiB`.
+    let note () =
+        let mib (bytes: int64) =
+            bytes / 1048576L
+
+        if OperatingSystem.IsWindows () then
+            let mutable counters = Counters ()
+            counters.Cb <- uint32 (Marshal.SizeOf<Counters>())
+
+            // -1 is the pseudo-handle of the current process.
+            if getProcessMemoryInfo (nativeint -1, &counters, counters.Cb) then
+                $"private {mib (int64 counters.PrivateUsage)} MiB"
+            else
+                $"working set {mib Environment.WorkingSet} MiB"
+        else
+            $"working set {mib Environment.WorkingSet} MiB"
+
+/// A file's shadow module to evaluate: the file, its module and declarations, and how each declaration binds.
+type private Shadow =
+    {
+        File: string
+        Module: string
+        Decls: Delivery.Declaration list
+        AliasOf: Delivery.Declaration -> string option
+        NestedOf: Delivery.Declaration -> Delivery.Nested
+    }
+
 type private Step =
     {
         op: string
@@ -232,6 +279,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let latestModule = Dictionary<string, string>()
     let baselined = HashSet<string>()
     let lazyBaseline = not (Array.contains "-nolazybaseline" argv)
+    /// Whether the shadow modules of a save, and its first-touch baselines, share FSI evaluations (see `maxBatch`).
+    let batching = not (Array.contains "-nobatch" argv)
+    /// The most files one FSI evaluation takes. FSI's later evaluations in the session slow down with the size of
+    /// the largest evaluations, faster than in proportion to their files: after evaluations of 60 files, a one-file
+    /// evaluation took about 9 times as long.
+    let maxBatch = 4
     let reports = ResizeArray<Report>()
     let reportArrived = new AutoResetEvent false
     let mutable seq = 0
@@ -891,7 +944,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         log (
             $"#{report.Seq} {report.Strategy} {report.Files}: {report.Path} | detect {report.DetectMs:F0} check {report.CheckMs:F0} "
-            + $"deliver {report.DeliverMs:F0} apply {report.ApplyMs:F1} total {report.TotalMs:F0} ms | {report.Detail}"
+            + $"deliver {report.DeliverMs:F0} apply {report.ApplyMs:F1} total {report.TotalMs:F0} ms | {report.Detail} | {Memory.note ()}"
         )
 
         window.Title <- $"{title} | HMR {report.Strategy}: {report.Path} in {report.TotalMs:F0} ms"
@@ -1058,6 +1111,38 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// The folder of the shadow modules.
     let shadowDir = Path.Combine (project.Dir, "obj", "hmr", "fine")
 
+    /// Writes the shadow module of a file, at the next generation, and returns its path and module name.
+    let writeShadow (s: Shadow) (abbreviations: (string * string) list) =
+        generation <- generation + 1
+        Directory.CreateDirectory shadowDir |> ignore
+
+        let shadow =
+            Path.Combine (shadowDir, $"{Path.GetFileNameWithoutExtension s.File}__hmr{generation}.fs")
+
+        File.WriteAllText (shadow, Delivery.shadowModule s.File s.Module generation s.Decls s.AliasOf s.NestedOf abbreviations)
+        shadow, $"{s.Module}__hmr{generation}"
+
+    /// Records a live shadow module that evaluated: the components it defines, the module that now holds each value
+    /// and nested module it evaluated, and the latest generation of the file's module.
+    let recordShadow (s: Shadow) (shadowModule: string) (components: (string * TemplateComponent) list) =
+        for (k, _) in components do
+            componentKeys.Add k |> ignore
+
+        for d in s.Decls do
+            let evaluated =
+                match d.Kind with
+                | "let" ->
+                    d.IsValue
+                    && not (isNull d.Name)
+                    && (s.AliasOf d).IsNone
+                | "module" -> s.NestedOf d = Delivery.Reevaluate
+                | _ -> false
+
+            if evaluated then
+                definedIn[struct (s.File, d.Name)] <- shadowModule
+
+        latestModule[s.Module] <- shadowModule
+
     /// Evaluates a file's lets and nested modules in a shadow module that opens the module already in use.
     let shadowLoad
         (f: string)
@@ -1068,37 +1153,81 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         (abbreviations: (string * string) list)
         (live: bool)
         =
-        generation <- generation + 1
-        Directory.CreateDirectory shadowDir |> ignore
+        let s =
+            {
+                File = f
+                Module = moduleName
+                Decls = decls
+                AliasOf = aliasOf
+                NestedOf = nestedOf
+            }
 
-        let shadow =
-            Path.Combine (shadowDir, $"{Path.GetFileNameWithoutExtension f}__hmr{generation}.fs")
-
-        File.WriteAllText (shadow, Delivery.shadowModule f moduleName generation decls aliasOf nestedOf abbreviations)
+        let shadow, shadowModule = writeShadow s abbreviations
         let result = fsi.Value.Load shadow
 
         match result with
-        | Ok e when live ->
-            for (k, _) in e.Components do
-                componentKeys.Add k |> ignore
-
-            for d in decls do
-                let evaluated =
-                    match d.Kind with
-                    | "let" ->
-                        d.IsValue
-                        && not (isNull d.Name)
-                        && (aliasOf d).IsNone
-                    | "module" -> nestedOf d = Delivery.Reevaluate
-                    | _ -> false
-
-                if evaluated then
-                    definedIn[struct (f, d.Name)] <- $"{moduleName}__hmr{generation}"
-
-            latestModule[moduleName] <- $"{moduleName}__hmr{generation}"
+        | Ok e when live -> recordShadow s shadowModule e.Components
         | _ -> ()
 
         result
+
+    /// A file's names for the modules that reloaded: each module whose latest generation is not the module itself.
+    let abbreviationsFor (latest: Dictionary<string, string>) (moduleName: string) =
+        [
+            for KeyValue (m, newest) in latest do
+                if m <> moduleName && newest <> m then
+                    yield (m, newest)
+        ]
+
+    /// Evaluates the shadow modules of several files as one FSI evaluation, in order, and returns each file's
+    /// components. Live shadow modules abbreviate the modules reloaded before them, the ones earlier in the list
+    /// included, as shadow modules evaluated one by one would. On an error the host's records stay as they were.
+    let shadowLoadAll (shadows: Shadow list) (live: bool) : Result<(Shadow * Delivery.Evaluated) list, string list> =
+        let latest = Dictionary<string, string>(latestModule)
+
+        let written =
+            [
+                for s in shadows do
+                    let abbreviations = if live then abbreviationsFor latest s.Module else []
+                    let path, shadowModule = writeShadow s abbreviations
+
+                    if live then
+                        latest[s.Module] <- shadowModule
+
+                    yield s, path, shadowModule
+            ]
+
+        match fsi.Value.LoadAll [ for (_, path, _) in written -> path ] with
+        | Ok e ->
+            // A component's key starts with the name of its file's module; the longest such name owns it.
+            let ownerOf (key: string) =
+                shadows
+                |> List.filter (fun s -> key.StartsWith (s.Module + "."))
+                |> List.sortByDescending _.Module.Length
+                |> List.tryHead
+                |> Option.map _.File
+
+            let share = e.EvalMs / float written.Length
+
+            Ok
+                [
+                    for (s, _, shadowModule) in written do
+                        let components =
+                            e.Components
+                            |> List.filter (fun (k, _) -> ownerOf k = Some s.File)
+
+                        if live then
+                            recordShadow s shadowModule components
+
+                        yield
+                            s,
+                            { e with
+                                Components = components
+                                Previews = []
+                                EvalMs = share
+                            }
+                ]
+        | Error errors -> Error errors
 
     /// The module that last evaluated a top-level value or nested module of a file.
     let liveModule (f: string) (moduleName: string) (name: string) =
@@ -1141,36 +1270,86 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
     let untouched = HashSet<string>()
 
-    /// The FSI baseline of one file, the first time it is touched: fingerprints of its mounted code as FSI
-    /// compiles it, so its first edit compares FSI output with FSI output (reloaded code always sits in another
-    /// assembly than the types it uses, so its IL never matches the app's own compile). It aliases as a reload
-    /// with no changed value does, or its closures' IL differs from the first edit's (an alias getter in place of
-    /// a static field).
-    let baselineOf (f: string) (text: string) =
-        if baselined.Add f then
-            match Delivery.declarations f text with
-            | Some (moduleName, decls) ->
-                match shadowLoad f moduleName decls (aliasOf f moduleName untouched) (nestedOf f moduleName untouched) [] false with
-                | Ok e ->
-                    use done' = new ManualResetEventSlim false
+    /// Window thread, waited for: registers the components of a baseline and takes their cells' fingerprints.
+    let rebaseline (components: (string * TemplateComponent) list) =
+        use done' = new ManualResetEventSlim false
 
-                    ui.Enqueue (fun () ->
-                        try
-                            for (k, d) in e.Components do
-                                registry.Alias (k, d)
+        ui.Enqueue (fun () ->
+            try
+                for (k, d) in components do
+                    registry.Alias (k, d)
 
-                            graph.Run (fun () ->
-                                for (k, d) in e.Components do
-                                    engine.Rebaseline (k, d) |> ignore)
-                        finally
-                            done'.Set ())
+                graph.Run (fun () ->
+                    for (k, d) in components do
+                        engine.Rebaseline (k, d) |> ignore)
+            finally
+                done'.Set ())
 
-                    done'.Wait ()
-                    Some e.EvalMs
-                | Error _ -> None
-            | None -> None
+        done'.Wait ()
+
+    /// The FSI baselines of the files a save touches for the first time, with the text each had before it, up to
+    /// `maxBatch` in one FSI evaluation; returns the milliseconds FSI took. A baseline holds fingerprints of a file's
+    /// mounted code as FSI compiles it, so its first edit compares FSI output with FSI output (reloaded code always
+    /// sits in another assembly than the types it uses, so its IL never matches the app's own compile). It aliases as
+    /// a reload with no changed value does, or its closures' IL differs from the first edit's (an alias getter in place
+    /// of a static field). The baseline of a file that fails to evaluate is skipped; when a shared evaluation fails, each
+    /// of its files is evaluated alone, and the milliseconds include the failed evaluation.
+    let baselineAll (files: (string * string) list) : float =
+        let shadows =
+            [
+                for (f, text) in files do
+                    if baselined.Add f then
+                        match Delivery.declarations f text with
+                        | Some (moduleName, decls) ->
+                            yield
+                                {
+                                    File = f
+                                    Module = moduleName
+                                    Decls = decls
+                                    AliasOf = aliasOf f moduleName untouched
+                                    NestedOf = nestedOf f moduleName untouched
+                                }
+                        | None -> ()
+            ]
+
+        let one (s: Shadow) =
+            match shadowLoad s.File s.Module s.Decls s.AliasOf s.NestedOf [] false with
+            | Ok e ->
+                rebaseline e.Components
+                e.EvalMs
+            | Error _ -> 0.0
+
+        shadows
+        |> List.chunkBySize maxBatch
+        |> List.sumBy (fun shadows ->
+            match shadows with
+            | _ :: _ :: _ when batching ->
+                let sw = Stopwatch.StartNew ()
+
+                match shadowLoadAll shadows false with
+                | Ok evaluated ->
+                    rebaseline (
+                        evaluated
+                        |> List.collect (fun (_, e) -> e.Components)
+                    )
+
+                    evaluated |> List.sumBy (fun (_, e) -> e.EvalMs)
+                | Error _ ->
+                    let failedMs = sw.Elapsed.TotalMilliseconds
+                    failedMs + (shadows |> List.sumBy one)
+            | _ -> shadows |> List.sumBy one)
+
+    /// ` (kept <names>)` for the public values a shadow module binds to their live module, or "".
+    let keptNote (decls: Delivery.Declaration list) (alias: Delivery.Declaration -> string option) =
+        let kept =
+            decls
+            |> List.filter (fun d -> d.Kind = "let" && (alias d).IsSome)
+            |> List.map _.Name
+
+        if kept.IsEmpty then
+            ""
         else
-            None
+            $" (kept {String.Join (',', kept)})"
 
     /// Evaluates one file: its lets and nested modules of lets in a shadow module, or the whole file when `whole`.
     /// `touched` holds the full names of the file's declarations that changed or that use a change.
@@ -1181,23 +1360,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             let nested = nestedOf f moduleName touched
 
             // A name from an earlier file means that file's latest generation, in an edited file as in a dependent.
-            let abbreviations =
-                [
-                    for KeyValue (m, latest) in latestModule do
-                        if m <> moduleName && latest <> m then
-                            yield (m, latest)
-                ]
-
-            let kept =
-                decls
-                |> List.filter (fun d -> d.Kind = "let" && (alias d).IsSome)
-                |> List.map _.Name
-
-            let note =
-                if kept.IsEmpty then
-                    ""
-                else
-                    $" (kept {String.Join (',', kept)})"
+            let abbreviations = abbreviationsFor latestModule moduleName
+            let note = keptNote decls alias
 
             match shadowLoad f moduleName decls alias nested abbreviations true with
             | Error _ when not abbreviations.IsEmpty ->
@@ -2004,50 +2168,117 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                 Restarting
             else
-                let mutable baselineMs = 0.0
                 let loads = ResizeArray<string * Result<Delivery.Evaluated, string list> * bool>()
                 let mutable failure: string list = []
 
-                for (f, own, uses) in plan do
+                let baselineMs =
+                    if lazyBaseline && not drift then
+                        baselineAll [ for (f, _, _) in plan -> f, applied[f] ]
+                    else
+                        0.0
+
+                let touchedOf (own: string list) (uses: string list) =
+                    HashSet<string>(
+                        own @ uses
+                        |> List.map (fun k -> k.Substring (0, k.LastIndexOf ':'))
+                    )
+
+                let record (f: string, own: string list, uses: string list) (load: Result<Delivery.Evaluated, string list>) (how: string) =
+                    let names (keys: string list) =
+                        String.Join (',', keys |> List.map shortKey |> List.truncate 4)
+
+                    let what =
+                        match own, uses with
+                        | [], [] -> "left stale by an earlier reload"
+                        | [], _ -> $"dependent {names uses}"
+                        | _, [] -> $"changed {names own}"
+                        | _ -> $"changed {names own}, dependent {names uses}"
+
+                    notes.Add $"{Path.GetFileName f}: {what}; {how}"
+                    loads.Add ((f, load, whole.Contains f))
+
+                    match load with
+                    | Error messages ->
+                        let specific =
+                            messages
+                            |> List.filter (fun m ->
+                                m
+                                <> "Operation could not be completed due to earlier error")
+
+                        failure <-
+                            $"{Path.GetFileName f} passed the check and FSI did not evaluate it ({how})"
+                            :: (if specific.IsEmpty then messages else specific)
+                    | Ok _ -> ()
+
+                let evaluateAlone (f: string, own: string list, uses: string list) =
                     if failure.IsEmpty then
-                        if lazyBaseline && not drift then
-                            match baselineOf f applied[f] with
-                            | Some ms -> baselineMs <- baselineMs + ms
-                            | None -> ()
+                        let load, how = evaluate f (textOf f) (touchedOf own uses) (whole.Contains f)
+                        record (f, own, uses) load how
 
-                        let touched =
-                            HashSet<string>(
-                                own @ uses
-                                |> List.map (fun k -> k.Substring (0, k.LastIndexOf ':'))
-                            )
+                // Consecutive files that reload as shadow modules share one FSI evaluation. When it fails, each file
+                // is evaluated alone, as without batching, so a failure names its file.
+                let runs =
+                    plan
+                    |> List.fold
+                        (fun runs ((f, _, _) as entry) ->
+                            let shadow =
+                                batching
+                                && not (whole.Contains f)
+                                && (parse f).IsSome
 
-                        let load, how = evaluate f (textOf f) touched (whole.Contains f)
+                            match runs with
+                            | (true, run) :: rest when shadow && List.length run < maxBatch -> (true, entry :: run) :: rest
+                            | _ -> (shadow, [ entry ]) :: runs)
+                        []
+                    |> List.rev
+                    |> List.map (fun (shadow, run) -> shadow, List.rev run)
 
-                        let names (keys: string list) =
-                            String.Join (',', keys |> List.map shortKey |> List.truncate 4)
+                let mutable batchedFiles = 0
+                let mutable batches = 0
 
-                        let what =
-                            match own, uses with
-                            | [], [] -> "left stale by an earlier reload"
-                            | [], _ -> $"dependent {names uses}"
-                            | _, [] -> $"changed {names own}"
-                            | _ -> $"changed {names own}, dependent {names uses}"
+                for (shadow, run) in runs do
+                    match run with
+                    | _ :: _ :: _ when shadow && failure.IsEmpty ->
+                        let shadows =
+                            [
+                                for (f, own, uses) in run do
+                                    let moduleName, decls = (parse f).Value
+                                    let touched = touchedOf own uses
 
-                        notes.Add $"{Path.GetFileName f}: {what}; {how}"
-                        loads.Add ((f, load, whole.Contains f))
+                                    yield
+                                        {
+                                            File = f
+                                            Module = moduleName
+                                            Decls = decls
+                                            AliasOf = aliasOf f moduleName touched
+                                            NestedOf = nestedOf f moduleName touched
+                                        }
+                            ]
 
-                        match load with
-                        | Error messages ->
-                            let specific =
-                                messages
-                                |> List.filter (fun m ->
-                                    m
-                                    <> "Operation could not be completed due to earlier error")
+                        let sw = Stopwatch.StartNew ()
 
-                            failure <-
-                                $"{Path.GetFileName f} passed the check and FSI did not evaluate it ({how})"
-                                :: (if specific.IsEmpty then messages else specific)
-                        | Ok _ -> ()
+                        match shadowLoadAll shadows true with
+                        | Ok evaluated ->
+                            for (entry, (s, e)) in List.zip run evaluated do
+                                record entry (Ok e) ("lets-only eval" + keptNote s.Decls s.AliasOf)
+
+                            batchedFiles <- batchedFiles + run.Length
+                            batches <- batches + 1
+                        | Error _ ->
+                            // Logged on its own line: the report of a save that then fails carries only its errors.
+                            log
+                                $"#{report.Seq} {run.Length} files failed as one FSI evaluation after {sw.Elapsed.TotalMilliseconds:F0} ms, so each is evaluated alone"
+
+                            for entry in run do
+                                evaluateAlone entry
+                    | _ ->
+                        for entry in run do
+                            evaluateAlone entry
+
+                if batches = 1 then
+                    notes.Add $"{batchedFiles} files in one FSI evaluation"
+                elif batches > 1 then
+                    notes.Add $"{batchedFiles} files in {batches} FSI evaluations"
 
                 if not failure.IsEmpty then
                     // Every file of this batch stays unapplied, so the next save delivers them again.
@@ -2989,6 +3220,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     parts.Add $"{drifted.Count} files newer than the build"
                     driftFiles <- List.ofSeq drifted
 
+        parts.Add (Memory.note ())
         let summary = String.Join (", ", parts)
         log $"ready for edits after {sw.Elapsed.TotalMilliseconds:F0} ms of warm-up ({summary})"
 

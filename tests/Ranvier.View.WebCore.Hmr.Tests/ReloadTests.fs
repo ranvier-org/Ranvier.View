@@ -12,6 +12,12 @@ let tests =
             testCase "an edit reaches the declarations that depend on it, in its file and in another"
             <| fun () -> Host.expectAllPassed (Host.run "dependents")
 
+            testCase "the files of a save share one FSI evaluation, and are evaluated alone when it fails"
+            <| fun () ->
+                let run = Host.run "batch"
+                Host.expectAllPassed run
+                Expect.stringContains run.Log "2 files failed as one FSI evaluation" "the failed evaluation, in the log"
+
             testCase "a new function and its use in a later file reload when saved together"
             <| fun () -> Host.expectAllPassed (Host.run "several-together")
 

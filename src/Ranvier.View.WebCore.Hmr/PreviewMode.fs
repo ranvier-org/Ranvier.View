@@ -72,7 +72,7 @@ let clampScale (scale: float) : float =
 let private valueFlags =
     set [ "-project"; "-props"; "-open"; "-pipe"; "-size"; "-bench" ]
 
-// The last three choose how the host takes its FSI baseline, for its own tests.
+// The last four choose how the host takes its FSI baseline and evaluates a save, for its own tests and measurements.
 let private switches =
     set
         [
@@ -83,6 +83,7 @@ let private switches =
             "-baseline"
             "-nobaseline"
             "-nolazybaseline"
+            "-nobatch"
         ]
 
 /// The first argument that is neither a flag nor a flag's value, or the value flag that ends the arguments.
