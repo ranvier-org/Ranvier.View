@@ -221,10 +221,12 @@ it ended the host before, and reloads go on once the file is back. A watched fol
 is watched again. The host reads sources without holding off an editor's save. A project file with a `Compile` item
 that is not a file on disk is refused at the start, with the item.
 
-A reload whose setup throws, and a props change whose setup throws, leave each instance on a live run of the setup it
-had, with the props it had: the view goes on following the instance's state, and the report is the exception's message.
-A source saved after the project compiled reloads once the host is ready; a save during the compile is the build's
-to repeat (see "Limits" under "Preview mode"). On Windows and macOS, a `Compile` item in another case than the file on disk reloads at the file's save.
+A reload whose setup throws, and a props change whose setup throws, leave each instance on a live
+run of the setup it had, with the props it had: the view goes on following the instance's state, and
+the report is the exception's message. A source saved after the project compiled reloads once the
+host is ready; a save during the compile is the build's to repeat (see "Limits" under "Preview
+mode"). On Windows and macOS, a `Compile` item in another case than the file on disk reloads at the
+file's save.
 
 ## Strategies
 

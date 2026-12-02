@@ -979,8 +979,8 @@ let private copyFolder (from: string) (into: string) =
         File.Copy (file, Path.Combine (into, Path.GetFileName file))
 
 /// Saves the counter's props file with the label "P" and, in the same batch, `Counter.fs` with an error, expects the
-/// batch to fail with `failed` in one report (whose log line holds `refused`), then undoes the error, and expects the props file's
-/// label in the knobs, without another save of the props file.
+/// batch to fail with `failed` in one report (whose log line holds `refused`), then undoes the error, and expects the
+/// props file's label in the knobs, without another save of the props file.
 let private expectDeferred (host: Host.Running) (editor: Editor) (refused: string) =
     let counter = Path.Combine (host.Lib, "Counter.fs")
     let original = File.ReadAllText counter
