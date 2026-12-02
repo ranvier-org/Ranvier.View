@@ -373,10 +373,11 @@ jobs:
         run: ./artifacts/native-aot/gpu-counter/Ranvier.NativeCounter.exe
 
   # macos-26: the osx-arm64 native package needs macOS 26 (decision G12).
+  # Off since 2026-12-02: macos-26 runners were not acquired. A patch turns both macOS jobs on again.
   webcore-macos:
     name: WebCore backend (macOS)
     needs: scope
-    if: needs.scope.outputs.full == 'true'
+    if: false && needs.scope.outputs.full == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -424,7 +425,7 @@ jobs:
   webcore-macos-gpu:
     name: WebCore Metal IOSurface (macOS, ${{ matrix.trace }})
     needs: scope
-    if: needs.scope.outputs.full == 'true'
+    if: false && needs.scope.outputs.full == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     strategy:
@@ -646,7 +647,8 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ needs.scope.result }} ${{ needs.views.result }} ${{ needs['analyzer-bootstrap'].result }} ${{ needs.analyze.result }} ${{ needs.webcore.result }} ${{ needs['native-api-browser'].result }} ${{ needs.packages.result }} ${{ needs.format.result }} ${{ needs.versioning.result }}
-          PLATFORM_RESULTS: ${{ needs['webcore-macos'].result }} ${{ needs['webcore-macos-gpu'].result }} ${{ needs['webcore-linux'].result }}
+          # webcore-macos and webcore-macos-gpu are off (see webcore-macos).
+          PLATFORM_RESULTS: ${{ needs['webcore-linux'].result }}
           LIGHT: ${{ needs.scope.outputs.full != 'true' }}
           GPU_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.gpu_runtime_version != '' }}
           GPU_RESULT: ${{ needs['webcore-gpu'].result }}
