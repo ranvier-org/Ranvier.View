@@ -1187,4 +1187,32 @@ let hardeningTests =
 
                 Host.expectExit 0 run
                 Host.expectAllPassed run
+
+            testCase "a props file that calls a project helper keeps its page through lets-only edits, and takes the helper after a whole-file one"
+            <| fun () ->
+                // The left label's default is what `PreviewLib.Later.labels` gives for a sample.
+                let prepare (scratch: string) =
+                    File.WriteAllText (
+                        Path.Combine (scratch, "props", "PreviewLib.Later.pair.fs"),
+                        "module RanvierPreview.PreviewLib_Later_pair\n\nopen Ranvier.View.Preview\n\n"
+                        + "let private sample: PreviewLib.Later.Pair =\n"
+                        + "    { Left = { Count = Unchecked.defaultof<_>; Label = \"a\" }\n"
+                        + "      Right = { Count = Unchecked.defaultof<_>; Label = \"b\" } }\n\n"
+                        + "let preview: Preview =\n"
+                        + "    Preview.create \"PreviewLib.Later.pair\" (fun p ->\n"
+                        + "        let props: PreviewLib.Later.Pair =\n"
+                        + "            { Left =\n"
+                        + "                { Count = p.Signal(\"left.count\", Knob.int, 0)\n"
+                        + "                  Label = p.Value(\"left.label\", Knob.string, PreviewLib.Later.labels sample) }\n"
+                        + "              Right =\n"
+                        + "                { Count = p.Signal(\"right.count\", Knob.int, 0)\n"
+                        + "                  Label = p.Value(\"right.label\", Knob.string, \"\") } }\n\n"
+                        + "        Preview.render PreviewLib.Later.pair props)\n"
+                    )
+
+                let run =
+                    Host.runPreviewWith [] (fun _ -> []) prepare "preview-props-helper" "PreviewLib.Later.pair"
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
         ]
