@@ -166,10 +166,10 @@ let private sha256Algorithm = Guid "8829d00f-11b8-4213-878b-770e8597ac16"
 let private sha1Algorithm = Guid "ff1816ec-aa5e-4d10-87f7-6f4963833460"
 
 /// <summary>
-/// Whether a source of the project in the folder <c>dir</c> holds other text than the build of the assembly at
-/// <c>assembly</c> compiled: its checksum differs from the one the build's portable PDB holds for it. Without such a PDB,
-/// whether the source was written after the assembly. False for a source the PDB does not list, and for a file that
-/// cannot be read.
+/// Whether a source of the project in the folder <c>dir</c> changed after the build of the assembly at
+/// <c>assembly</c>: its checksum differs from the one the build's portable PDB holds for it, or, without such a PDB, it
+/// was written after the assembly. The compiler takes the checksums when it writes the PDB, so a source saved while it
+/// compiled matches. False for a source the PDB does not list, and for a file that cannot be read.
 /// </summary>
 let internal differsFromBuild (assembly: string) (dir: string) : string -> bool =
     let documents =

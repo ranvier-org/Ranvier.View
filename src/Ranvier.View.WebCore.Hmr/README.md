@@ -122,8 +122,9 @@ mounts as soon as its props file loads, with the status `open: opened <key>, mou
 
 A preview whose build throws gives `failed` with the detail `the preview of <key> failed to build: <message>`, and a
 diagnostic of its props file at the line of the trace's frame in that file (line 1 when no frame is in it). A reload's
-other components are patched all the same, a save that evaluates nothing repeats the failure, and the open root takes
-the reload once its preview builds again. An open whose preview throws as it builds fails the same way, and while no
+other components are patched all the same. A save that evaluates nothing, and a save of another component's props file,
+repeat the failure until the preview builds or another component opens, and the open root takes the reload once its
+preview builds again. An open whose preview throws as it builds fails the same way, and while no
 component is open its key mounts once its props file loads and builds.
 
 ### Limits
@@ -147,10 +148,13 @@ component is open its key mounts once its props file loads and builds.
 - A named stylesheet reaches the file that declares it and the files that file's declarations use. When the checker
   cannot analyse that file (a file of one declaration, or a `module rec`), the stylesheet reaches that file alone, so a
   helper it uses in another file can be stale until that helper's file is evaluated.
-- A source whose text differs from the text the build compiled, as after a save during the build or the warm-up, reloads
-  once the host is `ready`, as if each of its declarations changed. The host compares each source with the checksum the
-  build's portable PDB holds for it. Without a PDB it compares the source's write time with the assembly's, which misses
-  a save made while the compiler ran: that edit then applies when its declaration changes again.
+- At its warm-up the host compares each source with the checksum the build's portable PDB holds for it, or, without a
+  PDB, the source's write time with the assembly's. The compiler takes those checksums when it writes the PDB, at the end
+  of the project's compile. So a source saved after the project compiled (while the rest of the build, the copy, the
+  host's start or its warm-up ran) is caught: it reloads once the host is `ready`, as if each of its declarations
+  changed. A source saved while the project compiles is not seen: the running code keeps the text the compiler read, and
+  a later edit of that source does not bring the earlier one in (the reload compares with the text on disk). The editor
+  that runs the build rebuilds when it saw a save during the compile.
 - A component instance of a class (an `ofClass` type, or a class that a setup returns) carries its signals across a
   reload, but a signal held in a private field of its base class starts over.
 - A reload that resets the state, held while the open props file fails, can keep the state instead when a knob change
@@ -219,8 +223,8 @@ that is not a file on disk is refused at the start, with the item.
 
 A reload whose setup throws, and a props change whose setup throws, leave each instance on a live run of the setup it
 had, with the props it had: the view goes on following the instance's state, and the report is the exception's message.
-A source whose text differs from the text the build compiled reloads once the host is ready (see "Limits" under
-"Preview mode"). On Windows and macOS, a `Compile` item in another case than the file on disk reloads at the file's save.
+A source saved after the project compiled reloads once the host is ready; a save during the compile is the build's
+to repeat (see "Limits" under "Preview mode"). On Windows and macOS, a `Compile` item in another case than the file on disk reloads at the file's save.
 
 ## Strategies
 

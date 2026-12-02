@@ -3019,8 +3019,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         then
                             drifted.Add f
                     | _ when f <> project.Entry && differs f ->
-                        // A save after the build read the file: which declarations the build compiled is unknown, so
-                        // each of them counts as changed.
+                        // A save after the build: which declarations the build compiled is unknown, so each of them
+                        // counts as changed.
                         appliedStamps[f] <-
                             onDisk
                             |> Array.map (fun stamp -> { stamp with Hash = "" })
