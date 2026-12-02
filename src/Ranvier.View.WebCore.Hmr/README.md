@@ -211,12 +211,17 @@ between rules of equal specificity. Without `-css`, the element stays empty.
 - **What stays.** The rules of a class no longer used stay. A class's name is a hash of its rules,
   so a stale rule matches nothing the project renders now.
 - **The log.** Each change of the element logs `styles: <count> classes, <added> added`.
-- **An older Ranvier.Css.View.** When the project's Ranvier.Css.View has no `AppliedStyles`, or
-  does not load, the host shows no classes and sends this note once:
+- **An older Ranvier.Css.View.** When the project's Ranvier.Css.View has no `AppliedStyles`, does
+  not load, or its log fails to read, the host shows no new classes and sends this note once:
 
   ```text
   styles: this project's Ranvier.Css.View does not report its styles to the preview; update Ranvier.Css.View to see them
   ```
+
+- **A class that does not render.** A class whose rules fail to render stays off the page, and the
+  classes taken with it go on. The status of the reload that applied it carries the note
+  `styles: the rules of <class> did not render: <message>`, or, for several classes,
+  `styles: the rules of <n> classes did not render; <class>: <message>`.
 
 ### Reports in app mode
 
