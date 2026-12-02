@@ -60,9 +60,12 @@ type Hello =
 /// window changed, as for a comment, or for a file left stale) or <c>open</c> (a component was opened), then
 /// <c>: </c> and the particulars.</description></item>
 /// <item><description><c>failed</c>: the change was refused, and the window keeps what it showed. <c>detail</c> is
-/// the reason on one line, and <c>diagnostics</c> holds the compiler's errors, if any.</description></item>
+/// the reason on one line, and <c>diagnostics</c> holds the errors, if any: the detail names an error by its file and
+/// position alone (<c>Counter.fs(25,15)</c>), and its text is in <c>diagnostics</c>. A props file whose preview throws
+/// as it builds gives a diagnostic of that file.</description></item>
 /// <item><description><c>waiting</c>: the open props file failed and is evaluated again after the next reload that
-/// applies. A client recognises it by <c>state</c>, not by <c>detail</c>.</description></item>
+/// applies; <c>diagnostics</c> holds its errors. A client recognises it by <c>state</c>, not by
+/// <c>detail</c>.</description></item>
 /// <item><description><c>restarting</c>: the host exits with code 3 after this status, for a change it cannot
 /// apply in place. <c>detail</c> is the reason.</description></item>
 /// </list>
@@ -79,7 +82,7 @@ type Hello =
 /// A status can repeat the one before it with a note after its <c>detail</c>, separated by <c>; </c>: styles that
 /// failed, a knob value the host rejected (<c>set &lt;path&gt;: &lt;reason&gt;</c>), a mount that reset the state
 /// (<c>state reset: &lt;reason&gt;</c>), or a request it ignored. The note leaves <c>state</c>, <c>ms</c> and
-/// <c>diagnostics</c> as they were.
+/// <c>diagnostics</c> as they were. A note before any other status repeats <c>ready</c>.
 /// </para>
 /// </remarks>
 type Status =
@@ -185,9 +188,11 @@ type Fault = {| t: string; message: string |}
 /// <c>key</c> with <c>.fs</c> appended.
 /// </summary>
 /// <remarks>
-/// The host answers with one status: <c>applied</c> with the detail <c>open: opened &lt;key&gt; in &lt;ms&gt; ms</c>,
-/// or <c>failed</c> with the reason, what stays in the window, and the errors of the props file in
-/// <c>diagnostics</c>. An open that first reloads files left stale sends the status of that reload before it.
+/// The host answers with one status: <c>applied</c> with the detail <c>open: opened &lt;key&gt;, mounted in &lt;ms&gt;
+/// ms</c>, where <c>&lt;ms&gt;</c> is the mount alone and the status's <c>ms</c> the whole open, or <c>failed</c> with
+/// the reason, what stays in the window, and the errors of the props file in <c>diagnostics</c>. An open that first
+/// reloads files left stale sends the status of that reload before it. While no component is open, a key whose open
+/// failed for its props file mounts once that file loads, with the same detail.
 /// </remarks>
 type Open =
     {|
@@ -231,7 +236,8 @@ type Restore =
 
 /// <summary>
 /// The extension resets the knobs to their defaults, with <c>t</c> = <c>reset</c>. The host mounts the component
-/// fresh, with its state reset, and says so in a status note.
+/// fresh, with its state reset, and says so in a status note. A reset whose build or mount fails leaves the component,
+/// its state and its knobs as they were, and the note says why.
 /// </summary>
 type Reset = {| t: string |}
 
@@ -240,8 +246,9 @@ type Reset = {| t: string |}
 /// <c>scale</c>, with <c>t</c> = <c>resize</c>.
 /// </summary>
 /// <remarks>
-/// The native host brings each side into 16..8192 and sizes its window's page to it. It ignores <c>scale</c>: its
-/// window keeps the scale of the display it is on.
+/// The native host brings each side into 16..8192, and to at most 8192 device pixels on a display that scales, and
+/// sizes its window's page to it. It ignores <c>scale</c>: its window keeps the scale of the display it is on. A
+/// resize without a <c>width</c> and a <c>height</c> of at least 1 gets a note.
 /// </remarks>
 type Resize =
     {|
