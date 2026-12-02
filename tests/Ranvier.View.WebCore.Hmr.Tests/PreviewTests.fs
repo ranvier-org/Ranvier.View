@@ -1016,6 +1016,47 @@ let hardeningTests =
                 finally
                     Directory.Delete (dir, true)
 
+            testCase "the read cache reads a file again when its write time or length moves, and always when it was just written"
+            <| fun () ->
+                let dir = Directory.CreateTempSubdirectory("ranvier-preview-cache").FullName
+                let file = Path.Combine (dir, "Cached.fs")
+
+                let write (text: string) (at: DateTime) =
+                    File.WriteAllText (file, text)
+                    File.SetLastWriteTimeUtc (file, at)
+
+                try
+                    let cache = Files.ReadCache (TimeSpan.FromSeconds 2.0)
+                    let old = DateTime.UtcNow.AddHours -1.0
+
+                    write "module A" old
+                    Expect.equal (cache.Text file) "module A" "the first read"
+                    write "module B" old
+                    Expect.equal (cache.Text file) "module A" "the same write time and length: the text last read"
+                    write "module CC" old
+                    Expect.equal (cache.Text file) "module CC" "another length"
+                    write "module DD" (old.AddSeconds 1.0)
+                    Expect.equal (cache.Text file) "module DD" "another write time"
+
+                    // A same-length save within one tick of the file system's clock keeps the write time and length.
+                    let now = DateTime.UtcNow
+                    write "module EE" now
+                    Expect.equal (cache.Text file) "module EE" "a file written just before its read"
+                    write "module FF" now
+                    Expect.equal (cache.Text file) "module FF" "is read again"
+
+                    File.Delete file
+
+                    Expect.throwsT<FileNotFoundException> (fun () -> cache.Text file |> ignore) "a file that is gone"
+
+                    Expect.throwsT<DirectoryNotFoundException>
+                        (fun () ->
+                            cache.Text (Path.Combine (dir, "Gone", "A.fs"))
+                            |> ignore)
+                        "a folder that is gone"
+                finally
+                    Directory.Delete (dir, true)
+
             testCase "a props folder that is not on disk has no props files"
             <| fun () ->
                 let dir =

@@ -362,6 +362,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let readText (f: string) =
         Files.readText f
 
+    /// Worker thread: the text of each file on disk, read again once the file's write time or length moves. Two seconds
+    /// cover the coarsest clock of a file system (FAT's).
+    let fileTexts = Files.ReadCache (TimeSpan.FromSeconds 2.0)
+
     /// Runs `f` on the window thread and waits for its result.
     let onUi (f: unit -> 'T) : 'T =
         let result = TaskCompletionSourceSlim<'T>()
@@ -1389,13 +1393,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                | ProjectSaved -> false)
         || (try
                 project.Sources
-                |> List.exists (fun f -> f <> project.Entry && readText f <> applied[f])
+                |> List.exists (fun f ->
+                    f <> project.Entry
+                    && fileTexts.Text f <> applied[f])
                 || (match mode with
                     | DevMode.Preview args ->
                         PreviewMode.propsFiles args.Props
                         |> List.exists (fun f ->
                             match lastText.TryGetValue f with
-                            | true, text -> readText f <> text
+                            | true, text -> fileTexts.Text f <> text
                             | _ -> true)
                     | DevMode.App _ -> false)
             with :? IOException ->
@@ -1740,10 +1746,19 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// In preview mode, the files after the open component's file stay stale, the props files of the batch, the waiting
     /// ones and the open one are evaluated after the reload, and the open root takes the new props. An evaluation that
     /// FSI fails after the check passed is a restart. `openKey` is the open component's key when the batch began, or the
-    /// key an open is for, when `opening`; an open's batch leaves the open root as it is.
-    let deliverFine (report: Report) (files: string list) (drift: bool) (batchProps: string list) (openKey: string) (opening: bool) : Delivered =
+    /// key an open is for, when `opening`; an open's batch leaves the open root as it is. `held` maps files to the texts
+    /// the batch read, which the reload uses as their texts.
+    let deliverFine
+        (report: Report)
+        (files: string list)
+        (held: IReadOnlyDictionary<string, string>)
+        (drift: bool)
+        (batchProps: string list)
+        (openKey: string)
+        (opening: bool)
+        : Delivered =
         let notes = ResizeArray<string>()
-        let texts = Dictionary<string, string>()
+        let texts = Dictionary<string, string>(held)
         let fresh = Dictionary<string, Stamps.Stamp array>()
         let changedKeys = Dictionary<string, string list>()
         let changedSet = HashSet<struct (string * string)>()
@@ -1752,7 +1767,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             match texts.TryGetValue f with
             | true, text -> text
             | _ ->
-                let text = readText f
+                let text = fileTexts.Text f
                 texts[f] <- text
                 text
 
@@ -2645,7 +2660,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                 let delivered =
                     try
-                        deliverFine report stale false [ propsFile ] key true
+                        deliverFine report stale Map.empty false [ propsFile ] key true
                     with e ->
                         crash report e
                         Refused
@@ -2746,7 +2761,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
     let processBatch (files: string list) (startedAt: int64) =
         let detected = Time.now ()
-        let read = readText
+        // The texts the batch read, which its reload uses: each file of the batch is read once.
+        let held = Dictionary<string, string>()
+
+        let read (f: string) =
+            match held.TryGetValue f with
+            | true, text -> text
+            | _ ->
+                let text = readText f
+                held[f] <- text
+                text
+
         // The component open when the batch began; an open that lands during the batch leaves its root behind.
         let openKey = rootKey
 
@@ -2835,6 +2860,16 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
             let entryChanged = List.contains project.Entry changed
 
+            // A source's text: a file of the batch as the batch read it, and another file as last read, unless its write
+            // time or length moved since.
+            let current (f: string) =
+                match held.TryGetValue f with
+                | true, text -> text
+                | _ ->
+                    let text = fileTexts.Text f
+                    held[f] <- text
+                    text
+
             // Fine delivers the saved files and every file whose text differs from the text last applied, so a file
             // whose reload failed goes again with the save that repairs it.
             let deliver =
@@ -2843,7 +2878,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     project.Sources
                     |> List.filter (fun f ->
                         f <> project.Entry
-                        && (List.contains f changed || read f <> applied[f]))
+                        && (List.contains f changed || current f <> applied[f]))
                 | _ ->
                     changed
                     |> List.filter (fun f -> f <> project.Entry)
@@ -2877,7 +2912,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     | Alc -> deliverAlc report
                     | Fsi -> deliverFsi report deliver
                     | Fine ->
-                        deliverFine report deliver false propsChanged openKey false
+                        deliverFine report deliver held false propsChanged openKey false
                         |> ignore)
         elif not propsChanged.IsEmpty then
             // Preview mode: the open props file can now reach files through its stylesheets, which earlier reloads left
@@ -2899,7 +2934,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     |> ignore)
             else
                 deliverOrFail report (fun () ->
-                    deliverFine report stale false propsChanged openKey false
+                    deliverFine report stale held false propsChanged openKey false
                     |> ignore)
 
     let warm () =
@@ -3020,7 +3055,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 let differs = Delivery.differsFromBuild built.Location project.Dir
 
                 for f in project.Sources do
-                    let onDisk = Stamps.ofFile stampContext.Value f
+                    let onDisk = Stamps.ofText stampContext.Value f (fileTexts.Text f)
 
                     match embedded.TryGetValue (Path.GetFileName f) with
                     | true, stamps ->
@@ -3129,7 +3164,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                             Started = Time.now ()
                         }
 
-                    deliverFine report driftFiles true [] rootKey false
+                    deliverFine report driftFiles Map.empty true [] rootKey false
                     |> ignore)
 
             ready <- true
