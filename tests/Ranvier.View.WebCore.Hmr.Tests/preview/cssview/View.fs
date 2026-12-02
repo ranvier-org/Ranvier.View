@@ -20,7 +20,13 @@ module AppliedStyles =
                 log.Add definition)
 
     /// <summary>The number of distinct classes applied so far.</summary>
+    /// <exception cref="T:System.InvalidOperationException">
+    /// The variable <c>RANVIER_CSS_VIEW_STUB_COUNT_THROWS</c> is <c>1</c>, for the tests of a log that cannot be read.
+    /// </exception>
     let count () =
+        if System.Environment.GetEnvironmentVariable "RANVIER_CSS_VIEW_STUB_COUNT_THROWS" = "1" then
+            invalidOp "the stand-in's count throws"
+
         lock gate (fun () -> log.Count)
 
     /// <summary>The definitions applied after the first <c>count</c>, in order of first application.</summary>

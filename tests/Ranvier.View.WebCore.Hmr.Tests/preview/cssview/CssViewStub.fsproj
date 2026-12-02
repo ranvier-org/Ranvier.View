@@ -4,6 +4,8 @@
     `Ranvier.Css.View.AppliedStyles` (`count`, `after`), the record `Ranvier.Css.StyleDefinition` and
     `Ranvier.Css.Stylesheet.render`. `CssView.className` logs a class where it builds parts, as the package does. The
     real package keeps the last two in its dependency Ranvier.Css; the host finds them through the type of `after`.
+    For the tests of failures, `render` throws on a rule that declares `x-render-throws`, and `count` throws while the
+    variable RANVIER_CSS_VIEW_STUB_COUNT_THROWS is `1`.
     -->
     <PropertyGroup>
         <OutputType>Library</OutputType>
