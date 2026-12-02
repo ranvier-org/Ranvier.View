@@ -76,6 +76,8 @@ type private Step =
         times: int
         value: int
         error: bool
+        /// An edit sets the file's write time back to its time before the save, as a tool that restores it does.
+        keepTime: bool
         /// Further files an edit writes or a revert restores with `file`: (file, find, replace).
         more: (string * string * string) list
         /// The component an `open` mounts.
@@ -1425,7 +1427,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let evaluateOne (repoint: bool) (statusOf: string list -> PreviewMode.PropsStatus) (f: string) : Result<Preview, string list> option =
         match
             (try
-                Some (readText f)
+                Some (fileTexts.Read f)
              with
              | :? FileNotFoundException
              | :? DirectoryNotFoundException -> None)
@@ -2761,14 +2763,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
     let processBatch (files: string list) (startedAt: int64) =
         let detected = Time.now ()
-        // The texts the batch read, which its reload uses: each file of the batch is read once.
+        // The texts the batch read, which its reload uses: each file of the batch is read once, through `fileTexts`, which
+        // keeps that text.
         let held = Dictionary<string, string>()
 
         let read (f: string) =
             match held.TryGetValue f with
             | true, text -> text
             | _ ->
-                let text = readText f
+                let text = fileTexts.Read f
                 held[f] <- text
                 text
 
@@ -3470,6 +3473,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                             times = num "times"
                             value = num "value"
                             error = flag "error"
+                            keepTime = flag "keepTime"
                             key = str "key"
                             path = str "path"
                             json =
@@ -3618,7 +3622,11 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         ]
 
                     let since = lock reports (fun () -> reports.Count |> fun _ -> seq)
+                    let writtenBefore = File.GetLastWriteTimeUtc file
                     File.WriteAllText (file, next)
+
+                    if step.keepTime then
+                        File.SetLastWriteTimeUtc (file, writtenBefore)
 
                     for (other, text) in others do
                         File.WriteAllText (other, text)

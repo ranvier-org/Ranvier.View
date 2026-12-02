@@ -1016,7 +1016,7 @@ let hardeningTests =
                 finally
                     Directory.Delete (dir, true)
 
-            testCase "the read cache reads a file again when its write time or length moves, and always when it was just written"
+            testCase "the read cache reads a file again when its write time or length moves or Read asks, and always when it was just written"
             <| fun () ->
                 let dir = Directory.CreateTempSubdirectory("ranvier-preview-cache").FullName
                 let file = Path.Combine (dir, "Cached.fs")
@@ -1026,13 +1026,17 @@ let hardeningTests =
                     File.SetLastWriteTimeUtc (file, at)
 
                 try
-                    let cache = Files.ReadCache (TimeSpan.FromSeconds 2.0)
+                    // Five minutes: a write an hour old is kept, and a write just before a read is not, however long
+                    // the test is held up between them.
+                    let cache = Files.ReadCache (TimeSpan.FromMinutes 5.0)
                     let old = DateTime.UtcNow.AddHours -1.0
 
                     write "module A" old
                     Expect.equal (cache.Text file) "module A" "the first read"
                     write "module B" old
                     Expect.equal (cache.Text file) "module A" "the same write time and length: the text last read"
+                    Expect.equal (cache.Read file) "module B" "Read reads the file"
+                    Expect.equal (cache.Text file) "module B" "and keeps the text it read"
                     write "module CC" old
                     Expect.equal (cache.Text file) "module CC" "another length"
                     write "module DD" (old.AddSeconds 1.0)
@@ -1056,6 +1060,23 @@ let hardeningTests =
                         "a folder that is gone"
                 finally
                     Directory.Delete (dir, true)
+
+            testCase "a save that keeps a file's write time and length stays applied through the next save of another file"
+            <| fun () ->
+                // The counter's file was written an hour before the host starts, so the warm-up keeps its text.
+                let prepare (scratch: string) =
+                    File.SetLastWriteTimeUtc (Path.Combine (scratch, "lib", "Counter.fs"), DateTime.UtcNow.AddHours -1.0)
+
+                let run = Host.runPreviewWith [] (fun _ -> []) prepare "preview-keep-time" Counter
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+
+                let later =
+                    run.Steps
+                    |> List.find (fun s -> s.Name.StartsWith "K2")
+
+                Expect.isFalse (later.Detail.Contains "Counter.fs: changed") $"the later save evaluates nothing of Counter.fs: {later.Detail}"
 
             testCase "a props folder that is not on disk has no props files"
             <| fun () ->
