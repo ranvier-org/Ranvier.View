@@ -530,16 +530,38 @@ let modeTests =
                     Expect.equal args.Pipe (Some "ranvier-preview-0") "pipe"
                 | Error reason -> failtest reason
 
-            testCase "parse takes -panel, beside -hidden and -software"
+            testCase "parse takes -panel with -pipe, beside -hidden and -software"
             <| fun () ->
                 use project = new TempProject ()
                 let fsproj, dir = project.Paths
 
-                match PreviewMode.parse [| "-project"; fsproj; "-props"; dir; "-panel"; "-hidden"; "-software" |] with
+                match
+                    PreviewMode.parse
+                        [|
+                            "-project"
+                            fsproj
+                            "-props"
+                            dir
+                            "-pipe"
+                            "ranvier-preview-0"
+                            "-panel"
+                            "-hidden"
+                            "-software"
+                        |]
+                with
                 | Ok args -> Expect.equal (args.Width, args.Height) (480, 640) "the default size"
                 | Error reason -> failtest reason
 
                 Expect.stringContains PreviewMode.usage "[-panel]" "the usage names -panel"
+
+            testCase "parse refuses -panel without -pipe"
+            <| fun () ->
+                use project = new TempProject ()
+                let fsproj, dir = project.Paths
+
+                match PreviewMode.parse [| "-project"; fsproj; "-props"; dir; "-panel" |] with
+                | Ok _ -> failtest "-panel without -pipe parsed"
+                | Error reason -> Expect.stringContains reason "-panel needs -pipe" "the reason"
 
             testCase "parse names what is missing or malformed"
             <| fun () ->

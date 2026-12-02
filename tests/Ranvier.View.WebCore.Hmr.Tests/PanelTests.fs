@@ -7,6 +7,7 @@ open System.Collections.Concurrent
 open System.Diagnostics
 open System.Globalization
 open System.IO.Pipes
+open System.Runtime.ExceptionServices
 open System.Text.Json
 open System.Threading
 open Expecto
@@ -436,6 +437,26 @@ let private isText (value: string) (message: Message) =
         && document.RootElement.GetString () = value
     | _ -> false
 
+/// Runs `body` on a thread of its own with the stack WebKit needs, the page host's thread, and rethrows its failure.
+let private onHostThread (body: unit -> unit) =
+    let mutable failure: ExceptionDispatchInfo = null
+
+    let thread =
+        Thread (
+            (fun () ->
+                try
+                    body ()
+                with e ->
+                    failure <- ExceptionDispatchInfo.Capture e),
+            64 * 1024 * 1024
+        )
+
+    thread.Start ()
+    thread.Join ()
+
+    if not (isNull failure) then
+        failure.Throw ()
+
 /// Whether the frame's rectangle holds the device pixels from `x0`, `y0` to `x1`, `y1`.
 let private covers (x0: int, y0: int, x1: int, y1: int) (message: Message) =
     match message with
@@ -505,6 +526,28 @@ let tests =
                     (List.map PanelInput.pixel [ 40.7; 40.0; -1.0; -0.5; 1e12; -1e12 ])
                     [ 40; 40; -1; -1; Int32.MaxValue; Int32.MinValue ]
                     "rounded down, and held to the int range"
+
+            testCase "a paste's text reaches a focused field within the paste, and a Control+V after it pastes nothing"
+            <| fun () ->
+                onHostThread (fun () ->
+                    use surface =
+                        new PanelSurface (240, 180, (fun _ _ -> ()), (fun () -> 0), (fun () -> false))
+
+                    let host = surface.Host
+
+                    let field =
+                        unbox<Ranvier.Dom.HTMLTextAreaElement>(host.Document.createElement "textarea")
+
+                    host.Document.body.appendChild field |> ignore
+                    host.SetFocused true
+                    field.focus ()
+
+                    surface.Input (Request.Paste "xy")
+                    Expect.equal field.value "xy" "the text, read while the paste shortcut's keys run"
+
+                    surface.Input (Request.Key (0, "v", "KeyV", "", PanelInput.pasteModifier, false))
+                    surface.Input (Request.Key (1, "v", "KeyV", "", PanelInput.pasteModifier, false))
+                    Expect.equal field.value "xy" "the field after a Control+V that follows the paste")
 
             testCase
                 "with -panel, hello says panel, the first frame after ready is full at -size and scale 1, a resize gives a full frame at its size and scale, and a reconnect starts again at 1"

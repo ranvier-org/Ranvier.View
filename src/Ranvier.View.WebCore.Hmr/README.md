@@ -56,7 +56,7 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value or function, with the module's compiled name (`CounterModule` for a module beside a type `Counter`), or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
 | `-pipe <name>` | The named pipe to the editor (see "The pipe"). |
 | `-css` | Puts the CSS of the classes the project's templates apply on the page (see "Styles"). |
-| `-panel` | Opens no window: the page streams to the editor's panel through the pipe, and the panel's input comes back to it (see "The panel"). `-hidden` and `-software` are then ignored. |
+| `-panel` | Opens no window: the page streams to the editor's panel through the pipe, and the panel's input comes back to it (see "The panel"). It needs `-pipe`. `-hidden` and `-software` are then ignored. |
 | `-size <w>x<h>` | The page's size in CSS pixels. The default is `480x640`. Each side is brought into 16..8192, and so is each side of a `resize` the editor sends. A window also keeps each side to at most 8192 device pixels on a display that scales; the panel lowers its scale instead (see "The panel"). |
 | `-hidden` | Keeps the window off screen, for tests. |
 | `-software` | Renders with the software renderer, for tests on a machine without a GPU. |
@@ -211,7 +211,8 @@ image for the editor's panel, and takes the panel's input. `hello` says `surface
   first frame can come before the status of the component `-open` names.
 
 - **How many.** At most 2 frames wait for the editor's `drawn` with their number. While 2 wait,
-  the host goes on painting, and what it painted joins into the next frame. `repaint` makes the
+  the host runs no frame of the page and paints nothing; its timers and posted work still run. The
+  next frame, after a `drawn`, covers everything the page changed meanwhile. `repaint` makes the
   next frame whole and sends it without waiting for `drawn`.
 
 - **Scale.** `resize` sets the page's size in CSS pixels and its device scale. When a whole frame at
@@ -244,7 +245,9 @@ A host with a window answers each of these requests with the note
 
 - `cursor` carries the CSS name of the page's cursor when it changes after input or a frame, and
   once after a connection's first frame. An image cursor is `default`.
-- `clipboard` carries the text the page copies or cuts. A paste in the page reads the last `paste`.
+- `clipboard` carries the text the page copies or cuts. The paste shortcut that a `paste` presses
+  reads its `text`; any other paste in the page reads an empty clipboard.
+- A WebCore without the clipboard feature logs it at the start, and copy and paste then do nothing.
 
 ### Styles
 

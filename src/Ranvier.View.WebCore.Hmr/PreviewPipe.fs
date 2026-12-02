@@ -11,12 +11,7 @@ open System.IO.Pipes
 open System.Reflection
 open System.Text.Json
 open System.Threading
-open Microsoft.FSharp.NativeInterop
-open SDL
 open Ranvier.View.Preview
-open Ranvier.View.WebCore.Sdl
-
-#nowarn "9"
 
 /// <summary>A request of the editor.</summary>
 [<RequireQualifiedAccess>]

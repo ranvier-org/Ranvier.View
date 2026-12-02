@@ -4488,10 +4488,11 @@ type Dev =
     /// </summary>
     /// <remarks>
     /// Flags: <c>-project &lt;fsproj&gt;</c> and <c>-props &lt;dir&gt;</c>, both required; <c>-open &lt;key&gt;</c>;
-    /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-panel</c>, which opens no window, streams the page to the editor
-    /// through the pipe as frames of pixels, and passes the editor's input to the page; <c>-size &lt;w&gt;x&lt;h&gt;</c>,
-    /// 480x640 by default; and <c>-hidden</c>, <c>-software</c>, <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as
-    /// under <c>Dev.Run</c>. <c>-panel</c> makes the host ignore <c>-hidden</c> and <c>-software</c>.
+    /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-panel</c>, which needs <c>-pipe</c>, opens no window, streams the page
+    /// to the editor through the pipe as frames of pixels, and passes the editor's input to the page;
+    /// <c>-size &lt;w&gt;x&lt;h&gt;</c>, 480x640 by default; and <c>-hidden</c>, <c>-software</c>,
+    /// <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as under <c>Dev.Run</c>. <c>-panel</c> makes the host ignore
+    /// <c>-hidden</c> and <c>-software</c>.
     /// </remarks>
     /// <returns>
     /// 0 when the window closes, 3 when an edit needs a restart (<c>Dev.RestartExitCode</c>), and 2
