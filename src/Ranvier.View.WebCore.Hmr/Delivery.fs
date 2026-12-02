@@ -469,15 +469,27 @@ type FsiDelivery(project: Project) =
 
             sw.Elapsed.TotalMilliseconds)
 
-    member _.Load(path: string) : Result<Evaluated, string list> =
+    member this.Load(path: string) : Result<Evaluated, string list> =
+        this.LoadAll [ path ]
+
+    /// <summary>
+    /// Evaluates the files as one FSI interaction, in order: each file reaches the names of the files before it. The
+    /// result holds the components of every file, and an error in any file fails the interaction as a whole.
+    /// </summary>
+    member _.LoadAll(paths: string list) : Result<Evaluated, string list> =
         lock gate (fun () ->
             let sw = Stopwatch.StartNew ()
 
             let before =
                 HashSet<Assembly>(AppDomain.CurrentDomain.GetAssemblies (), HashIdentity.Reference)
 
+            let quoted =
+                paths
+                |> List.map (fun p -> $"@\"{p}\"")
+                |> String.concat " "
+
             let result, diagnostics =
-                session.Value.EvalInteractionNonThrowing ($"#load @\"{path}\"")
+                session.Value.EvalInteractionNonThrowing ($"#load {quoted}")
 
             let ms = sw.Elapsed.TotalMilliseconds
 

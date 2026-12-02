@@ -62,6 +62,7 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | `-bench <json>` | Plays the scenario of edits, clicks and expectations in the file, writes its results beside it, and closes. |
 | `-nochecker` | Reloads without the checker: only the saved files are evaluated (see "What a save reloads"). |
 | `-baseline`, `-nobaseline`, `-nolazybaseline` | For the host's own tests: take the FSI baseline of every file at the start (a preview takes none, since each file is baselined at its first edit, and so does a build the dev compiler stamped), take none, or skip the baseline a file gets at its first edit. |
+| `-nobatch` | For the host's own tests and measurements: evaluate each file of a save in its own FSI evaluation (see "What a save reloads"). |
 
 The host refuses an argument that is not one of these flags or a flag's value. `-props` names a folder of props files
 alone: the project's folder, a folder that holds it, and a folder that holds one of its sources are refused. The
@@ -260,8 +261,17 @@ An edit with compile errors never reloads; the next passing save is compared wit
 
 ## What a save reloads
 
-Under `fine`, each save prints one line: `[hmr] #n fine <files>: <outcome> | <timings> | <what was evaluated>`. The
-outcome is `patch`, `unchanged`, `fallback-remount`, `error` or `restart`.
+Under `fine`, each save prints one line: `[hmr] #n fine <files>: <outcome> | <timings> | <what was evaluated> |
+<memory>`. The outcome is `patch`, `unchanged`, `fallback-remount`, `error` or `restart`. The memory is the
+host's private bytes on Windows (`private 812 MiB`) and its working set elsewhere (`working set 812 MiB`);
+the `ready` line ends with the same figure.
+
+The files of a save that reload as shadow modules (their `let`s, not the whole file) are evaluated together,
+up to four in one FSI evaluation, and the line notes `60 files in 15 FSI evaluations`. Larger evaluations
+slow down every later evaluation of the session. When an evaluation fails, each of its files is evaluated
+alone, so an error names its file, and a line before the save's reads `[hmr] #n 4 files failed as one FSI
+evaluation after 412 ms, so each is evaluated alone`. The FSI baselines of the files a save touches for the
+first time are evaluated together in the same way.
 
 | Edit | Outcome |
 | --- | --- |
