@@ -1,0 +1,12 @@
+[
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 1" },
+  { "op": "edit", "name": "T1 the setup throws for the props it has", "file": "Members.fs", "error": true, "contains": "setup broke",
+    "find": "Title = (if props.Title = \"\" then \"Board\" else props.Title)",
+    "replace": "Title = (if props.Start = 0 then failwith \"setup broke\" else props.Title)" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 1" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 2" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 3" }
+]

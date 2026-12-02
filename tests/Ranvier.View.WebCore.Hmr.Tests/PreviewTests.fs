@@ -1215,4 +1215,10 @@ let hardeningTests =
 
                 Host.expectExit 0 run
                 Host.expectAllPassed run
+
+            testCase "a knob value the setup refuses leaves the view following the clicks of its instance"
+            <| fun () -> expectPreview "preview-knob-throw" "PreviewLib.Members.Board"
+
+            testCase "a reload whose setup throws leaves the view following the clicks of its instance"
+            <| fun () -> expectPreview "preview-reload-throw" "PreviewLib.Members.Board"
         ]

@@ -461,7 +461,9 @@ type Engine(registry: Remount.Registry) =
     /// </summary>
     /// <remarks>
     /// An instance re-runs its setup when the definition's setup or a type changed, or when <c>props</c> differs by
-    /// reference from the instance's props. Call inside graph.Run.
+    /// reference from the instance's props. A setup that throws leaves every instance on a live run of the setup the key
+    /// had, with the props it had, and the readers of the key on those runs; the exception goes on to the caller. Call
+    /// inside graph.Run.
     /// </remarks>
     member this.Patch(key: string, definition: TemplateComponent, typesChanged: bool, props: obj voption) : PatchResult =
         match cells.TryGetValue key with
@@ -576,15 +578,31 @@ type Engine(registry: Remount.Registry) =
                         let typeChanged = typesChanged
 
                         let rerun = if setupChanged || typeChanged then live else reprops
-
-                        for i in rerun do
-                            bridge c.Setup definition.Setup (ValueOption.defaultValue i.Props props) i
-                            bridged <- bridged + 1
+                        // The instances bridged so far, each with the props it ran on before.
+                        let taken = ResizeArray<struct (Instance * obj)>()
 
                         // The epoch re-runs every reader of the key, for a new instance; an edited reader or handler
-                        // re-runs through its own cell.
-                        if setupChanged || typeChanged || rerun.Length > 0 then
-                            c.Epoch.Value <- c.Epoch.Value + 1
+                        // re-runs through its own cell. A setup that throws leaves new instances too.
+                        try
+                            try
+                                for i in rerun do
+                                    let before = i.Props
+                                    bridge c.Setup definition.Setup (ValueOption.defaultValue i.Props props) i
+                                    taken.Add (struct (i, before))
+                                    bridged <- bridged + 1
+                            with _ ->
+                                // The key keeps the setup, the code and the props it had: an instance bridged before the
+                                // one that threw runs that setup again with its own props.
+                                for struct (i, before) in taken do
+                                    try
+                                        bridge definition.Setup c.Setup before i
+                                    with _ ->
+                                        ()
+
+                                reraise ()
+                        finally
+                            if setupChanged || typeChanged || rerun.Length > 0 then
+                                c.Epoch.Value <- c.Epoch.Value + 1
 
                         // Instances mounted later, and Rebridge, run the setup the live instances run.
                         if codeChanged || rerun.Length > 0 then
