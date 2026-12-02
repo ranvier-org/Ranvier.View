@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    The preview host over `preview/styled`, as the editor extension writes one. Its output holds the Ranvier.Css.View
+    stand-in, which the host of `preview/harness` lacks.
+    -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <IsPackable>false</IsPackable>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="Program.fs" />
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="../styled/PreviewStyled.fsproj" />
+        <ProjectReference Include="../../../../src/Ranvier.View.Preview/Ranvier.View.Preview.fsproj" />
+        <ProjectReference Include="../../../../src/Ranvier.View.WebCore.Hmr/Ranvier.View.WebCore.Hmr.fsproj" />
+    </ItemGroup>
+</Project>

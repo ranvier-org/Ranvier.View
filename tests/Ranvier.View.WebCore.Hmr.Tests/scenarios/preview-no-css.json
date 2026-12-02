@@ -1,0 +1,9 @@
+[
+  { "op": "expect", "selector": "#swatch", "text": "Swatch" },
+  { "op": "expect", "selector": "#swatch", "style": "color", "text": "rgb(0, 0, 0)" },
+
+  { "op": "edit", "name": "N1 the fill turns orange",
+    "file": "Swatch.fs", "find": "rgb(47, 111, 223)", "replace": "rgb(217, 72, 15)" },
+  { "op": "expect", "selector": "#swatch", "text": "Swatch", "once": true },
+  { "op": "expect", "selector": "#swatch", "style": "color", "text": "rgb(0, 0, 0)", "once": true }
+]

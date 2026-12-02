@@ -37,18 +37,13 @@ let private expectPath (run: Host.Run) (step: string) (paths: string list) =
 
         failwith $"{step}: expected one of %A{paths}, got {detail}\nHost log:\n{run.Log}\nScratch copy: {run.Scratch}"
 
-/// The command line of the stand-in for ranvier-css-compile.
-let private cssStub =
-    $"""dotnet "{Path.Combine (AppContext.BaseDirectory, "CssStub.dll")}" """.TrimEnd()
+[<Literal>]
+let private Swatch = "PreviewStyled.Swatch.swatch"
 
-/// The variables that make the host run the stand-in, which copies `<scratch>/stub.css` and logs each run in
-/// `<scratch>/stub.log`.
-let private cssStubEnv (scratch: string) =
-    [
-        "RANVIER_PREVIEW_CSS_TOOL", cssStub
-        "RANVIER_CSS_STUB_FROM", Path.Combine (scratch, "stub.css")
-        "RANVIER_CSS_STUB_LOG", Path.Combine (scratch, "stub.log")
-    ]
+/// The lines of a host's log.
+let private logLines (log: string) =
+    log.Split ([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+    |> List.ofArray
 
 /// A type named `typeName` in a new dynamic assembly, as an FSI evaluation emits one.
 let private emitted (typeName: string) =
@@ -230,47 +225,60 @@ let tests =
                 expectPath run "R1" [ "restart" ]
                 Host.expectAllPassed run
 
-            testCase "with -css, the extracted CSS styles the first mount, and a reload of a file holding styles { } extracts it again"
+            testCase "with -css, the classes the app applied are on the page at the first mount, and a reload's new class before its report"
             <| fun () ->
                 let run =
-                    Host.runPreviewWith
-                        [ "-css" ]
-                        cssStubEnv
-                        (fun scratch -> File.WriteAllText (Path.Combine (scratch, "stub.css"), "#label { color: rgb(255, 0, 0); }\n"))
-                        "preview-css"
-                        Counter
-
-                let log = Path.Combine (run.Scratch, "stub.log")
-
-                let calls =
-                    if File.Exists log then
-                        File.ReadAllLines log |> List.ofArray
-                    else
-                        []
+                    Host.runPreviewOf Host.previewStyled [ "-css" ] (fun _ -> []) ignore "preview-applied-css" Swatch
 
                 Host.expectExit 0 run
+                let lines = logLines run.Log
+
+                Expect.equal
+                    (lines
+                     |> List.filter (fun line -> line.StartsWith "[hmr] styles: "))
+                    [ "[hmr] styles: 1 class, 1 added"; "[hmr] styles: 2 classes, 1 added" ]
+                    "the element changes for the first class and for the class of S1 alone"
+
+                let at (text: string) =
+                    lines
+                    |> List.findIndex (fun line -> line.Contains text)
+
+                Expect.isLessThan (at "styles: 2 classes") (at "fine Swatch.fs:") "S1's class is on the page before S1's report"
                 Host.expectAllPassed run
 
-                let lib = Path.Combine (run.Scratch, "lib")
+            testCase "with -css, a class whose rules fail to render is noted, and the class taken with it is on the page at the report"
+            <| fun () ->
+                let run =
+                    Host.runPreviewOf Host.previewStyled [ "-css" ] (fun _ -> []) ignore "preview-unrendered-css" Swatch
 
-                let expected =
-                    String.Join (
-                        "\t",
-                        [
-                            lib
-                            "--project"
-                            Path.Combine (lib, "PreviewLib.fsproj")
-                            "--output"
-                            Path.Combine (AppContext.BaseDirectory, "preview-css")
-                            "--single"
-                            "app.css"
-                            "--no-content-hash"
-                            "--configuration"
-                            "Debug"
-                        ]
-                    )
+                Host.expectExit 0 run
 
-                Expect.equal calls [ expected; expected ] "one run after the first mount, and one after the reload of a file holding styles {"
+                // The note comes once, in the report of U1, and not as a note of its own.
+                let lines = logLines run.Log
+
+                let reports =
+                    lines
+                    |> List.filter (fun line ->
+                        line.Contains "fine Swatch.fs:"
+                        && line.Contains "did not render: the stand-in does not render x-render-throws")
+
+                Expect.equal reports.Length 1 $"the report of U1 carries the note:{Environment.NewLine}{run.Log}"
+
+                Expect.isFalse
+                    (lines
+                     |> List.exists (fun line -> line.StartsWith "[hmr] noted: "))
+                    "no note of its own"
+
+                Host.expectAllPassed run
+
+            testCase "without -css, the host puts no applied class on the page"
+            <| fun () ->
+                let run =
+                    Host.runPreviewOf Host.previewStyled [] (fun _ -> []) ignore "preview-no-css" Swatch
+
+                Host.expectExit 0 run
+                Expect.isFalse (run.Log.Contains "[hmr] styles: ") $"no line on the styles:{Environment.NewLine}{run.Log}"
+                Host.expectAllPassed run
 
             testCase "a named stylesheet in a file after the component's file applies, shows its edits, and one that throws is skipped"
             <| fun () -> expectPreview "preview-named-css" Counter
@@ -284,6 +292,183 @@ let tests =
                 Host.expectExit 0 run
                 expectPath run "S3" [ "patch" ]
                 Host.expectAllPassed run
+        ]
+
+/// The log of the Ranvier.Css.View stand-in that the tests reference.
+let private standInLog () =
+    match PreviewMode.appliedStylesIn typeof<Ranvier.Css.StyleDefinition>.Assembly with
+    | Ok styles -> styles
+    | Error why -> failtest why
+
+/// Applies `definition` as a template's parts do.
+let private apply (definition: Ranvier.Css.StyleDefinition) =
+    let _: Ranvier.View.Template.Part<obj, unit> =
+        Ranvier.Css.View.CssView.className definition
+
+    ()
+
+[<Tests>]
+let appliedStylesTests =
+    // The tests share the stand-in's log, which lives as long as the process.
+    testSequenced
+    <| testList
+        "AppliedStyles"
+        [
+            testCase "the log gives each class once, in order of first application, with the text of its rules"
+            <| fun () ->
+                let styles = standInLog ()
+                let before = styles.Count ()
+                let red = Ranvier.Css.Style.create [ "color", "rgb(255, 0, 0)"; "order", "1" ]
+                let blue = Ranvier.Css.Style.create [ "color", "rgb(0, 0, 255)"; "order", "1" ]
+
+                for definition in [ red; blue; red ] do
+                    apply definition
+
+                Expect.equal (styles.Count ()) (before + 2) "two classes"
+
+                Expect.equal
+                    (styles.After before)
+                    [
+                        red.ClassName, Ok $".{red.ClassName} {{ color: rgb(255, 0, 0); order: 1; }}"
+                        blue.ClassName, Ok $".{blue.ClassName} {{ color: rgb(0, 0, 255); order: 1; }}"
+                    ]
+                    "in order of first application, with Stylesheet.render of each class's rules"
+
+                Expect.equal (styles.After (before + 2)) [] "none after the last"
+
+            testCase "a class whose rules fail to render comes with the failure, and the classes around it with their text"
+            <| fun () ->
+                let styles = standInLog ()
+                let before = styles.Count ()
+                let first = Ranvier.Css.Style.create [ "color", "rgb(1, 2, 3)"; "order", "2" ]
+
+                let broken =
+                    Ranvier.Css.Style.create [ Ranvier.Css.Stylesheet.Unrenderable, "1"; "order", "2" ]
+
+                let last = Ranvier.Css.Style.create [ "color", "rgb(4, 5, 6)"; "order", "2" ]
+
+                for definition in [ first; broken; last ] do
+                    apply definition
+
+                Expect.equal
+                    (styles.After before)
+                    [
+                        first.ClassName, Ok $".{first.ClassName} {{ color: rgb(1, 2, 3); order: 2; }}"
+                        broken.ClassName, Error "the stand-in does not render x-render-throws"
+                        last.ClassName, Ok $".{last.ClassName} {{ color: rgb(4, 5, 6); order: 2; }}"
+                    ]
+                    "each class in order, the one that failed with the render's message"
+
+                Expect.equal
+                    (PreviewMode.renderFailed [ broken.ClassName, "boom" ])
+                    $"styles: the rules of {broken.ClassName} did not render: boom"
+                    "the note on one class"
+
+                Expect.equal
+                    (PreviewMode.renderFailed [ "a", "boom"; "b", "bang" ])
+                    "styles: the rules of 2 classes did not render; a: boom"
+                    "the note on several"
+
+            testCase "taking the classes after those taken, while several threads apply classes, takes each class once"
+            <| fun () ->
+                let styles = standInLog ()
+                let before = styles.Count ()
+
+                let definitions =
+                    [|
+                        for thread in 1..4 do
+                            for n in 1..50 -> Ranvier.Css.Style.create [ "order", $"{thread * 1000 + n}" ]
+                    |]
+
+                let shared = Ranvier.Css.Style.create [ "order", "shared" ]
+
+                let threads =
+                    [|
+                        for thread in 0..3 ->
+                            Threading.Thread (fun () ->
+                                for n in 0..49 do
+                                    apply definitions[thread * 50 + n]
+                                    apply shared)
+                    |]
+
+                for thread in threads do
+                    thread.Start ()
+
+                let taken = ResizeArray<string>()
+
+                let take () =
+                    let added = styles.After (before + taken.Count)
+                    taken.AddRange (added |> List.map fst)
+
+                while threads |> Array.exists _.IsAlive do
+                    take ()
+
+                take ()
+
+                Expect.equal taken.Count 201 "each class once"
+
+                Expect.equal
+                    (Set.ofSeq taken)
+                    (Set.ofSeq (
+                        shared.ClassName
+                        :: [ for d in definitions -> d.ClassName ]
+                    ))
+                    "every class applied"
+
+            testCase "an assembly without AppliedStyles, or with another shape of it, has no log"
+            <| fun () ->
+                match PreviewMode.appliedStylesIn typeof<PreviewSession>.Assembly with
+                | Ok _ -> failtest "Ranvier.View.Preview has no AppliedStyles"
+                | Error why -> Expect.stringContains why "has no Ranvier.Css.View.AppliedStyles" "the module it lacks"
+
+                let assembly, _ = emitted "Ranvier.Css.View.AppliedStyles"
+
+                match PreviewMode.appliedStylesIn assembly with
+                | Ok _ -> failtest "an AppliedStyles without count has no log"
+                | Error why -> Expect.stringContains why "has no AppliedStyles.count" "the function it lacks"
+
+            testCase "a lookup that throws after the assembly loads gives no log, with the reason"
+            <| fun () ->
+                // Two `count ()` that differ in their return type alone: looking `count` up throws AmbiguousMatchException.
+                let name = "Ambiguous" + Guid.NewGuid().ToString "N"
+
+                let assembly =
+                    AssemblyBuilder.DefineDynamicAssembly (AssemblyName name, AssemblyBuilderAccess.Run)
+
+                let log =
+                    assembly
+                        .DefineDynamicModule(name)
+                        .DefineType(
+                            "Ranvier.Css.View.AppliedStyles",
+                            TypeAttributes.Public
+                            ||| TypeAttributes.Abstract
+                            ||| TypeAttributes.Sealed
+                        )
+
+                for returns in [ typeof<int>; typeof<string> ] do
+                    let count =
+                        log.DefineMethod (
+                            "count",
+                            MethodAttributes.Public
+                            ||| MethodAttributes.Static,
+                            returns,
+                            Type.EmptyTypes
+                        )
+
+                    let il = count.GetILGenerator ()
+
+                    if returns = typeof<int> then
+                        il.Emit OpCodes.Ldc_I4_0
+                    else
+                        il.Emit OpCodes.Ldnull
+
+                    il.Emit OpCodes.Ret
+
+                log.CreateType () |> ignore
+
+                match PreviewMode.appliedStylesIn assembly with
+                | Ok _ -> failtest "an AppliedStyles whose lookup throws has no log"
+                | Error why -> Expect.stringContains why "log could not be read" "the reason"
         ]
 
 [<Tests>]
@@ -620,13 +805,12 @@ let modeTests =
                 let failed =
                     PreviewMessage.status "error" "Counter.fs(1,1): no" 120.0 [ "/lib/Counter.fs(1,1): no" ]
 
-                let noted =
-                    PreviewMessage.styles (Some failed) [ "ranvier-css-compile exited with 3" ]
+                let noted = PreviewMessage.styles (Some failed) [ PreviewMode.StylesNotReported ]
 
                 Expect.equal noted.state "failed" "the state"
                 Expect.equal noted.diagnostics failed.diagnostics "the diagnostics"
                 Expect.equal noted.ms failed.ms "the time"
-                Expect.equal noted.detail "Counter.fs(1,1): no; ranvier-css-compile exited with 3" "the note after the detail"
+                Expect.equal noted.detail $"Counter.fs(1,1): no; {PreviewMode.StylesNotReported}" "the note after the detail"
 
                 let applied = PreviewMessage.status "patch" "x; stylesheet S: boom" 10.0 []
                 Expect.equal (PreviewMessage.styles (Some applied) [ "stylesheet S: boom" ]) applied "a note the detail holds"
@@ -659,76 +843,6 @@ let modeTests =
                     "a value, a nested one, and an open left out"
 
                 Expect.equal (PreviewMode.addedNames before [ "M.T:Type" ]) [] "a removal adds nothing"
-
-            testCase "a file holds a styles application when its text holds styles { or styles{"
-            <| fun () ->
-                Expect.isTrue (PreviewMode.hasStyles "let card = div (styles { padding 4 })") "styles {"
-                Expect.isTrue (PreviewMode.hasStyles "styles{ x }") "styles{"
-                Expect.isFalse (PreviewMode.hasStyles "let stylesheet = 1") "another word"
-
-            testCase "a command line splits at white space outside double quotes"
-            <| fun () ->
-                Expect.equal
-                    (PreviewMode.commandLine "dotnet \"C:\\a b\\CssStub.dll\" --x  y")
-                    [ "dotnet"; "C:\\a b\\CssStub.dll"; "--x"; "y" ]
-                    "a quoted path with a space"
-
-                Expect.equal (PreviewMode.commandLine "  ") [] "blank"
-                Expect.equal (PreviewMode.commandLine null) [] "unset"
-
-            testCase "the CSS tool is the variable's command line, else the manifest's tool, else the global tool"
-            <| fun () ->
-                let root = Directory.CreateTempSubdirectory("ranvier-preview-css").FullName
-
-                try
-                    let project = Path.Combine (root, "src", "App", "App.fsproj")
-
-                    Directory.CreateDirectory (Path.GetDirectoryName project)
-                    |> ignore
-
-                    let output = Path.Combine (root, "out")
-
-                    let arguments =
-                        [
-                            "--project"
-                            project
-                            "--output"
-                            output
-                            "--single"
-                            "app.css"
-                            "--no-content-hash"
-                            "--configuration"
-                            "Debug"
-                        ]
-
-                    Expect.equal
-                        (PreviewMode.cssCommand "dotnet \"C:\\a b\\CssStub.dll\"" project output)
-                        ("dotnet", "C:\\a b\\CssStub.dll" :: arguments)
-                        "the variable's command line"
-
-                    let manifest (dir: string) (commands: string list) =
-                        let config = Path.Combine (dir, ".config")
-                        Directory.CreateDirectory config |> ignore
-                        let listed = String.Join (", ", commands |> List.map (fun c -> $"\"{c}\""))
-
-                        File.WriteAllText (
-                            Path.Combine (config, "dotnet-tools.json"),
-                            $$"""{ "version": 1, "isRoot": true, "tools": { "some.tool": { "version": "1.0.0", "commands": [ {{listed}} ] } } }"""
-                        )
-
-                    manifest root [ "other-tool" ]
-                    Expect.equal (PreviewMode.cssCommand null project output) ("ranvier-css-compile", arguments) "a root manifest without the tool"
-
-                    manifest (Path.Combine (root, "src")) [ "ranvier-css-compile" ]
-
-                    Expect.equal
-                        (PreviewMode.cssCommand "" project output)
-                        ("dotnet",
-                         [ "tool"; "run"; "ranvier-css-compile" ]
-                         @ arguments)
-                        "a manifest above the project's folder that lists the tool"
-                finally
-                    Directory.Delete (root, true)
 
             testCase "a props file that fails waits, and fails for good only after a reload with no pending edit"
             <| fun () ->

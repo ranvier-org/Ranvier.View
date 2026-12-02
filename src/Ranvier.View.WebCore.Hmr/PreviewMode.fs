@@ -1,7 +1,7 @@
 /// <summary>
 /// The preview mode of the dev host, <c>Dev.Preview</c>: its arguments, its props files, the type resolver they reflect
-/// through, knob writes, the rules that decide which files a reload of the open component evaluates, and the command
-/// that extracts the project's CSS.
+/// through, knob writes, the rules that decide which files a reload of the open component evaluates, and the log of the
+/// classes the project's templates apply.
 /// </summary>
 module internal Ranvier.View.WebCore.Hmr.PreviewMode
 
@@ -9,6 +9,7 @@ open System
 open System.Collections.Generic
 open System.IO
 open System.Reflection
+open System.Runtime.Loader
 open System.Text.Json
 open System.Text.RegularExpressions
 open Ranvier.View.Preview
@@ -27,7 +28,7 @@ type PreviewArgs =
         Open: string option
         /// The name of the pipe to the editor.
         Pipe: string option
-        /// Whether the host extracts the project's CSS.
+        /// Whether the host puts the CSS of the classes the project's templates apply on the page.
         Css: bool
         Width: int
         Height: int
@@ -415,188 +416,137 @@ let addedNames (before: string seq) (after: string seq) : string list =
                 yield key
     ]
 
-/// <summary>The variable whose command line runs in place of ranvier-css-compile.</summary>
+/// <summary>The note of a preview with <c>-css</c> whose Ranvier.Css.View keeps no log of the classes it applies.</summary>
 [<Literal>]
-let CssToolVariable = "RANVIER_PREVIEW_CSS_TOOL"
-
-/// <summary>The name of the stylesheet ranvier-css-compile writes for the preview.</summary>
-[<Literal>]
-let CssFile = "app.css"
-
-/// <summary>The variable that holds a folder in place of <c>cssOutput</c>'s default, for tests.</summary>
-[<Literal>]
-let CssOutputVariable = "RANVIER_PREVIEW_CSS_OUTPUT"
-
-/// <summary>The variable that holds a time in milliseconds in place of <c>cssTimeout</c>'s default, for tests.</summary>
-[<Literal>]
-let CssTimeoutVariable = "RANVIER_PREVIEW_CSS_TIMEOUT_MS"
+let StylesNotReported =
+    "styles: this project's Ranvier.Css.View does not report its styles to the preview; update Ranvier.Css.View to see them"
 
 /// <summary>
-/// The folder ranvier-css-compile writes the preview's stylesheet to: <c>preview-css</c> in the host's folder, or the
-/// folder <c>RANVIER_PREVIEW_CSS_OUTPUT</c> holds.
+/// The log of the classes Ranvier.Css.View's template parts have applied in this process, in order of first application,
+/// each class once.
 /// </summary>
-let cssOutput () : string =
-    match Environment.GetEnvironmentVariable CssOutputVariable with
-    | null
-    | "" -> Path.Combine (AppContext.BaseDirectory, "preview-css")
-    | folder -> Path.GetFullPath folder
+type AppliedStyles =
+    {
+        /// <summary>The number of classes in the log.</summary>
+        Count: unit -> int
+        /// <summary>
+        /// The name of each class after the first <c>count</c>, in order, with its CSS text: the text
+        /// <c>Ranvier.Css.Stylesheet.render</c> gives for the class's rules, which ranvier-css-compile writes too. A class
+        /// whose rules fail to render has the failure's message in place of its text.
+        /// </summary>
+        After: int -> (string * Result<string, string>) list
+    }
 
 /// <summary>
-/// How long an extraction may run before the host kills it: 120 s, or the milliseconds
-/// <c>RANVIER_PREVIEW_CSS_TIMEOUT_MS</c> holds.
+/// The note on the classes <c>failures</c> gives, by name with the message of its render's failure, whose rules did not
+/// render: the first class and its message, and the number of classes when more than one failed.
 /// </summary>
-let cssTimeout () : TimeSpan =
-    match Int32.TryParse (Environment.GetEnvironmentVariable CssTimeoutVariable) with
-    | true, ms when ms > 0 -> TimeSpan.FromMilliseconds (float ms)
-    | _ -> TimeSpan.FromSeconds 120.0
-
-/// The first line of `text` that holds more than white space, cut to 200 characters; empty when there is none.
-let private firstLine (text: string) : string =
-    let line =
-        (if isNull text then "" else text).Split [| '\r'; '\n' |]
-        |> Array.map _.Trim()
-        |> Array.tryFind (fun line -> line <> "")
-        |> Option.defaultValue ""
-
-    if line.Length > 200 then
-        line.Substring (0, 200) + "..."
-    else
-        line
+let renderFailed (failures: (string * string) list) : string =
+    match failures with
+    | [ name, message ] -> $"styles: the rules of {name} did not render: {message}"
+    | (name, message) :: _ -> $"styles: the rules of {failures.Length} classes did not render; {name}: {message}"
+    | [] -> ""
 
 /// <summary>
-/// The note on an extraction whose tool exited with <c>code</c>: the code, then the first line the tool wrote to its
-/// standard error, or else to its standard output.
+/// The log of applied classes of the Ranvier.Css.View assembly <c>view</c>: the functions <c>count</c> and <c>after</c> of
+/// its module <c>Ranvier.Css.View.AppliedStyles</c>, which Ranvier.Css.View 0.2.0 and later have, and
+/// <c>Ranvier.Css.Stylesheet.render</c> of the assembly of the definitions <c>after</c> returns. The error names the
+/// member the assemblies lack, or the failure of a lookup, such as a type of Ranvier.Css that does not load.
 /// </summary>
-let cssExited (code: int) (errors: string) (printed: string) : string =
-    let said =
-        match firstLine errors with
-        | "" -> firstLine printed
-        | line -> line
+let appliedStylesIn (view: Assembly) : Result<AppliedStyles, string> =
+    let flags = BindingFlags.Public ||| BindingFlags.Static
 
-    if said = "" then
-        $"ranvier-css-compile exited with {code}"
-    else
-        $"ranvier-css-compile exited with {code}: {said}"
+    let lacks (assembly: Assembly) (what: string) =
+        let name = assembly.GetName ()
+        Error $"{name.Name} {name.Version} has no {what}"
 
-/// <summary>The note on an extraction whose tool did not start, for the reason <c>reason</c>, with what to do.</summary>
-let cssNotStarted (reason: string) : string =
-    $"ranvier-css-compile did not start: {reason}; install the ranvier-css-compile dotnet tool, or set {CssToolVariable} to its command line"
+    // The message of the exception a reflection call wrapped.
+    let messageOf (e: exn) =
+        match e with
+        | :? TargetInvocationException as t when not (isNull t.InnerException) -> t.InnerException.Message
+        | _ -> e.Message
 
-/// <summary>Whether the text of a source holds a Ranvier.Css <c>styles { }</c> application.</summary>
-let hasStyles (text: string) : bool =
-    text.Contains "styles {"
-    || text.Contains "styles{"
+    try
+        match view.GetType "Ranvier.Css.View.AppliedStyles" with
+        | null -> lacks view "Ranvier.Css.View.AppliedStyles"
+        | log ->
+            let count = log.GetMethod ("count", flags, Type.EmptyTypes)
+            let after = log.GetMethod ("after", flags, [| typeof<int> |])
 
-/// <summary>The words of a command line: split at white space outside double quotes, with the quotes removed.</summary>
-let commandLine (line: string) : string list =
-    let words = ResizeArray<string>()
-    let word = Text.StringBuilder ()
-    let mutable quoted = false
-    let mutable started = false
+            // The element type of the list `after` returns: Ranvier.Css's StyleDefinition.
+            let definition =
+                if isNull after then
+                    None
+                else
+                    after.ReturnType.GetInterfaces ()
+                    |> Array.tryFind (fun i ->
+                        i.IsGenericType
+                        && i.GetGenericTypeDefinition () = typedefof<IEnumerable<_>>)
+                    |> Option.map (fun i -> i.GetGenericArguments().[0])
 
-    for c in (if isNull line then "" else line) do
-        if c = '"' then
-            quoted <- not quoted
-            started <- true
-        elif Char.IsWhiteSpace c && not quoted then
-            if started then
-                words.Add (word.ToString ())
-                word.Clear () |> ignore
-                started <- false
-        else
-            word.Append c |> ignore
-            started <- true
+            match definition with
+            | _ when isNull count || count.ReturnType <> typeof<int> -> lacks view "AppliedStyles.count"
+            | None -> lacks view "AppliedStyles.after"
+            | Some definition ->
+                let className = definition.GetProperty "ClassName"
+                let rules = definition.GetProperty "Rules"
 
-    if started then
-        words.Add (word.ToString ())
+                let render =
+                    match definition.Assembly.GetType "Ranvier.Css.Stylesheet" with
+                    | null -> None
+                    | sheet when not (isNull rules) ->
+                        sheet.GetMethods flags
+                        |> Array.tryFind (fun m ->
+                            m.Name = "render"
+                            && m.ReturnType = typeof<string>
+                            && (match m.GetParameters () with
+                                | [| rulesParameter |] -> rulesParameter.ParameterType.IsAssignableFrom rules.PropertyType
+                                | _ -> false))
+                    | _ -> None
 
-    List.ofSeq words
+                match render with
+                | _ when
+                    isNull className
+                    || className.PropertyType <> typeof<string>
+                    || isNull rules
+                    ->
+                    lacks definition.Assembly $"{definition.FullName}.ClassName and .Rules"
+                | None -> lacks definition.Assembly "Ranvier.Css.Stylesheet.render for the rules of a class"
+                | Some render ->
+                    let count = count.CreateDelegate<Func<int>>()
+
+                    Ok
+                        {
+                            Count = fun () -> count.Invoke ()
+                            After =
+                                fun taken ->
+                                    [
+                                        for applied in after.Invoke (null, [| box taken |]) :?> Collections.IEnumerable do
+                                            let css =
+                                                try
+                                                    Ok (render.Invoke (null, [| rules.GetValue applied |]) :?> string)
+                                                with e ->
+                                                    Error (messageOf e)
+
+                                            yield className.GetValue applied :?> string, css
+                                    ]
+                        }
+    with e ->
+        Error $"Ranvier.Css.View's log could not be read: {messageOf e}"
 
 /// <summary>
-/// Whether a dotnet tool manifest at or above the folder <c>dir</c> lists the command <c>command</c>. The search goes up
-/// through <c>.config/dotnet-tools.json</c> and <c>dotnet-tools.json</c> of each folder, and ends at a manifest marked
-/// <c>isRoot</c>.
+/// The log of applied classes of the Ranvier.Css.View that the load context <c>context</c> loads, as
+/// <c>appliedStylesIn</c> reads it; the error says why there is none.
 /// </summary>
-let manifestLists (command: string) (dir: string) : bool =
-    let options =
-        JsonDocumentOptions (CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)
-
-    // Whether the manifest lists the command, and whether it is a root.
-    let read (manifest: string) =
-        try
-            use doc = JsonDocument.Parse (File.ReadAllText manifest, options)
-            let root = doc.RootElement
-
-            let lists =
-                match root.TryGetProperty "tools" with
-                | true, tools when tools.ValueKind = JsonValueKind.Object ->
-                    tools.EnumerateObject ()
-                    |> Seq.exists (fun tool ->
-                        match tool.Value.TryGetProperty "commands" with
-                        | true, commands when commands.ValueKind = JsonValueKind.Array ->
-                            commands.EnumerateArray ()
-                            |> Seq.exists (fun c ->
-                                c.ValueKind = JsonValueKind.String
-                                && c.GetString () = command)
-                        | _ -> false)
-                | _ -> false
-
-            let isRoot =
-                match root.TryGetProperty "isRoot" with
-                | true, value -> value.ValueKind = JsonValueKind.True
-                | _ -> false
-
-            Some (lists, isRoot)
-        with _ ->
-            None
-
-    let rec search (folder: DirectoryInfo) =
-        if isNull folder then
-            false
-        else
-            let found =
-                [
-                    Path.Combine (folder.FullName, ".config", "dotnet-tools.json")
-                    Path.Combine (folder.FullName, "dotnet-tools.json")
-                ]
-                |> List.filter File.Exists
-                |> List.choose read
-
-            if found |> List.exists fst then true
-            elif found |> List.exists snd then false
-            else search folder.Parent
-
-    search (DirectoryInfo dir)
-
-/// <summary>
-/// The program and arguments that extract the CSS of the project file <c>project</c> into the folder <c>output</c>:
-/// <c>tool</c>'s command line when it is set, <c>dotnet tool run ranvier-css-compile</c> when a tool manifest at or
-/// above the project's folder lists the tool, and the global tool <c>ranvier-css-compile</c> otherwise.
-/// </summary>
-/// <param name="tool">The command line of <c>RANVIER_PREVIEW_CSS_TOOL</c>, or null.</param>
-/// <param name="project">The project file, full path.</param>
-/// <param name="output">The folder the stylesheet goes to.</param>
-let cssCommand (tool: string) (project: string) (output: string) : string * string list =
-    let arguments =
-        [
-            "--project"
-            project
-            "--output"
-            output
-            "--single"
-            CssFile
-            "--no-content-hash"
-            "--configuration"
-            "Debug"
-        ]
-
-    match commandLine tool with
-    | program :: rest -> program, rest @ arguments
-    | [] when manifestLists "ranvier-css-compile" (Path.GetDirectoryName project) ->
-        "dotnet",
-        [ "tool"; "run"; "ranvier-css-compile" ]
-        @ arguments
-    | [] -> "ranvier-css-compile", arguments
+let appliedStyles (context: AssemblyLoadContext) : Result<AppliedStyles, string> =
+    match
+        (try
+            Ok (context.LoadFromAssemblyName (AssemblyName "Ranvier.Css.View"))
+         with e ->
+             Error $"Ranvier.Css.View did not load: {e.Message}")
+    with
+    | Ok view -> appliedStylesIn view
+    | Error why -> Error why
 
 /// <summary>The detail of a remount that resets the state of a function's result.</summary>
 [<Literal>]

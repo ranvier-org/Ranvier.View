@@ -1,0 +1,20 @@
+[
+  { "op": "expect", "selector": "#swatch", "style": "color", "text": "rgb(47, 111, 223)" },
+  { "op": "expect", "selector": "#ranvier-preview-extracted", "contains": "{ color: rgb(47, 111, 223); }" },
+  { "op": "expect", "selector": "head > #ranvier-preview-named + #ranvier-preview-extracted", "count": 1 },
+
+  { "op": "edit", "name": "S1 the fill turns orange, a class the page has not had",
+    "file": "Swatch.fs", "find": "rgb(47, 111, 223)", "replace": "rgb(217, 72, 15)" },
+  { "op": "expect", "selector": "#swatch", "style": "color", "text": "rgb(217, 72, 15)", "once": true },
+  { "op": "expect", "selector": "#ranvier-preview-extracted", "contains": "{ color: rgb(217, 72, 15); }", "once": true },
+  { "op": "expect", "selector": "#ranvier-preview-extracted", "contains": "{ color: rgb(47, 111, 223); }", "once": true },
+
+  { "op": "edit", "name": "S2 a template edit, which brings no new class",
+    "file": "Swatch.fs", "find": "{ \"Plain\" }", "replace": "{ \"Plainer\" }" },
+  { "op": "expect", "selector": "#caption", "text": "Plainer", "once": true },
+  { "op": "expect", "selector": "#swatch", "style": "color", "text": "rgb(217, 72, 15)", "once": true },
+
+  { "op": "edit", "name": "S3 the fill turns blue again, a class the page has",
+    "file": "Swatch.fs", "find": "rgb(217, 72, 15)", "replace": "rgb(47, 111, 223)" },
+  { "op": "expect", "selector": "#swatch", "style": "color", "text": "rgb(47, 111, 223)", "once": true }
+]

@@ -126,15 +126,62 @@ let run (scenario: string) : Run =
             script
         ]
 
-/// Plays `scenarios/<scenario>.json` against the preview harness with the component `key` open, over a scratch copy
-/// of `preview/lib` and `preview/props`, in a hidden window on the software renderer. The host also takes the
-/// arguments `extra` and the variables `env scratch`, for the scratch folder `scratch`, which `prepare` receives first.
-let runPreviewWith (extra: string list) (env: string -> (string * string) list) (prepare: string -> unit) (scenario: string) (key: string) : Run =
+/// A project a preview harness references, and its props files: folders of `preview` beside the tests, the project
+/// file's name, and the harness that runs it.
+type Previewed =
+    {
+        Sources: string
+        Project: string
+        PropsFiles: string
+        /// The harness's assembly beside the tests.
+        Harness: string
+    }
+
+/// The library `preview/lib` with the props files of `preview/props`.
+let previewLib =
+    {
+        Sources = "lib"
+        Project = "PreviewLib.fsproj"
+        PropsFiles = "props"
+        Harness = "PreviewHarness.dll"
+    }
+
+/// The app `preview/app`, an exe with an entry file, with the props files of `preview/appprops`.
+let previewApp =
+    {
+        Sources = "app"
+        Project = "PreviewApp.fsproj"
+        PropsFiles = "appprops"
+        Harness = "PreviewHarness.dll"
+    }
+
+/// The library `preview/styled`, whose template applies a class through the Ranvier.Css.View stand-in, with the props
+/// files of `preview/styledprops`. Its harness is the only one that holds a Ranvier.Css.View.
+let previewStyled =
+    {
+        Sources = "styled"
+        Project = "PreviewStyled.fsproj"
+        PropsFiles = "styledprops"
+        Harness = "StyledHarness.dll"
+    }
+
+/// Plays `scenarios/<scenario>.json` against the harness of `previewed` with the component `key` open, over a scratch
+/// copy of the project's sources in `lib` and of its props files in `props`, in a hidden window on the software
+/// renderer. The host also takes the arguments `extra` and the variables `env scratch`, for the scratch folder
+/// `scratch`, which `prepare` receives first.
+let runPreviewOf
+    (previewed: Previewed)
+    (extra: string list)
+    (env: string -> (string * string) list)
+    (prepare: string -> unit)
+    (scenario: string)
+    (key: string)
+    : Run =
     let scratch = scratchFolder ()
     let lib = Path.Combine (scratch, "lib")
     let props = Path.Combine (scratch, "props")
-    copyFiles (Path.Combine ("preview", "lib")) lib
-    copyFiles (Path.Combine ("preview", "props")) props
+    copyFiles (Path.Combine ("preview", previewed.Sources)) lib
+    copyFiles (Path.Combine ("preview", previewed.PropsFiles)) props
     let script = copyScenario scratch scenario
     prepare scratch
 
@@ -142,9 +189,9 @@ let runPreviewWith (extra: string list) (env: string -> (string * string) list) 
         scratch
         (env scratch)
         [
-            Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll")
+            Path.Combine (AppContext.BaseDirectory, previewed.Harness)
             "-project"
-            Path.Combine (lib, "PreviewLib.fsproj")
+            Path.Combine (lib, previewed.Project)
             "-props"
             props
             "-open"
@@ -155,6 +202,12 @@ let runPreviewWith (extra: string list) (env: string -> (string * string) list) 
             script
             yield! extra
         ]
+
+/// Plays `scenarios/<scenario>.json` against the preview harness with the component `key` open, over a scratch copy
+/// of `preview/lib` and `preview/props`, in a hidden window on the software renderer. The host also takes the
+/// arguments `extra` and the variables `env scratch`, for the scratch folder `scratch`, which `prepare` receives first.
+let runPreviewWith (extra: string list) (env: string -> (string * string) list) (prepare: string -> unit) (scenario: string) (key: string) : Run =
+    runPreviewOf previewLib extra env prepare scenario key
 
 /// Plays `scenarios/<scenario>.json` against the preview harness with the component `key` open, over a scratch copy
 /// of `preview/lib` and `preview/props`, in a hidden window on the software renderer.
@@ -223,32 +276,7 @@ type Running =
     /// The host's standard output and standard error so far.
     member r.Log = lock r.Output (fun () -> r.Output.ToString ())
 
-/// A project the preview harness references, and its props files: folders of `preview` beside the tests, and the
-/// project file's name.
-type Previewed =
-    {
-        Sources: string
-        Project: string
-        PropsFiles: string
-    }
-
-/// The library `preview/lib` with the props files of `preview/props`.
-let previewLib =
-    {
-        Sources = "lib"
-        Project = "PreviewLib.fsproj"
-        PropsFiles = "props"
-    }
-
-/// The app `preview/app`, an exe with an entry file, with the props files of `preview/appprops`.
-let previewApp =
-    {
-        Sources = "app"
-        Project = "PreviewApp.fsproj"
-        PropsFiles = "appprops"
-    }
-
-/// Starts the preview harness on `previewed` with the component `key` open (none for the empty key), the pipe `pipe`, a
+/// Starts the harness of `previewed` with the component `key` open (none for the empty key), the pipe `pipe`, a
 /// hidden window and the software renderer, over a scratch copy of the project's sources in `lib` and of its props files
 /// in `props`. The host also takes the arguments `extra` and the variables `env scratch`, for the scratch folder
 /// `scratch`, which `prepare` receives first. The caller stops it with `stop`.
@@ -279,7 +307,7 @@ let startPreviewOf
 
     for argument in
         [
-            Path.Combine (AppContext.BaseDirectory, "PreviewHarness.dll")
+            Path.Combine (AppContext.BaseDirectory, previewed.Harness)
             "-project"
             Path.Combine (lib, previewed.Project)
             "-props"

@@ -66,6 +66,8 @@ type private Step =
         attr: string
         /// The CSS property whose computed value an `expect` reads.
         style: string
+        /// An `expect` looks once, at the step's start, without waiting.
+        once: bool
         /// The number of elements an `expect` wants its selector to match; -1 when the step does not count.
         count: int
         file: string
@@ -297,6 +299,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// The reports the worker posted whose apply closures have not run on the window thread yet.
     let mutable postsPending = 0
 
+    /// 1 while the reload worker runs an item of its queue: a batch, an open or a save of the project file.
+    let mutable workerBusy = 0
+
     /// Preview mode, window thread: the diagnostics the apply closure of the report being applied adds to the report.
     let mutable applyDiagnostics: string list = []
     /// Preview mode, worker thread: queues the report of the open that `-open` asked for, once the warm-up has ended.
@@ -329,26 +334,28 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let mutable errorsRead = 0
     let mutable restoredFor: string option = None
     /// Preview mode, window thread: the page's style elements, the text of the named stylesheets last set, and the
-    /// pending notes on the styles: a stylesheet that threw, an extraction that failed.
+    /// pending notes on the styles: a stylesheet that threw, a Ranvier.Css.View without its log of applied classes.
     let mutable namedStyle: Element = Unchecked.defaultof<_>
     let mutable extractedStyle: Element = Unchecked.defaultof<_>
     let mutable namedText = ""
     let styleNotes = ResizeArray<string>()
 
-    /// Preview mode: whether the host extracts the project's CSS (`-css`), and whether a mount has asked for it yet.
-    /// Under `cssGate`: whether an extraction runs, whether another is due after it, the tool's process, and whether
-    /// the host stopped extracting.
+    /// Preview mode: whether the host puts the CSS of the classes the project's templates apply on the page (`-css`).
     let cssEnabled =
         match mode with
         | DevMode.Preview args -> args.Css
         | DevMode.App _ -> false
 
-    let mutable cssAsked = false
-    let cssGate = obj ()
-    let mutable extracting = false
-    let mutable extractAgain = false
-    let mutable extractor: Process = null
-    let mutable cssStopped = false
+    /// Preview mode with `-css`, window thread: Ranvier.Css.View's log of applied classes, while it reads; the number of
+    /// its classes taken, and of those on the page; and their CSS text, in the log's order.
+    let mutable appliedStyles: PreviewMode.AppliedStyles option = None
+    let mutable stylesTaken = 0
+    let mutable stylesShown = 0
+    let appliedText = Text.StringBuilder ()
+
+    /// Preview mode, window thread: the notes on the log of applied classes that wait for the report of the work that
+    /// applied those classes, so the note comes with that report or after it.
+    let heldStyleNotes = ResizeArray<string>()
 
     let alc = lazy (Delivery.AlcDelivery project)
     let fsi = lazy (Delivery.FsiDelivery project)
@@ -491,149 +498,54 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         if styleNotes.Count > 0 then
             let notes = List.ofSeq styleNotes
             styleNotes.Clear ()
-            log $"""styles: {String.Join ("; ", notes)}"""
+            log $"""noted: {String.Join ("; ", notes)}"""
             sendStatusFrame (PreviewMessage.frame (PreviewMessage.styles lastState notes))
 
-    /// Runs ranvier-css-compile on the project, in its folder, and reads the stylesheet it writes. None when the host
-    /// stopped extracting before the tool started.
-    let extractCss () : Result<string, string> option =
-        let output = PreviewMode.cssOutput ()
+    /// Window thread: appends the CSS text of the classes Ranvier.Css.View logged since the last call to the extracted
+    /// style element, and logs the change. The text of each class taken before stays. A class whose rules fail to render
+    /// stays off the page, with a note. A log that fails to read gives the note of a project without one, once, and the
+    /// host reads it no more. The notes wait in `heldStyleNotes`.
+    let takeAppliedStyles () =
+        match appliedStyles with
+        | Some styles ->
+            let classes (n: int) =
+                if n = 1 then "1 class" else $"{n} classes"
 
-        let program, arguments =
-            PreviewMode.cssCommand (Environment.GetEnvironmentVariable PreviewMode.CssToolVariable) project.Fsproj output
+            try
+                if styles.Count () > stylesTaken then
+                    let added = styles.After stylesTaken
+                    // The classes recorded after `After` read the log are taken at the next call.
+                    stylesTaken <- stylesTaken + added.Length
+                    let failed = ResizeArray<string * string>()
+                    let mutable shown = 0
 
-        let info =
-            ProcessStartInfo (
-                program,
-                WorkingDirectory = project.Dir,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            )
+                    for name, css in added do
+                        match css with
+                        | Ok css ->
+                            appliedText.Append(css).Append('\n') |> ignore
+                            shown <- shown + 1
+                        | Error why ->
+                            log $"styles: the rules of {name} did not render: {why}"
+                            failed.Add (name, why)
 
-        for argument in arguments do
-            info.ArgumentList.Add argument
+                    if shown > 0 then
+                        stylesShown <- stylesShown + shown
+                        extractedStyle.textContent <- appliedText.ToString ()
+                        log $"styles: {classes stylesShown}, {shown} added"
 
-        let file = Path.Combine (output, PreviewMode.CssFile)
-        let timeout = PreviewMode.cssTimeout ()
-        Directory.CreateDirectory output |> ignore
-        // A tool that exits with 0 without writing must not leave an earlier run's stylesheet to be read.
-        File.Delete file
+                    if failed.Count > 0 then
+                        heldStyleNotes.Add (PreviewMode.renderFailed (List.ofSeq failed))
+            with e ->
+                appliedStyles <- None
+                log $"styles: Ranvier.Css.View's log could not be read, so the host reads it no more: {e}"
+                heldStyleNotes.Add PreviewMode.StylesNotReported
+        | None -> ()
 
-        let started =
-            lock cssGate (fun () ->
-                if cssStopped then
-                    None
-                else
-                    let tool = Process.Start info
-                    extractor <- tool
-                    Some tool)
-
-        match started with
-        | None -> None
-        | Some tool ->
-            use tool = tool
-            let printed = tool.StandardOutput.ReadToEndAsync ()
-            let errors = tool.StandardError.ReadToEndAsync ()
-            let exited = tool.WaitForExit timeout
-
-            if not exited then
-                try
-                    tool.Kill true
-                with _ ->
-                    ()
-
-                tool.WaitForExit (TimeSpan.FromSeconds 5.0)
-                |> ignore
-
-            lock cssGate (fun () -> extractor <- null)
-
-            // A process the tool started, such as a build node, can hold its output open after it exits.
-            let text (read: Tasks.Task<string>) =
-                try
-                    if read.Wait (TimeSpan.FromSeconds 2.0) then
-                        read.Result
-                    else
-                        ""
-                with _ ->
-                    ""
-
-            if not exited then
-                let seconds =
-                    timeout.TotalSeconds.ToString ("0.###", Globalization.CultureInfo.InvariantCulture)
-
-                log $"ranvier-css-compile timed out after {seconds} s: {text errors}{text printed}"
-                Some (Error $"ranvier-css-compile timed out after {seconds} s")
-            elif tool.ExitCode = 0 then
-                if File.Exists file then
-                    Some (Ok (readText file))
-                else
-                    Some (Error $"ranvier-css-compile wrote no {file}")
-            else
-
-                let errors = text errors
-                let printed = text printed
-                log $"ranvier-css-compile exited with {tool.ExitCode}: {errors}{printed}"
-                Some (Error (PreviewMode.cssExited tool.ExitCode errors printed))
-
-    /// Window thread: puts extracted CSS in the extracted style element, or notes why the extraction failed.
-    let applyExtracted (outcome: Result<string, string>) (ms: float) =
-        match outcome with
-        | Ok css ->
-            extractedStyle.textContent <- css
-            log $"styles: extracted the project's CSS in {ms:F0} ms"
-        | Error why -> styleNotes.Add why
-
-    /// Any thread: extracts the project's CSS in the background when the host runs with `-css`, and applies it on the
-    /// window thread. A request while an extraction runs is served by one more extraction after it.
-    let requestCss () =
-        if cssEnabled then
-            let start =
-                lock cssGate (fun () ->
-                    if cssStopped then
-                        false
-                    elif extracting then
-                        extractAgain <- true
-                        false
-                    else
-                        extracting <- true
-                        true)
-
-            if start then
-                Tasks.Task.Run (fun () ->
-                    let mutable more = true
-
-                    while more do
-                        let sw = Stopwatch.StartNew ()
-
-                        let outcome =
-                            try
-                                extractCss ()
-                            with
-                            | :? ComponentModel.Win32Exception as e -> Some (Error (PreviewMode.cssNotStarted e.Message))
-                            | e -> Some (Error $"ranvier-css-compile failed: {e.Message}")
-
-                        match outcome with
-                        | Some outcome -> ui.Enqueue (fun () -> applyExtracted outcome sw.Elapsed.TotalMilliseconds)
-                        | None -> ()
-
-                        lock cssGate (fun () ->
-                            more <- extractAgain && not cssStopped
-                            extractAgain <- false
-                            extracting <- more))
-                |> ignore
-
-    /// Any thread: stops extracting, and kills a running tool with the processes it started.
-    let stopCss () =
-        lock cssGate (fun () ->
-            cssStopped <- true
-
-            if not (isNull extractor) then
-                try
-                    extractor.Kill true
-                with _ ->
-                    ())
+    /// Window thread: passes the held notes on the log of applied classes to the notes on the styles.
+    let releaseStyleNotes () =
+        if heldStyleNotes.Count > 0 then
+            styleNotes.AddRange heldStyleNotes
+            heldStyleNotes.Clear ()
 
     // -----------------------------------------------------------------------------------------------------------
     // Mounting
@@ -905,12 +817,6 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 brokenBuild <- ""
                 title <- PreviewMode.title key
                 window.Title <- title
-
-                // The project's CSS is extracted after the first mount, and then after reloads of files with styles.
-                if not cssAsked then
-                    cssAsked <- true
-                    requestCss ()
-
                 Ok $"opened {key}, mounted in {ms:F1} ms"
             with e ->
                 faulted e
@@ -1029,6 +935,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     "error", PreviewMode.messageOf e
 
             report.ApplyMs <- sw.Elapsed.TotalMilliseconds
+
+            // The classes the reload applied go on the page now, and the notes on them come with its report.
+            takeAppliedStyles ()
+            releaseStyleNotes ()
 
             // The report carries the notes on the styles of the runs it made; a waiting report keeps its exact detail.
             let detail =
@@ -2464,13 +2374,6 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                     |> Option.bind (fun outcome -> PreviewMode.verdict outcome.Status)
                                     |> Option.defaultValue (path, detail))
 
-                        // The extracted CSS follows the reloads of files that hold styles applications.
-                        if
-                            files
-                            |> List.exists (fun f -> PreviewMode.hasStyles (textOf f))
-                        then
-                            requestCss ()
-
                         Applied propsOutcome
 
     /// Worker thread: evaluates props files for the first time, and stores the previews they define. A file that fails
@@ -3173,10 +3076,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             ready <- true
 
             for item in work.GetConsumingEnumerable () do
-                match item with
-                | Batch (files, startedAt) -> guarded files (fun () -> processBatch files startedAt)
-                | Open (key, file, reply) -> reply (reportOpen key (fun () -> openFromWorker key file))
-                | ProjectSaved -> guarded [ project.Fsproj ] projectSavedNow
+                Volatile.Write (&workerBusy, 1)
+
+                try
+                    match item with
+                    | Batch (files, startedAt) -> guarded files (fun () -> processBatch files startedAt)
+                    | Open (key, file, reply) -> reply (reportOpen key (fun () -> openFromWorker key file))
+                    | ProjectSaved -> guarded [ project.Fsproj ] projectSavedNow
+                finally
+                    Volatile.Write (&workerBusy, 0)
 
     /// Queues `item` for the reload worker; false once the queue has closed, as the host shuts down.
     let enqueue (item: Work) : bool =
@@ -3461,6 +3369,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                             contains = str "contains"
                             attr = str "attr"
                             style = str "style"
+                            once = flag "once"
                             count =
                                 match e.TryGetProperty "count" with
                                 | true, v when v.ValueKind = JsonValueKind.Number -> v.GetInt32 ()
@@ -3658,11 +3567,14 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     let mutable seen = ""
                     let styled = not (String.IsNullOrEmpty step.style)
                     let counted = step.count >= 0
+                    let mutable looks = 0
 
-                    // A style can come from CSS that a tool extracts in the background.
-                    let limit = if styled then 15.0 else 3.0
+                    while not ok
+                          && (looks = 0
+                              || (not step.once
+                                  && deadline.Elapsed.TotalSeconds < 3.0)) do
+                        looks <- looks + 1
 
-                    while not ok && deadline.Elapsed.TotalSeconds < limit do
                         seen <-
                             onUi (fun () ->
                                 if counted then
@@ -3859,11 +3771,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     // -----------------------------------------------------------------------------------------------------------
 
     member _.Run() : int =
-        // A run that throws closes the pipe and stops the CSS extractor too; a second Dispose does nothing.
+        // A run that throws closes the pipe too; a second Dispose does nothing.
         use _ =
             { new IDisposable with
                 member _.Dispose() =
-                    stopCss ()
                     pipe |> Option.iter (fun p -> p.Dispose ())
             }
 
@@ -3935,7 +3846,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                 session.KnobChanged.Add (fun (path, value) -> sendAfterReady (PreviewMessage.frame (PreviewMessage.knob path value)))
 
-                // The named stylesheets come first: between rules of equal specificity, the extracted CSS wins.
+                // The named stylesheets come first: between rules of equal specificity, the applied classes win.
                 let doc = window.Host.Document
 
                 let styleElement (id: string) =
@@ -3946,6 +3857,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                 namedStyle <- styleElement "ranvier-preview-named"
                 extractedStyle <- styleElement "ranvier-preview-extracted"
+
+                // The classes come from the log of the Ranvier.Css.View in the load context of the project's assembly.
+                if cssEnabled then
+                    match PreviewMode.appliedStyles (Runtime.Loader.AssemblyLoadContext.GetLoadContext built) with
+                    | Ok styles -> appliedStyles <- Some styles
+                    | Error why ->
+                        log $"styles: {why}"
+                        styleNotes.Add PreviewMode.StylesNotReported
+
                 0.0
 
         let mutable firstFrame = true
@@ -4125,6 +4045,18 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                 beat.Value <- Time.now ()
 
+            // The classes the window thread's work applied reach the page before the next frame, and before the statuses
+            // of the reloads it applied go, at the next step.
+            takeAppliedStyles ()
+
+            // The held notes wait while the worker can still post the report of the work that applied their classes.
+            if
+                Volatile.Read &workerBusy = 0
+                && Volatile.Read &postsPending = 0
+                && ui.IsEmpty
+            then
+                releaseStyleNotes ()
+
             // A note repeats the last status, so it waits for the reports that are due.
             if isPreview && warmed then
                 sendHeld (presenting.Count > 0)
@@ -4144,7 +4076,6 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         // its exit code.
         stopWatching ()
         flush.Dispose ()
-        stopCss ()
         unmount ()
         work.CompleteAdding ()
 

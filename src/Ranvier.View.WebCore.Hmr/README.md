@@ -55,7 +55,7 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | `-props <dir>` | A folder of props files: F# files that each define a `Preview` of [Ranvier.View.Preview](../Ranvier.View.Preview/README.md), as `let preview: Preview = Preview.create "<key>" (fun p -> ...)`. A component's props file is `<key>.fs`; it is evaluated in FSI when the component opens, the one `-open` names during the warm-up, and again when it changes or a reload redefines what it names. When the folder has no `<key>.fs`, or that file defines another key, an open that names no file evaluates the folder's other files to find the one that defines the key; a key that has a props file keeps it. A props file names the project's modules, not another props file's, and its top level runs again only when its text changes or a reload redefines what it names. |
 | `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value or function, with the module's compiled name (`CounterModule` for a module beside a type `Counter`), or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
 | `-pipe <name>` | The named pipe to the editor (see "The pipe"). |
-| `-css` | Extracts the project's CSS with `ranvier-css-compile` (see "Styles"). |
+| `-css` | Puts the CSS of the classes the project's templates apply on the page (see "Styles"). |
 | `-size <w>x<h>` | The window's size in CSS pixels. The default is `480x640`. Each side is brought into 16..8192, and to at most 8192 device pixels on a display that scales, and so is each side of a `resize` the editor sends. |
 | `-hidden` | Keeps the window off screen, for tests. |
 | `-software` | Renders with the software renderer, for tests on a machine without a GPU. |
@@ -192,23 +192,36 @@ error's text is in the diagnostics. An exception's stack trace is in the `fault`
 
 - A named stylesheet is a function that a props file registers with `p.Stylesheet(name, css)`. After each run of the
   preview, the host writes the text of every registered stylesheet into `<style id="ranvier-preview-named">`.
-- With `-css`, the host runs `ranvier-css-compile` in the project's folder: `dotnet tool run ranvier-css-compile` when a
-  tool manifest at or above the project lists it, otherwise the global tool. `RANVIER_PREVIEW_CSS_TOOL` replaces the
-  command line. The result goes into `<style id="ranvier-preview-extracted">`, which comes after the named element, so
-  extracted rules win between rules of equal specificity.
-- The extraction runs after the first mount, and after each applied reload of a file whose text holds `styles {`. It
-  runs on a background thread. A tool that runs for more than 120 s is killed with its
-  process tree and noted.
-- A stylesheet that throws, and an extraction that fails, keep the preview running. The note
-  (`stylesheet <name>: <message>`, `ranvier-css-compile exited with <code>: <the first line of its error output>`,
-  `ranvier-css-compile timed out after 120 s`, `ranvier-css-compile wrote no <path>`,
-  `ranvier-css-compile did not start: <reason>; install the ranvier-css-compile dotnet tool, or set
-  RANVIER_PREVIEW_CSS_TOOL to its command line`) is appended to the detail of the reload's status. The tool's whole
-  output is in the host's log. A note that no reload
-  carries is sent as a status that repeats the last status's state, diagnostics and `ms`, with the note appended to its
-  detail. A client recognises `waiting` by its state, not its detail.
-- Two settings exist for the host's own tests: `RANVIER_PREVIEW_CSS_OUTPUT` is the folder the tool writes `app.css` to,
-  in place of `preview-css` beside the host, and `RANVIER_PREVIEW_CSS_TIMEOUT_MS` replaces the 120 s timeout.
+- A stylesheet that throws keeps the preview running. Its note, `stylesheet <name>: <message>`, is
+  appended to the detail of the reload's status.
+- A note that no reload carries is sent as a status that repeats the last status's state,
+  diagnostics and `ms`, with the note appended to its detail. A client recognises `waiting` by its
+  state, not its detail.
+
+With `-css`, the host puts the rules of each class that the project's templates apply into
+`<style id="ranvier-preview-extracted">`. That element comes after the named one, so its rules win
+between rules of equal specificity. Without `-css`, the element stays empty.
+
+- **Where the rules come from.** Ranvier.Css.View 0.2.0 and later keep `AppliedStyles`, the
+  process's log of each class their template parts applied. The host reads it, with the text
+  `Stylesheet.render` gives for each class's rules, which is the text `ranvier-css-compile` writes.
+  No tool runs.
+- **When.** The host adds the classes new to the log after the first mount and after each applied
+  reload, before the reload's status goes. A style edit is on the page when its `applied` arrives.
+- **What stays.** The rules of a class no longer used stay. A class's name is a hash of its rules,
+  so a stale rule matches nothing the project renders now.
+- **The log.** Each change of the element logs `styles: <count> classes, <added> added`.
+- **An older Ranvier.Css.View.** When the project's Ranvier.Css.View has no `AppliedStyles`, does
+  not load, or its log fails to read, the host shows no new classes and sends this note once:
+
+  ```text
+  styles: this project's Ranvier.Css.View does not report its styles to the preview; update Ranvier.Css.View to see them
+  ```
+
+- **A class that does not render.** A class whose rules fail to render stays off the page, and the
+  classes taken with it go on. The status of the reload that applied it carries the note
+  `styles: the rules of <class> did not render: <message>`, or, for several classes,
+  `styles: the rules of <n> classes did not render; <class>: <message>`.
 
 ### Reports in app mode
 
