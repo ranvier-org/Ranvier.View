@@ -2760,8 +2760,12 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             then
                 // The preview mounts later in the warm-up, so a baseline taken now finds no cell. Each file is baselined
                 // at its first edit, against the cells of the mounted preview. The folder the reloads write to is made
-                // now, as the baseline made it: a host that cannot make it fails its warm-up, not its first reload.
+                // now, and a file is written to it and deleted, as the baseline wrote its shadow modules: a host that
+                // cannot write there fails its warm-up, not its first reload.
                 Directory.CreateDirectory shadowDir |> ignore
+                let probe = Path.Combine (shadowDir, $"probe-{Environment.ProcessId}.tmp")
+                File.WriteAllText (probe, "")
+                File.Delete probe
                 parts.Add "no FSI baseline (a preview's files are baselined at their first edit)"
             elif strategy = Fine then
                 // FSI baseline: fingerprints of the mounted code as FSI compiles it, so the first edit of each

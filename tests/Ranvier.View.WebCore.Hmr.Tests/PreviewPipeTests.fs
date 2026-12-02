@@ -1129,6 +1129,64 @@ let hardeningTests =
                 finally
                     Host.stop passed host
 
+            testCase "a shadow folder that refuses new files ends the host with 2 at its start"
+            <| fun () ->
+                let folder (scratch: string) =
+                    Path.Combine (scratch, "lib", "obj", "hmr", "fine")
+
+                let denied () =
+                    Security.AccessControl.FileSystemAccessRule (
+                        Security.Principal.WindowsIdentity.GetCurrent().User,
+                        Security.AccessControl.FileSystemRights.CreateFiles,
+                        Security.AccessControl.AccessControlType.Deny
+                    )
+
+                // The folder exists, and the host's account may not create a file in it.
+                let prepare (scratch: string) =
+                    let info = Directory.CreateDirectory (folder scratch)
+
+                    if OperatingSystem.IsWindows () then
+                        let security = info.GetAccessControl ()
+                        security.AddAccessRule (denied ())
+                        info.SetAccessControl security
+                    else
+                        File.SetUnixFileMode (info.FullName, UnixFileMode.UserRead ||| UnixFileMode.UserExecute)
+
+                // Lets the scratch copy be deleted again.
+                let release (scratch: string) =
+                    let info = DirectoryInfo (folder scratch)
+
+                    if OperatingSystem.IsWindows () then
+                        let security = info.GetAccessControl ()
+                        security.RemoveAccessRule (denied ()) |> ignore
+                        info.SetAccessControl security
+                    else
+                        File.SetUnixFileMode (
+                            info.FullName,
+                            UnixFileMode.UserRead
+                            ||| UnixFileMode.UserWrite
+                            ||| UnixFileMode.UserExecute
+                        )
+
+                let host = Host.startPreviewWith [] (fun _ -> []) prepare Counter (pipeName ())
+
+                let mutable passed = false
+
+                try
+                    try
+                        exits host 2 90.0
+                        Expect.stringContains host.Log "the warm-up failed" "the reason"
+                        passed <- true
+                    with e ->
+                        failwith $"{e.Message}{Environment.NewLine}Host log:{Environment.NewLine}{host.Log}"
+                finally
+                    if not host.Process.HasExited then
+                        host.Process.Kill true
+                        host.Process.WaitForExit ()
+
+                    release host.Scratch
+                    Host.stop passed host
+
             testCase "a source deleted while the host runs fails the next save with its name, and reloads once it is back"
             <| fun () ->
                 withHost Counter (fun host editor ->
