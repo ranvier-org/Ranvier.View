@@ -1,0 +1,13 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+
+  { "op": "open", "key": "PreviewLib.Members.Board", "file": "PreviewLib.Members.Board.fs", "error": true,
+    "contains": "PreviewLib.Members.Board.fs defines no preview of PreviewLib.Members.Board" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+
+  { "op": "open", "key": "PreviewLib.Members.Board" },
+  { "op": "expect", "selector": "#title", "text": "Board" },
+
+  { "op": "open", "key": "PreviewLib.ClassComp.Tally" },
+  { "op": "expect", "selector": "#title", "text": "Tally" }
+]

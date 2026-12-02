@@ -1,0 +1,9 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" },
+
+  { "op": "open", "key": "PreviewLib.Members.Board" },
+  { "op": "expect", "selector": "#title", "text": "Board" },
+
+  { "op": "open", "key": "PreviewLib.Counter.counter" },
+  { "op": "expect", "selector": "#label", "text": "Clicks: 0" }
+]

@@ -1342,6 +1342,51 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 // A file that went away, or that an editor is saving: an edit is on its way.
                 true)
 
+    /// Worker thread: records the failure of the props file `f` with the status `status`. A file that waits is evaluated
+    /// again after the next applied reload.
+    let recordFailure (f: string) (status: PreviewMode.PropsStatus) =
+        propsState[f] <- status
+
+        match status with
+        | PreviewMode.Failed _ -> waitingProps.Remove f |> ignore
+        | PreviewMode.Waiting _ -> waitingProps.Add f |> ignore
+        | PreviewMode.Loaded -> ()
+
+    /// Worker thread: evaluates the props file `f` and records the result: its text, and the key it defines or its
+    /// failure, which is logged and takes the status `statusOf` gives its errors. A file that is gone is forgotten.
+    /// With `repoint` false, a key that already has a props file keeps it, and the preview this file defines for it is
+    /// left out. Returns the preview to store, or the file's errors; None for a file that is gone or left out.
+    let evaluateOne (repoint: bool) (statusOf: string list -> PreviewMode.PropsStatus) (f: string) : Result<Preview, string list> option =
+        match
+            (try
+                Some (readText f)
+             with
+             | :? FileNotFoundException
+             | :? DirectoryNotFoundException -> None)
+        with
+        | None ->
+            forgetProps f
+            None
+        | Some text ->
+            lastText[f] <- text
+            unevaluatedProps.Remove f |> ignore
+
+            match loadProps f text with
+            | Ok p ->
+                waitingProps.Remove f |> ignore
+                propsState.Remove f |> ignore
+
+                match propsFileOf.TryGetValue p.Key with
+                | true, other when not repoint && other <> f -> None
+                | _ ->
+                    propsFileOf[p.Key] <- f
+                    Some (Ok p)
+            | Error errors ->
+                log $"props file {Path.GetFileName f} failed: {String.Join (' ', errors |> List.truncate 3)}"
+                let errors = specific errors
+                recordFailure f (statusOf errors)
+                Some (Error errors)
+
     /// Evaluates props files. A file that fails waits for the next applied reload, and its failure stands only after an
     /// applied reload while the project has no pending edit. The outcome's status is that of the props file of
     /// `openKey`; the failures of the others are logged.
@@ -1352,39 +1397,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         let failures = ResizeArray<string * string list>()
 
         for f in List.distinct files do
-            match
-                (try
-                    Some (readText f)
-                 with
-                 | :? FileNotFoundException
-                 | :? DirectoryNotFoundException -> None)
-            with
-            | None -> forgetProps f
-            | Some text ->
-                lastText[f] <- text
-                unevaluatedProps.Remove f |> ignore
+            match evaluateOne true PreviewMode.Waiting f with
+            | Some (Ok p) -> loaded.Add p
+            | Some (Error errors) -> failures.Add ((f, errors))
+            | None -> ()
 
-                match loadProps f text with
-                | Ok p ->
-                    waitingProps.Remove f |> ignore
-                    propsState.Remove f |> ignore
-                    propsFileOf[p.Key] <- f
-                    loaded.Add p
-                | Error errors ->
-                    waitingProps.Add f |> ignore
-                    failures.Add ((f, specific errors))
-                    log $"props file {Path.GetFileName f} failed: {String.Join (' ', errors |> List.truncate 3)}"
-
-        let statusOf (errors: string list) =
-            PreviewMode.propsStatus [ errors ] afterReload pendingEdit
-
+        // Whether a failure stands is settled once every file of the call has its text recorded: a file still to be
+        // read counts as a pending edit.
         for (f, errors) in failures do
-            let fileStatus = statusOf errors
-            propsState[f] <- fileStatus
-
-            match fileStatus with
-            | PreviewMode.Failed _ -> waitingProps.Remove f |> ignore
-            | _ -> ()
+            recordFailure f (PreviewMode.propsStatus [ errors ] afterReload pendingEdit)
 
         // The open props file keeps the status of its last evaluation, whether or not this one held it: a save
         // that evaluates other files does not turn its failure into a success.
@@ -2291,43 +2312,26 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         Applied propsOutcome
 
     /// Worker thread: evaluates props files for the first time, and stores the previews they define. A file that fails
-    /// waits for the next applied reload, as one that fails on its own change does. Returns the number that loaded.
-    let firstEvaluation (files: string list) : int =
-        let loaded = ResizeArray<Preview>()
-
-        for f in files do
-            unevaluatedProps.Remove f |> ignore
-
-            match
-                (try
-                    Some (readText f)
-                 with
-                 | :? FileNotFoundException
-                 | :? DirectoryNotFoundException -> None)
-            with
-            | None -> ()
-            | Some text ->
-                lastText[f] <- text
-
-                match loadProps f text with
-                | Ok p ->
-                    propsFileOf[p.Key] <- f
-                    loaded.Add p
-                | Error errors ->
-                    waitingProps.Add f |> ignore
-                    propsState[f] <- PreviewMode.Waiting (specific errors)
-                    log $"props file {Path.GetFileName f} failed: {String.Join (' ', errors |> List.truncate 3)}"
+    /// waits for the next applied reload, as one that fails on its own change does. With `repoint` false, a key that
+    /// already has a props file keeps it and its preview. Returns the number of previews stored.
+    let firstEvaluation (repoint: bool) (files: string list) : int =
+        let loaded =
+            files
+            |> List.choose (fun f ->
+                match evaluateOne repoint PreviewMode.Waiting f with
+                | Some (Ok p) -> Some p
+                | _ -> None)
 
         onUi (fun () ->
             for p in loaded do
                 previews[p.Key] <- p)
 
-        loaded.Count
+        loaded.Length
 
-    /// Worker thread: evaluates the props files the warm-up left, in name order.
+    /// Worker thread: evaluates the props files the warm-up left, in name order. A key that has a props file keeps it.
     let evaluateRest () =
         if unevaluatedProps.Count > 0 then
-            firstEvaluation (List.sort (List.ofSeq unevaluatedProps))
+            firstEvaluation false (List.sort (List.ofSeq unevaluatedProps))
             |> ignore
 
     /// Worker thread: the props file that defines the preview of `key`, as `propsFileFor` gives it. When no file is known
@@ -2370,7 +2374,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 | None -> files
             | None -> []
 
-        let loaded = firstEvaluation first
+        let loaded = firstEvaluation true first
 
         $"props {loaded}/{files.Length} files {sw.Elapsed.TotalMilliseconds:F0} ms"
 
@@ -2430,7 +2434,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// with the files that use their types, and the registration of what it evaluates. Its props file is then evaluated,
     /// and it mounts. A failure of either leaves the open component mounted, and comes back as the reason with the
     /// errors of the props file. A props file that defines another key is refused, and stops being the file of `key`.
-    let rec openFromProps (key: string) : Result<string, string * string list> =
+    /// When the open named no file (`named` false), the props files the warm-up left are then evaluated, and the open
+    /// goes on from the one that defines `key`, if any.
+    let rec openFromProps (named: bool) (key: string) : Result<string, string * string list> =
         let started = Time.now ()
 
         match propsFileToOpen key, mode with
@@ -2454,14 +2460,16 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             let refuseOther () =
                 propsFileOf.Remove key |> ignore
 
-                // A props file the warm-up left can be the one that defines the key.
+                // A props file the warm-up left can be the one that defines the key. A file the open named is the
+                // only one it asked for.
                 let elsewhere =
-                    unevaluatedProps.Count > 0
+                    not named
+                    && unevaluatedProps.Count > 0
                     && (evaluateRest ()
                         propsFileOf.ContainsKey key)
 
                 if elsewhere then
-                    openFromProps key
+                    openFromProps false key
                 else
                     Error ($"{key}: {Path.GetFileName propsFile} defines no preview of {key}; {kept ()}", [])
 
@@ -2510,9 +2518,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             match PreviewMode.resolveProps args.Props file with
             | Ok named ->
                 propsFileOf[key] <- named
-                openFromProps key
+                openFromProps true key
             | Error why -> Error ($"{key}: {why}; {kept ()}", [])
-        | _ -> openFromProps key
+        | _ -> openFromProps false key
 
     /// Worker thread: opens the component `-open` names from the props file the warm-up evaluated.
     let openWarmed (key: string) : Result<string, string * string list> =
@@ -2521,8 +2529,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             match propsState.TryGetValue file with
             | true, (PreviewMode.Waiting errors | PreviewMode.Failed errors) -> propsFailed key file errors
             | _ when propsFileOf.ContainsKey key -> mountOpened key
-            | _ -> openFromProps key
-        | None -> openFromProps key
+            | _ -> openFromProps false key
+        | None -> openFromProps false key
 
     /// Worker thread: runs `opening`, the open of `key`. Returns its outcome without the errors of the props file, and
     /// the function that queues the outcome as a report, whose time is the open's own whenever it is queued.
@@ -3479,7 +3487,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     let outcome = onUi (fun () -> setKnob step.path step.json)
                     results.Add (outcomeOf $"knob {step.path} = {step.json}" step outcome)
                 | "open" ->
-                    let outcome = requestOpen step.key ""
+                    // `file` names the props file, as the editor's `open` does.
+                    let outcome = requestOpen step.key (if isNull step.file then "" else step.file)
                     results.Add (outcomeOf $"open {step.key}" step outcome)
                 | "probe" ->
                     // AppDomain data written by the app's own probes (shared by every code generation).

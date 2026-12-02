@@ -1151,4 +1151,40 @@ let hardeningTests =
 
                 Host.expectExit 0 run
                 Host.expectAllPassed run
+
+            testCase "an open finds a props file under another name among the files the warm-up left, and the open key keeps its file"
+            <| fun () ->
+                // The counter keeps `<key>.fs`, so the warm-up evaluates that file alone. The board's file has another
+                // name, and a second file defines the counter's key with another label.
+                let prepare (scratch: string) =
+                    let props = Path.Combine (scratch, "props")
+                    File.Move (Path.Combine (props, "PreviewLib.Members.Board.fs"), Path.Combine (props, "ABoard.fs"))
+
+                    File.WriteAllText (
+                        Path.Combine (props, "ZCounter.fs"),
+                        File
+                            .ReadAllText(Path.Combine (props, "PreviewLib.Counter.counter.fs"))
+                            .Replace("PreviewLib_Counter_counter", "ZCounter")
+                            .Replace("Knob.string, \"\"", "Knob.string, \"zed\"")
+                    )
+
+                let run = Host.runPreviewWith [] (fun _ -> []) prepare "preview-props-scan" Counter
+
+                Host.expectExit 0 run
+                Expect.stringContains run.Log "props 1/13 files" "the warm-up evaluated one props file of thirteen"
+                Host.expectAllPassed run
+
+            testCase "a named props file that defines another key is refused, and an open without a file finds the key elsewhere"
+            <| fun () ->
+                // `<key>.fs` of the board defines the tally, and a file under another name defines the board.
+                let prepare (scratch: string) =
+                    let props = Path.Combine (scratch, "props")
+                    File.Move (Path.Combine (props, "PreviewLib.Members.Board.fs"), Path.Combine (props, "ABoard.fs"))
+                    File.Move (Path.Combine (props, "PreviewLib.ClassComp.Tally.fs"), Path.Combine (props, "PreviewLib.Members.Board.fs"))
+
+                let run =
+                    Host.runPreviewWith [] (fun _ -> []) prepare "preview-props-other-key" Counter
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
         ]
