@@ -1518,6 +1518,15 @@ let hardeningTests =
                     expectState "failed" kept
                     expectDiagnostic propsFile kept
 
+                    // Another component's props file: the open preview still throws as it builds.
+                    edit host.Props "PreviewLib.Members.Board.fs" [ "Knob.string, \"\")", "Knob.string, \"B\")" ]
+
+                    let other =
+                        nextStatus editor "the status of another component's props file while the props build throws"
+
+                    expectState "failed" other
+                    expectDiagnostic propsFile other
+
                     // An open of the open component: its build throws again, and the window keeps what it showed.
                     editor.Send (
                         JsonSerializer.Serialize
@@ -1654,6 +1663,42 @@ let hardeningTests =
                     Expect.stringContains (detail noted) "reset" "the request"
                     let knobs = editor.Next "the knobs after the reset" 30.0 (isA "knobs")
                     Expect.equal (knobValue knobs "title") (Some "\"x\"") "the title the view runs on"
+                    editor.Send """{"t":"close"}"""
+                    exits host 0 5.0)
+
+            testCase "a save that evaluates nothing while a props build that throws is still applied keeps the failure"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+                    let propsFile = Path.Combine (host.Props, "PreviewLib.Counter.counter.fs")
+
+                    // The build runs 4 s before it throws, so the next save reaches the worker while the window thread
+                    // applies the failure.
+                    edit
+                        host.Props
+                        "PreviewLib.Counter.counter.fs"
+                        [
+                            "        Preview.render PreviewLib.Counter.counter props",
+                            "        (if true then\n            System.Threading.Thread.Sleep 4000\n            failwith \"slow boom\")\n        Preview.render PreviewLib.Counter.counter props"
+                        ]
+
+                    Thread.Sleep 1500
+
+                    edit
+                        host.Lib
+                        "Theme.fs"
+                        [
+                            "/// The page's background colour.", "/// The colour of the page's background."
+                        ]
+
+                    let failed = nextStatus editor "the status of the props build that throws"
+                    expectState "failed" failed
+
+                    let kept =
+                        nextStatus editor "the status of the comment saved while the failure was applied"
+
+                    expectState "failed" kept
+                    expectDiagnostic propsFile kept
                     editor.Send """{"t":"close"}"""
                     exits host 0 5.0)
         ]

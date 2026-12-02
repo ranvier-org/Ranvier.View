@@ -292,6 +292,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     [<VolatileField>]
     let mutable brokenBuild = ""
 
+    /// The reports the worker posted whose apply closures have not run on the window thread yet.
+    let mutable postsPending = 0
+
     /// Preview mode, window thread: the diagnostics the apply closure of the report being applied adds to the report.
     let mutable applyDiagnostics: string list = []
     /// Preview mode, worker thread: queues the report of the open that `-open` asked for, once the warm-up has ended.
@@ -999,7 +1002,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | _ -> ()
 
     let post (report: Report) (apply: unit -> string * string) =
-        ui.Enqueue (fun () ->
+        // Window thread: applies the report and adds it to the reports to publish.
+        let applyReport () =
             let sw = Stopwatch.StartNew ()
             let noted = styleNotes.Count
             applyDiagnostics <- []
@@ -1045,7 +1049,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     Diagnostics = report.Diagnostics @ applyDiagnostics
                 }
 
-            applyDiagnostics <- [])
+            applyDiagnostics <- []
+
+        Interlocked.Increment &postsPending |> ignore
+
+        ui.Enqueue (fun () ->
+            try
+                applyReport ()
+            finally
+                Interlocked.Decrement &postsPending |> ignore)
 
     let fail (report: Report) (errors: string list) =
         let r =
@@ -1538,13 +1550,35 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
             "error", $"the preview of {rootKey} failed to build: {PreviewMode.messageOf e}"
 
+    /// Worker thread: whether the last build of `key` for a reload, a props file or an open threw, as it stands once the
+    /// window thread has applied the reports posted before now.
+    let buildBroken (key: string) : bool =
+        let broken =
+            if Volatile.Read &postsPending > 0 then
+                onUi (fun () -> brokenBuild)
+            else
+                brokenBuild
+
+        key <> "" && broken = key
+
     /// Evaluates the props files of a batch without a reload that evaluated a source: after a reload that applied when
     /// `afterReload`, and for an open when `opening`, whose own report says how its props file fared. The open preview
-    /// mounts again when its file loads. `report.Detail` holds the batch's notes, if any. Returns the props files'
-    /// outcome.
+    /// mounts again when its file loads, and so it does while its build throws, whose failure the report then repeats.
+    /// `report.Detail` holds the batch's notes, if any. Returns the props files' outcome.
     let deliverProps (openKey: string) (report: Report) (files: string list) (afterReload: bool) (opening: bool) =
-        let outcome = evaluateProps openKey files afterReload
         let openFile = propsFileFor (statusKey openKey)
+
+        let files =
+            match openFile with
+            | Some f when
+                not opening
+                && not (List.contains f files)
+                && buildBroken (statusKey openKey)
+                ->
+                files @ [ f ]
+            | _ -> files
+
+        let outcome = evaluateProps openKey files afterReload
         let told = outcome.Status = PreviewMode.Loaded || opening
 
         let detail =
@@ -1599,9 +1633,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             isPreview
             && not opening
             && (match propsFileFor key with
-                | Some f ->
-                    propsState.ContainsKey f
-                    || (key <> "" && brokenBuild = key)
+                | Some f -> propsState.ContainsKey f || buildBroken key
                 | None -> false)
 
         let deferred =
