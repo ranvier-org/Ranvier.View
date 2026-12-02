@@ -537,11 +537,8 @@ type internal PreviewPipe
         writer.Start ()
         reader.Start ()
 
-    /// <summary>
-    /// Queues <c>frame</c> for the connected client, after the frames queued before it; with no client connected, the
-    /// frame is dropped. Thread-safe.
-    /// </summary>
-    member _.Send(frame: Protocol.Frame) : unit =
+    /// Queues `frame` for the connected client when `admits ()` holds under the lock.
+    let queue (admits: unit -> bool) (frame: Protocol.Frame) =
         match
             (try
                 Ok (Protocol.Frame.encode frame)
@@ -550,10 +547,24 @@ type internal PreviewPipe
         with
         | Ok bytes ->
             lock gate (fun () ->
-                if connected && not stopped then
+                if connected && not stopped && admits () then
                     outgoing.Enqueue bytes
                     Monitor.PulseAll gate)
         | Error reason -> log $"a frame was dropped: {reason}"
+
+    /// <summary>
+    /// Queues <c>frame</c> for the connected client, after the frames queued before it; with no client connected, the
+    /// frame is dropped. Thread-safe.
+    /// </summary>
+    member _.Send(frame: Protocol.Frame) : unit =
+        queue (fun () -> true) frame
+
+    /// <summary>
+    /// Queues <c>frame</c> for the client numbered <c>connection</c>, as <c>Connection</c> numbers it, after the frames
+    /// queued before it; while that client is not the one connected, the frame is dropped. Thread-safe.
+    /// </summary>
+    member _.SendOn(connection: int, frame: Protocol.Frame) : unit =
+        queue (fun () -> connections = connection) frame
 
     /// <summary>Whether a client is connected.</summary>
     member _.Connected: bool = lock gate (fun () -> connected)

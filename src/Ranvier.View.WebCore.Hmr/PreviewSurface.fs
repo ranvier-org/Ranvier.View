@@ -177,11 +177,13 @@ type internal WindowSurface(window: Window) =
 /// frames of pixels wait for the editor's <c>drawn</c>; the rectangles painted meanwhile join into the next frame.
 /// </summary>
 /// <remarks>
-/// <c>send</c> queues a frame for the editor. <c>listener</c> gives the number of the editor's connection while the
-/// editor takes frames, and 0 otherwise, when nothing is painted. A new number makes the next paint full and numbers
-/// the frames from 1 again. The page starts at the device scale 1. The surface belongs to the thread that creates it.
+/// <c>send connection frame</c> queues a frame for the editor's connection numbered <c>connection</c>, and drops it for
+/// any other. <c>listener</c> gives the number of the editor's connection while the editor takes frames, and 0
+/// otherwise, when nothing is painted. A new number makes the next paint full and numbers the frames from 1 again.
+/// <c>pending</c> tells whether work outside the host waits for the surface's thread; it ends a step's wait. The page
+/// starts at the device scale 1. The surface belongs to the thread that creates it.
 /// </remarks>
-type internal PanelSurface(width: int, height: int, send: Protocol.Frame -> unit, listener: unit -> int) =
+type internal PanelSurface(width: int, height: int, send: int -> Protocol.Frame -> unit, listener: unit -> int, pending: unit -> bool) =
     inherit PreviewSurface()
 
     let host = WebCoreHost.Create (width, height)
@@ -206,8 +208,8 @@ type internal PanelSurface(width: int, height: int, send: Protocol.Frame -> unit
     let mutable right = 0
     let mutable bottom = 0
 
-    /// The connection the frames go to, whether it takes frames at the last step, and the numbers of the last frame
-    /// sent to it and of the last frame it drew.
+    /// The connection the frames go to, whether it took frames when last asked, and the numbers of the last frame sent
+    /// to it and of the last frame it drew.
     let mutable connection = 0
     let mutable live = false
     let mutable sent = 0
@@ -223,6 +225,20 @@ type internal PanelSurface(width: int, height: int, send: Protocol.Frame -> unit
         top <- 0
         right <- 0
         bottom <- 0
+
+    /// Asks <c>listener</c> for the editor's connection. A connection the frames have not gone to numbers them from 1
+    /// again, with a full paint.
+    let follow () =
+        let current = listener ()
+
+        if current <> 0 && current <> connection then
+            connection <- current
+            sent <- 0
+            answered <- 0
+            full <- true
+            forget ()
+
+        live <- current <> 0
 
     /// Sends the union as a frame while the editor takes frames and fewer than 2 frames are unanswered.
     let sendUnion () =
@@ -241,7 +257,7 @@ type internal PanelSurface(width: int, height: int, send: Protocol.Frame -> unit
                     ScaleMilli = int (Math.Round (imageScale * 1000.0))
                 }
 
-            send (Protocol.Binary (Protocol.Pixels.encode header image))
+            send connection (Protocol.Binary (Protocol.Pixels.encode header image))
             forget ()
 
     let widen (struct (x0, y0, x1, y1)) =
@@ -307,23 +323,14 @@ type internal PanelSurface(width: int, height: int, send: Protocol.Frame -> unit
 
     /// <summary>
     /// Waits up to the time until the host's next timer, its next frame or <c>timeout</c>, whichever is first, and less
-    /// once work is posted to the host; cycles the host; then runs a frame and paints when the page asked for one or a
-    /// full paint is due, at most every 16 ms.
+    /// once work is posted to the host or <c>pending</c> holds; cycles the host; then runs a frame and paints when the
+    /// page asked for one or a full paint is due, at most every 16 ms.
     /// </summary>
     override _.Step timeout =
         if closed then
             false
         else
-            let current = listener ()
-
-            if current <> 0 && current <> connection then
-                connection <- current
-                sent <- 0
-                answered <- 0
-                full <- true
-                forget ()
-
-            live <- current <> 0
+            follow ()
 
             let due () =
                 host.FrameRequested || (live && full)
@@ -331,8 +338,11 @@ type internal PanelSurface(width: int, height: int, send: Protocol.Frame -> unit
             let since () =
                 clock.Elapsed.TotalMilliseconds - lastFrame
 
+            let waiting () =
+                host.PendingPostedWork > 0 || pending ()
+
             let wait =
-                if host.PendingPostedWork > 0 then
+                if waiting () then
                     0
                 else
                     let timer =
@@ -347,15 +357,18 @@ type internal PanelSurface(width: int, height: int, send: Protocol.Frame -> unit
 
             // The thread sleeps through the wait in slices of at most a millisecond, on SDL's high-resolution timer, and
             // the host cycles once after it: `Cycle` given a wait polls the native run loop until the wait ends, which
-            // holds a core busy on Windows.
+            // holds a core busy on Windows. Work for the thread ends the wait at the next slice.
             let until = clock.Elapsed.TotalMilliseconds + float wait
 
             while clock.Elapsed.TotalMilliseconds < until
-                  && host.PendingPostedWork = 0 do
+                  && not (waiting ()) do
                 let rest = until - clock.Elapsed.TotalMilliseconds
                 SDL3.SDL_DelayNS (uint64 (Math.Min (rest, 1.0) * 1e6))
 
             host.Cycle ()
+
+            // The editor may have gone, or another may have connected, during the wait.
+            follow ()
 
             if due () && since () >= 16.0 then
                 host.Frame ()

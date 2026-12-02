@@ -4,6 +4,7 @@ module Ranvier.View.WebCore.Hmr.Tests.PanelTests
 
 open System
 open System.Collections.Concurrent
+open System.Diagnostics
 open System.Globalization
 open System.IO.Pipes
 open System.Text.Json
@@ -38,7 +39,15 @@ let private describe (message: Message) =
     | Pixels (h, _) -> $"pixels {h.Seq}: {h.Width}x{h.Height} at {h.X},{h.Y} of {h.FullWidth}x{h.FullHeight}, scale {h.ScaleMilli}"
     | Unreadable length -> $"a binary payload of {length} bytes that is not a frame of pixels"
 
-/// The extension's end of the pipe: it sends JSON requests and collects the host's messages, in order.
+/// Whether the frame's rectangle is its whole image.
+let private isFull (header: Protocol.PixelsHeader) =
+    header.X = 0
+    && header.Y = 0
+    && header.Width = header.FullWidth
+    && header.Height = header.FullHeight
+
+/// The extension's end of the pipe: it sends JSON requests and collects the host's messages, in order. It draws each
+/// frame of pixels it takes, matched or passed over, on a canvas of the frame's image size, as the webview does.
 type private Panel(name: string) =
     let stream =
         new NamedPipeClientStream (
@@ -52,6 +61,51 @@ type private Panel(name: string) =
     let received = new BlockingCollection<Message> ()
     let seen = ResizeArray<string>()
     let mutable lastFrame = 0
+    let mutable canvas: byte[] = [||]
+    let mutable canvasWidth = 0
+    let mutable canvasHeight = 0
+    /// The pixels that differed between the canvas and the last full frame of its size, before that frame was drawn,
+    /// -1 after a frame of another size; the first of them as "x,y", or "" when none did.
+    let mutable fullDiffered = 0
+    let mutable firstDiffering = ""
+
+    let draw (header: Protocol.PixelsHeader) (payload: byte[]) =
+        if
+            header.FullWidth <> canvasWidth
+            || header.FullHeight <> canvasHeight
+        then
+            canvas <- Array.zeroCreate (header.FullWidth * header.FullHeight * 4)
+            canvasWidth <- header.FullWidth
+            canvasHeight <- header.FullHeight
+            fullDiffered <- -1
+            firstDiffering <- "a canvas of another size"
+        elif isFull header then
+            fullDiffered <- 0
+            firstDiffering <- ""
+
+            for i in 0 .. header.Width * header.Height - 1 do
+                let at = Protocol.Pixels.HeaderSize + i * 4
+
+                if
+                    canvas[i * 4] <> payload[at]
+                    || canvas[i * 4 + 1] <> payload[at + 1]
+                    || canvas[i * 4 + 2] <> payload[at + 2]
+                    || canvas[i * 4 + 3] <> payload[at + 3]
+                then
+                    if fullDiffered = 0 then
+                        firstDiffering <- $"{i % header.Width},{i / header.Width}"
+
+                    fullDiffered <- fullDiffered + 1
+
+        for row in 0 .. header.Height - 1 do
+            Array.blit
+                payload
+                (Protocol.Pixels.HeaderSize
+                 + row * header.Width * 4)
+                canvas
+                (((header.Y + row) * header.FullWidth + header.X)
+                 * 4)
+                (header.Width * 4)
 
     do stream.Connect 30000
 
@@ -107,7 +161,9 @@ type private Panel(name: string) =
                 seen.Add (describe message)
 
                 match message with
-                | Pixels (header, _) -> lastFrame <- header.Seq
+                | Pixels (header, payload) ->
+                    lastFrame <- header.Seq
+                    draw header payload
                 | _ -> ()
 
                 if matches message then
@@ -119,6 +175,10 @@ type private Panel(name: string) =
 
     /// The number of the last frame of pixels taken, matched or passed over; 0 before the first.
     member _.LastFrame = lastFrame
+
+    /// The pixels that differed between the canvas and the last full frame of the canvas's size, before that frame was
+    /// drawn, and the first of them as "x,y".
+    member _.FullDiffered = struct (fullDiffered, firstDiffering)
 
     /// The next message that `matches`, passing over the others, within `seconds`.
     member this.Next (what: string) (seconds: float) (matches: Message -> bool) : Message =
@@ -228,17 +288,53 @@ let private resize (width: int) (height: int) (scale: float) =
     let scale = scale.ToString CultureInfo.InvariantCulture
     $$"""{"t":"resize","width":{{width}},"height":{{height}},"scale":{{scale}}}"""
 
-/// Answers the frames taken so far, then each frame that comes, with `drawn`, until none comes for half a second.
+/// Answers the frames taken so far, then each frame that comes, with `drawn`, until none comes for half a second; fails
+/// when frames still come after 10 s.
 let private settle (panel: Panel) =
     if panel.LastFrame > 0 then
         panel.Send (drawn panel.LastFrame)
 
+    let settling = Stopwatch.StartNew ()
     let mutable going = true
 
     while going do
+        if settling.Elapsed.TotalSeconds > 10.0 then
+            failwith "frames still come 10 s on: the page does not settle"
+
         match panel.TryNext 0.5 isPixels with
         | Some (Pixels (header, _)) -> panel.Send (drawn header.Seq)
         | _ -> going <- false
+
+let private setCount (count: int) =
+    $$"""{"t":"set","path":"count","value":"{{count}}"}"""
+
+/// Fails unless `header` is a frame of part of an image of `width` by `height` device pixels at `scaleMilli`.
+let private expectPartial (width: int) (height: int) (scaleMilli: int) (what: string) (header: Protocol.PixelsHeader) =
+    Expect.equal (header.FullWidth, header.FullHeight, header.ScaleMilli) (width, height, scaleMilli) $"{what}: the image and the scale"
+    Expect.isGreaterThan (header.Width * header.Height) 0 $"{what}: a rectangle with pixels"
+    Expect.isLessThan (header.Width * header.Height) (width * height) $"{what}: a rectangle smaller than the image"
+
+    Expect.isTrue
+        (header.X + header.Width <= width
+         && header.Y + header.Height <= height)
+        $"{what}: a rectangle inside the image"
+
+/// Asks for a repaint and fails unless the full frame it brings, of the canvas's size, equals the canvas the frames
+/// before it drew; answers it.
+let private expectRepaint (panel: Panel) (what: string) =
+    panel.Send """{"t":"repaint"}"""
+
+    match
+        panel.Next $"the frame of the repaint after {what}" 30.0 (fun m ->
+            match m with
+            | Pixels (header, _) -> isFull header
+            | _ -> false)
+    with
+    | Pixels (header, _) ->
+        let struct (differed, first) = panel.FullDiffered
+        Expect.equal differed 0 $"{what}: the pixels the frames drew that differ from a repaint, the first at {first}"
+        panel.Send (drawn header.Seq)
+    | other -> failwith $"{what}: {describe other}"
 
 [<Tests>]
 let tests =
@@ -305,6 +401,100 @@ let tests =
                         let again, _ = nextFrame panel "the first frame of the second connection"
                         Expect.equal again.Seq 1 "a connection's frames start at 1"
                         expectFull 600 400 2000 "the first frame of the second connection" again))
+
+            testCase
+                "with -panel, a knob sends a partial frame at scale 1 and at scale 2, changes held by two unanswered frames go in one frame, and the frames draw what a repaint shows"
+            <| fun () ->
+                withPanel [ "-size"; "240x180" ] (fun name ->
+                    use panel = new Panel (name)
+
+                    panel.Next "the status of -open" 90.0 isOpened
+                    |> ignore
+
+                    settle panel
+
+                    panel.Send (setCount 5)
+                    let changed, _ = nextFrame panel "the frame of count 5"
+                    expectPartial 240 180 1000 "the frame of count 5" changed
+                    panel.Send (drawn changed.Seq)
+                    expectRepaint panel "count 5"
+
+                    panel.Send (resize 300 200 2.0)
+                    let resized, _ = nextFrame panel "the frame of the resize"
+                    expectFull 600 400 2000 "the frame of the resize" resized
+                    panel.Send (drawn resized.Seq)
+
+                    panel.Send (setCount 6)
+                    let doubled, _ = nextFrame panel "the frame of count 6 at scale 2"
+                    expectPartial 600 400 2000 "the frame of count 6 at scale 2" doubled
+
+                    Expect.equal
+                        (doubled.X % 2, doubled.Y % 2, doubled.Width % 2, doubled.Height % 2)
+                        (0, 0, 0, 0)
+                        $"a CSS rectangle times 2: {doubled}"
+
+                    panel.Send (drawn doubled.Seq)
+                    expectRepaint panel "count 6 at scale 2"
+
+                    panel.Send (setCount 7)
+                    let first, _ = nextFrame panel "the frame of count 7"
+                    panel.Send (setCount 8)
+                    let second, _ = nextFrame panel "the frame of count 8"
+                    Expect.equal second.Seq (first.Seq + 1) "the frame of count 8 goes with one unanswered"
+
+                    panel.Send (setCount 9)
+                    panel.Send """{"t":"set","path":"label","value":"\"Taps\""}"""
+                    expectNoFrame panel "a frame while two are unanswered" 1.0
+
+                    panel.Send (drawn second.Seq)
+                    let joined, _ = nextFrame panel "the frame of the count and the label"
+                    Expect.equal joined.Seq (second.Seq + 1) "the frame after the drawn"
+                    Expect.equal (joined.FullWidth, joined.FullHeight, joined.ScaleMilli) (600, 400, 2000) "the image and the scale"
+                    expectNoFrame panel "a second frame for the count and the label" 0.5
+                    expectRepaint panel "the count and the label")
+
+            testCase "the pipe numbers its clients, and a frame sent on a connection reaches that client alone"
+            <| fun () ->
+                let name = pipeName ()
+
+                use server =
+                    new PreviewPipe (name, (fun () -> [ Protocol.Json """{"t":"hello"}""" ]), ignore)
+
+                Expect.equal server.Connection 0 "no client yet"
+
+                let connection (what: string) (expected: int) =
+                    let waited = Stopwatch.StartNew ()
+
+                    while server.Connection <> expected
+                          && waited.Elapsed.TotalSeconds < 10.0 do
+                        Thread.Sleep 10
+
+                    Expect.equal server.Connection expected what
+
+                let knobTo (panel: Panel) =
+                    match panel.Next "a frame sent on a connection" 10.0 (isJson "knob") with
+                    | Json knob -> knob.GetProperty("to").GetInt32()
+                    | other -> failwith (describe other)
+
+                using (new Panel (name)) (fun first ->
+                    first.Next "the greeting" 10.0 (isJson "hello")
+                    |> ignore
+
+                    connection "the first client" 1
+                    server.SendOn (2, Protocol.Json """{"t":"knob","to":2}""")
+                    server.SendOn (1, Protocol.Json """{"t":"knob","to":1}""")
+                    Expect.equal (knobTo first) 1 "the first client takes the frame of its connection alone")
+
+                connection "no client once the first has gone" 0
+
+                using (new Panel (name)) (fun second ->
+                    second.Next "the greeting" 10.0 (isJson "hello")
+                    |> ignore
+
+                    connection "the second client" 2
+                    server.SendOn (1, Protocol.Json """{"t":"knob","to":1}""")
+                    server.SendOn (2, Protocol.Json """{"t":"knob","to":2}""")
+                    Expect.equal (knobTo second) 2 "the second client takes the frame of its connection alone")
 
             testCase "with -panel, two unanswered frames hold the next until a drawn, and a repaint sends a full frame at once"
             <| fun () ->

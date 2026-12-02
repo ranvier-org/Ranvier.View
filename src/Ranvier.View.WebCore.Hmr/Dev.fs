@@ -4061,7 +4061,13 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     | Some p when warmed -> p.Connection
                     | _ -> 0
 
-                new PanelSurface (width, height, send, listener) :> PreviewSurface
+                let sendOn (connection: int) (frame: Protocol.Frame) =
+                    pipe
+                    |> Option.iter (fun p -> p.SendOn (connection, frame))
+
+                // The requests of the editor and the reports of the worker wait in `ui`, which the loop drains after each
+                // step.
+                new PanelSurface (width, height, sendOn, listener, (fun () -> not ui.IsEmpty)) :> PreviewSurface
             else
                 window <-
                     Window.Create (
