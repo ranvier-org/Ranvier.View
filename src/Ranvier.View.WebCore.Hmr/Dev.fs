@@ -76,6 +76,8 @@ type private Step =
         times: int
         value: int
         error: bool
+        /// An edit sets the file's write time back to its time before the save, as a tool that restores it does.
+        keepTime: bool
         /// Further files an edit writes or a revert restores with `file`: (file, find, replace).
         more: (string * string * string) list
         /// The component an `open` mounts.
@@ -361,6 +363,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// The text of a file, read without holding off an editor's save.
     let readText (f: string) =
         Files.readText f
+
+    /// Worker thread: the text of each file on disk, read again once the file's write time or length moves. Two seconds
+    /// cover the coarsest clock of a file system (FAT's).
+    let fileTexts = Files.ReadCache (TimeSpan.FromSeconds 2.0)
 
     /// Runs `f` on the window thread and waits for its result.
     let onUi (f: unit -> 'T) : 'T =
@@ -1389,13 +1395,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                | ProjectSaved -> false)
         || (try
                 project.Sources
-                |> List.exists (fun f -> f <> project.Entry && readText f <> applied[f])
+                |> List.exists (fun f ->
+                    f <> project.Entry
+                    && fileTexts.Text f <> applied[f])
                 || (match mode with
                     | DevMode.Preview args ->
                         PreviewMode.propsFiles args.Props
                         |> List.exists (fun f ->
                             match lastText.TryGetValue f with
-                            | true, text -> readText f <> text
+                            | true, text -> fileTexts.Text f <> text
                             | _ -> true)
                     | DevMode.App _ -> false)
             with :? IOException ->
@@ -1419,7 +1427,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let evaluateOne (repoint: bool) (statusOf: string list -> PreviewMode.PropsStatus) (f: string) : Result<Preview, string list> option =
         match
             (try
-                Some (readText f)
+                Some (fileTexts.Read f)
              with
              | :? FileNotFoundException
              | :? DirectoryNotFoundException -> None)
@@ -1740,10 +1748,19 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// In preview mode, the files after the open component's file stay stale, the props files of the batch, the waiting
     /// ones and the open one are evaluated after the reload, and the open root takes the new props. An evaluation that
     /// FSI fails after the check passed is a restart. `openKey` is the open component's key when the batch began, or the
-    /// key an open is for, when `opening`; an open's batch leaves the open root as it is.
-    let deliverFine (report: Report) (files: string list) (drift: bool) (batchProps: string list) (openKey: string) (opening: bool) : Delivered =
+    /// key an open is for, when `opening`; an open's batch leaves the open root as it is. `held` maps files to the texts
+    /// the batch read, which the reload uses as their texts.
+    let deliverFine
+        (report: Report)
+        (files: string list)
+        (held: IReadOnlyDictionary<string, string>)
+        (drift: bool)
+        (batchProps: string list)
+        (openKey: string)
+        (opening: bool)
+        : Delivered =
         let notes = ResizeArray<string>()
-        let texts = Dictionary<string, string>()
+        let texts = Dictionary<string, string>(held)
         let fresh = Dictionary<string, Stamps.Stamp array>()
         let changedKeys = Dictionary<string, string list>()
         let changedSet = HashSet<struct (string * string)>()
@@ -1752,7 +1769,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             match texts.TryGetValue f with
             | true, text -> text
             | _ ->
-                let text = readText f
+                let text = fileTexts.Text f
                 texts[f] <- text
                 text
 
@@ -2645,7 +2662,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                 let delivered =
                     try
-                        deliverFine report stale false [ propsFile ] key true
+                        deliverFine report stale Map.empty false [ propsFile ] key true
                     with e ->
                         crash report e
                         Refused
@@ -2746,7 +2763,18 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
     let processBatch (files: string list) (startedAt: int64) =
         let detected = Time.now ()
-        let read = readText
+        // The texts the batch read, which its reload uses: each file of the batch is read once, through `fileTexts`, which
+        // keeps that text.
+        let held = Dictionary<string, string>()
+
+        let read (f: string) =
+            match held.TryGetValue f with
+            | true, text -> text
+            | _ ->
+                let text = fileTexts.Read f
+                held[f] <- text
+                text
+
         // The component open when the batch began; an open that lands during the batch leaves its root behind.
         let openKey = rootKey
 
@@ -2835,6 +2863,16 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
             let entryChanged = List.contains project.Entry changed
 
+            // A source's text: a file of the batch as the batch read it, and another file as last read, unless its write
+            // time or length moved since.
+            let current (f: string) =
+                match held.TryGetValue f with
+                | true, text -> text
+                | _ ->
+                    let text = fileTexts.Text f
+                    held[f] <- text
+                    text
+
             // Fine delivers the saved files and every file whose text differs from the text last applied, so a file
             // whose reload failed goes again with the save that repairs it.
             let deliver =
@@ -2843,7 +2881,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     project.Sources
                     |> List.filter (fun f ->
                         f <> project.Entry
-                        && (List.contains f changed || read f <> applied[f]))
+                        && (List.contains f changed || current f <> applied[f]))
                 | _ ->
                     changed
                     |> List.filter (fun f -> f <> project.Entry)
@@ -2877,7 +2915,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     | Alc -> deliverAlc report
                     | Fsi -> deliverFsi report deliver
                     | Fine ->
-                        deliverFine report deliver false propsChanged openKey false
+                        deliverFine report deliver held false propsChanged openKey false
                         |> ignore)
         elif not propsChanged.IsEmpty then
             // Preview mode: the open props file can now reach files through its stylesheets, which earlier reloads left
@@ -2899,12 +2937,20 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     |> ignore)
             else
                 deliverOrFail report (fun () ->
-                    deliverFine report stale false propsChanged openKey false
+                    deliverFine report stale held false propsChanged openKey false
                     |> ignore)
 
     let warm () =
         let sw = Stopwatch.StartNew ()
         let parts = ResizeArray<string>()
+
+        // The checker starts on its own thread, beside FSI, the props file and the mount. The warm-up waits for it
+        // before the stamps, and `gateReady` stays false until then.
+        let checkerStart =
+            if strategy = Fine && useChecker then
+                Some (Tasks.Task.Factory.StartNew ((fun () -> gate.Value.Start ()), Tasks.TaskCreationOptions.LongRunning))
+            else
+                None
 
         match strategy with
         | Alc ->
@@ -2993,12 +3039,17 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 | None -> parts.Add "no component open"
             | DevMode.App _ -> ()
 
-            if strategy = Fine && useChecker then
+            match checkerStart with
+            | Some started ->
+                let waitedFrom = sw.Elapsed.TotalMilliseconds
+
                 try
-                    parts.Add $"checker ready {gate.Value.Start ():F0} ms"
+                    let ms = started.GetAwaiter().GetResult()
+                    parts.Add $"checker ready {ms:F0} ms (waited {sw.Elapsed.TotalMilliseconds - waitedFrom:F0} ms)"
                     gateReady <- true
                 with e ->
                     parts.Add $"checker failed ({e.Message}); continuing without it"
+            | None -> ()
 
             if strategy = Fine then
                 // Stamps of the running code: embedded by the dev compiler, or computed from the sources it started from.
@@ -3007,7 +3058,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 let differs = Delivery.differsFromBuild built.Location project.Dir
 
                 for f in project.Sources do
-                    let onDisk = Stamps.ofFile stampContext.Value f
+                    let onDisk = Stamps.ofText stampContext.Value f (fileTexts.Text f)
 
                     match embedded.TryGetValue (Path.GetFileName f) with
                     | true, stamps ->
@@ -3116,7 +3167,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                             Started = Time.now ()
                         }
 
-                    deliverFine report driftFiles true [] rootKey false
+                    deliverFine report driftFiles Map.empty true [] rootKey false
                     |> ignore)
 
             ready <- true
@@ -3422,6 +3473,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                             times = num "times"
                             value = num "value"
                             error = flag "error"
+                            keepTime = flag "keepTime"
                             key = str "key"
                             path = str "path"
                             json =
@@ -3570,7 +3622,11 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         ]
 
                     let since = lock reports (fun () -> reports.Count |> fun _ -> seq)
+                    let writtenBefore = File.GetLastWriteTimeUtc file
                     File.WriteAllText (file, next)
+
+                    if step.keepTime then
+                        File.SetLastWriteTimeUtc (file, writtenBefore)
 
                     for (other, text) in others do
                         File.WriteAllText (other, text)

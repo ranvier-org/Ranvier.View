@@ -1,0 +1,9 @@
+[
+  { "op": "expect", "selector": "#inc", "text": "+" },
+  { "op": "edit", "name": "K1 a same-length save that keeps the file's write time", "file": "Counter.fs",
+    "contains": "Counter.fs: changed", "find": "{ \"+\" }", "replace": "{ \"-\" }", "keepTime": true },
+  { "op": "expect", "selector": "#inc", "text": "-" },
+  { "op": "edit", "name": "K2 a save of a later file", "file": "Theme.fs",
+    "find": "rgb(10, 20, 30)", "replace": "rgb(1, 2, 3)" },
+  { "op": "expect", "selector": "#inc", "text": "-" }
+]
