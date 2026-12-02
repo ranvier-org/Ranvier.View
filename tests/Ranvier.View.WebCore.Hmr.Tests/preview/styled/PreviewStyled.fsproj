@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    A library with a style, which the preview tests run under `preview/styledharness` with and without `-css`. Its
+    template applies a class through the Ranvier.Css.View stand-in in `preview/cssview`, which logs the class as the
+    real package does.
+    -->
+    <PropertyGroup>
+        <OutputType>Library</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <IsPackable>false</IsPackable>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="Swatch.fs" />
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../../../src/Ranvier.View/Ranvier.View.fsproj" />
+        <ProjectReference Include="../cssview/CssViewStub.fsproj" />
+    </ItemGroup>
+</Project>

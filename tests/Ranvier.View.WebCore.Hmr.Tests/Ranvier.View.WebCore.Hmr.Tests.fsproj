@@ -2,8 +2,9 @@
     <!--
     Runs the fixture app under the hot reload host, in a hidden window on the software renderer, and plays a scenario
     of file edits against it. The preview harness runs the same way over the library in `preview/lib` and the props
-    files in `preview/props`. The sources and the scenarios are copied beside the tests; each run edits a scratch copy.
-    `preview/csstool` stands in for ranvier-css-compile.
+    files in `preview/props`, and `preview/styledharness` over the library in `preview/styled`, whose template applies a
+    class through `preview/cssview`, a stand-in for Ranvier.Css.View. The sources and the scenarios are copied beside the
+    tests; each run edits a scratch copy. `preview/csstool` stands in for ranvier-css-compile.
     -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
@@ -23,7 +24,7 @@
     </ItemGroup>
     <ItemGroup>
         <Content Include="fixture/*.fs;fixture/*.fsproj;scenarios/*.json" CopyToOutputDirectory="PreserveNewest" />
-        <Content Include="preview/lib/*.fs;preview/lib/Widgets/*.fs;preview/lib/*.fsproj;preview/props/*.fs;preview/app/*.fs;preview/app/*.fsproj;preview/appprops/*.fs" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="preview/lib/*.fs;preview/lib/Widgets/*.fs;preview/lib/*.fsproj;preview/props/*.fs;preview/app/*.fs;preview/app/*.fsproj;preview/appprops/*.fs;preview/styled/*.fs;preview/styled/*.fsproj;preview/styledprops/*.fs" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Expecto" Version="11.0.0-alpha8" />
@@ -34,5 +35,6 @@
         <ProjectReference Include="fixture/HmrFixture.fsproj" />
         <ProjectReference Include="preview/harness/PreviewHarness.fsproj" />
         <ProjectReference Include="preview/csstool/CssStub.fsproj" />
+        <ProjectReference Include="preview/styledharness/StyledHarness.fsproj" />
     </ItemGroup>
 </Project>
