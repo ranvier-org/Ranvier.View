@@ -890,6 +890,72 @@ let tests =
 
                     Expect.isLessThan (at "styles: 2 classes") (at "fine Swatch.fs:") "the new class goes on the page before the status"
                     Expect.isFalse (host.Log.Contains StylesNote) "no note: the harness holds a Ranvier.Css.View")
+
+            testCase "with -css and a Ranvier.Css.View whose log cannot be read, the note comes once and the preview goes on"
+            <| fun () ->
+                // The stand-in's `count` throws: its assembly loads, and its log does not read.
+                let env (_: string) =
+                    [ "RANVIER_CSS_VIEW_STUB_COUNT_THROWS", "1" ]
+
+                withHostOf Host.previewStyled [ "-css" ] env ignore Swatch (fun host editor ->
+                    started editor Swatch |> ignore
+
+                    let noted =
+                        editor.Next "the note on the styles" 60.0 (fun m -> isA "status" m && hasNote m)
+
+                    expectState "applied" noted
+                    logged host "styles: Ranvier.Css.View's log could not be read" 10.0
+
+                    edit host.Lib "Swatch.fs" [ "{ \"Plain\" }", "{ \"Plainer\" }" ]
+                    expectState "applied" (nextStatus editor "the status of a template edit")
+
+                    editor.Send """{"t":"close"}"""
+                    editor.Rest 10.0 |> ignore
+                    exits host 0 5.0
+
+                    let notes =
+                        editor.Seen
+                        |> List.filter (fun raw ->
+                            use message = JsonDocument.Parse raw
+
+                            isA "status" message.RootElement
+                            && hasNote message.RootElement)
+
+                    Expect.equal notes.Length 1 $"one status with the note: {String.Join (Environment.NewLine, notes)}")
+
+            testCase "with -css, a class whose rules fail to render is noted, and the class beside it reaches the page"
+            <| fun () ->
+                withHostOf Host.previewStyled [ "-css" ] (fun _ -> []) ignore Swatch (fun host editor ->
+                    started editor Swatch |> ignore
+                    logged host "styles: 1 class, 1 added" 10.0
+
+                    // One edit brings two classes: the fill's new colour, and the caption's class that does not render.
+                    edit
+                        host.Lib
+                        "Swatch.fs"
+                        [
+                            "rgb(47, 111, 223)", "rgb(217, 72, 15)"
+                            "span (span.id \"caption\")",
+                            "span (span.id \"caption\", CssView.className (Style.create [ \"x-render-throws\", \"1\" ]))"
+                        ]
+
+                    // The edit's own status carries the note: a note before it would be replaced by it in the editor.
+                    let noted = nextStatus editor "the status of the edit"
+                    expectState "applied" noted
+
+                    Expect.stringContains
+                        (detail noted)
+                        "did not render: the stand-in does not render x-render-throws"
+                        "the render's failure, in the edit's status"
+
+                    logged host "styles: 2 classes, 1 added" 10.0
+
+                    edit host.Lib "Swatch.fs" [ "{ \"Plain\" }", "{ \"Plainer\" }" ]
+                    expectState "applied" (nextStatus editor "the status of a template edit after it")
+
+                    editor.Send """{"t":"close"}"""
+                    editor.Rest 10.0 |> ignore
+                    exits host 0 5.0)
         ]
 
 [<Literal>]

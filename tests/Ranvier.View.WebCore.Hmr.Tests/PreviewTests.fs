@@ -246,6 +246,31 @@ let tests =
                 Expect.isLessThan (at "styles: 2 classes") (at "fine Swatch.fs:") "S1's class is on the page before S1's report"
                 Host.expectAllPassed run
 
+            testCase "with -css, a class whose rules fail to render is noted, and the class taken with it is on the page at the report"
+            <| fun () ->
+                let run =
+                    Host.runPreviewOf Host.previewStyled [ "-css" ] (fun _ -> []) ignore "preview-unrendered-css" Swatch
+
+                Host.expectExit 0 run
+
+                // The note comes once, in the report of U1, and not as a note of its own.
+                let lines = logLines run.Log
+
+                let reports =
+                    lines
+                    |> List.filter (fun line ->
+                        line.Contains "fine Swatch.fs:"
+                        && line.Contains "did not render: the stand-in does not render x-render-throws")
+
+                Expect.equal reports.Length 1 $"the report of U1 carries the note:{Environment.NewLine}{run.Log}"
+
+                Expect.isFalse
+                    (lines
+                     |> List.exists (fun line -> line.StartsWith "[hmr] noted: "))
+                    "no note of its own"
+
+                Host.expectAllPassed run
+
             testCase "without -css, the host puts no applied class on the page"
             <| fun () ->
                 let run =
@@ -304,12 +329,45 @@ let appliedStylesTests =
                 Expect.equal
                     (styles.After before)
                     [
-                        red.ClassName, $".{red.ClassName} {{ color: rgb(255, 0, 0); order: 1; }}"
-                        blue.ClassName, $".{blue.ClassName} {{ color: rgb(0, 0, 255); order: 1; }}"
+                        red.ClassName, Ok $".{red.ClassName} {{ color: rgb(255, 0, 0); order: 1; }}"
+                        blue.ClassName, Ok $".{blue.ClassName} {{ color: rgb(0, 0, 255); order: 1; }}"
                     ]
                     "in order of first application, with Stylesheet.render of each class's rules"
 
                 Expect.equal (styles.After (before + 2)) [] "none after the last"
+
+            testCase "a class whose rules fail to render comes with the failure, and the classes around it with their text"
+            <| fun () ->
+                let styles = standInLog ()
+                let before = styles.Count ()
+                let first = Ranvier.Css.Style.create [ "color", "rgb(1, 2, 3)"; "order", "2" ]
+
+                let broken =
+                    Ranvier.Css.Style.create [ Ranvier.Css.Stylesheet.Unrenderable, "1"; "order", "2" ]
+
+                let last = Ranvier.Css.Style.create [ "color", "rgb(4, 5, 6)"; "order", "2" ]
+
+                for definition in [ first; broken; last ] do
+                    apply definition
+
+                Expect.equal
+                    (styles.After before)
+                    [
+                        first.ClassName, Ok $".{first.ClassName} {{ color: rgb(1, 2, 3); order: 2; }}"
+                        broken.ClassName, Error "the stand-in does not render x-render-throws"
+                        last.ClassName, Ok $".{last.ClassName} {{ color: rgb(4, 5, 6); order: 2; }}"
+                    ]
+                    "each class in order, the one that failed with the render's message"
+
+                Expect.equal
+                    (PreviewMode.renderFailed [ broken.ClassName, "boom" ])
+                    $"styles: the rules of {broken.ClassName} did not render: boom"
+                    "the note on one class"
+
+                Expect.equal
+                    (PreviewMode.renderFailed [ "a", "boom"; "b", "bang" ])
+                    "styles: the rules of 2 classes did not render; a: boom"
+                    "the note on several"
 
             testCase "taking the classes after those taken, while several threads apply classes, takes each class once"
             <| fun () ->
@@ -368,6 +426,49 @@ let appliedStylesTests =
                 match PreviewMode.appliedStylesIn assembly with
                 | Ok _ -> failtest "an AppliedStyles without count has no log"
                 | Error why -> Expect.stringContains why "has no AppliedStyles.count" "the function it lacks"
+
+            testCase "a lookup that throws after the assembly loads gives no log, with the reason"
+            <| fun () ->
+                // Two `count ()` that differ in their return type alone: looking `count` up throws AmbiguousMatchException.
+                let name = "Ambiguous" + Guid.NewGuid().ToString "N"
+
+                let assembly =
+                    AssemblyBuilder.DefineDynamicAssembly (AssemblyName name, AssemblyBuilderAccess.Run)
+
+                let log =
+                    assembly
+                        .DefineDynamicModule(name)
+                        .DefineType(
+                            "Ranvier.Css.View.AppliedStyles",
+                            TypeAttributes.Public
+                            ||| TypeAttributes.Abstract
+                            ||| TypeAttributes.Sealed
+                        )
+
+                for returns in [ typeof<int>; typeof<string> ] do
+                    let count =
+                        log.DefineMethod (
+                            "count",
+                            MethodAttributes.Public
+                            ||| MethodAttributes.Static,
+                            returns,
+                            Type.EmptyTypes
+                        )
+
+                    let il = count.GetILGenerator ()
+
+                    if returns = typeof<int> then
+                        il.Emit OpCodes.Ldc_I4_0
+                    else
+                        il.Emit OpCodes.Ldnull
+
+                    il.Emit OpCodes.Ret
+
+                log.CreateType () |> ignore
+
+                match PreviewMode.appliedStylesIn assembly with
+                | Ok _ -> failtest "an AppliedStyles whose lookup throws has no log"
+                | Error why -> Expect.stringContains why "log could not be read" "the reason"
         ]
 
 [<Tests>]

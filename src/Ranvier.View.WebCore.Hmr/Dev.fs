@@ -299,6 +299,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// The reports the worker posted whose apply closures have not run on the window thread yet.
     let mutable postsPending = 0
 
+    /// 1 while the reload worker runs an item of its queue: a batch, an open or a save of the project file.
+    let mutable workerBusy = 0
+
     /// Preview mode, window thread: the diagnostics the apply closure of the report being applied adds to the report.
     let mutable applyDiagnostics: string list = []
     /// Preview mode, worker thread: queues the report of the open that `-open` asked for, once the warm-up has ended.
@@ -343,11 +346,16 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | DevMode.Preview args -> args.Css
         | DevMode.App _ -> false
 
-    /// Preview mode with `-css`, window thread: Ranvier.Css.View's log of applied classes, the number of its classes on
-    /// the page, and their CSS text, in the log's order.
+    /// Preview mode with `-css`, window thread: Ranvier.Css.View's log of applied classes, while it reads; the number of
+    /// its classes taken, and of those on the page; and their CSS text, in the log's order.
     let mutable appliedStyles: PreviewMode.AppliedStyles option = None
     let mutable stylesTaken = 0
+    let mutable stylesShown = 0
     let appliedText = Text.StringBuilder ()
+
+    /// Preview mode, window thread: the notes on the log of applied classes that wait for the report of the work that
+    /// applied those classes, so the note comes with that report or after it.
+    let heldStyleNotes = ResizeArray<string>()
 
     let alc = lazy (Delivery.AlcDelivery project)
     let fsi = lazy (Delivery.FsiDelivery project)
@@ -494,27 +502,50 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             sendStatusFrame (PreviewMessage.frame (PreviewMessage.styles lastState notes))
 
     /// Window thread: appends the CSS text of the classes Ranvier.Css.View logged since the last call to the extracted
-    /// style element, and logs the change. The text of each class taken before stays.
+    /// style element, and logs the change. The text of each class taken before stays. A class whose rules fail to render
+    /// stays off the page, with a note. A log that fails to read gives the note of a project without one, once, and the
+    /// host reads it no more. The notes wait in `heldStyleNotes`.
     let takeAppliedStyles () =
         match appliedStyles with
-        | Some styles when styles.Count () > stylesTaken ->
+        | Some styles ->
             let classes (n: int) =
                 if n = 1 then "1 class" else $"{n} classes"
 
             try
-                let added = styles.After stylesTaken
-                stylesTaken <- stylesTaken + added.Length
+                if styles.Count () > stylesTaken then
+                    let added = styles.After stylesTaken
+                    // The classes recorded after `After` read the log are taken at the next call.
+                    stylesTaken <- stylesTaken + added.Length
+                    let failed = ResizeArray<string * string>()
+                    let mutable shown = 0
 
-                for _, css in added do
-                    appliedText.Append(css).Append('\n') |> ignore
+                    for name, css in added do
+                        match css with
+                        | Ok css ->
+                            appliedText.Append(css).Append('\n') |> ignore
+                            shown <- shown + 1
+                        | Error why ->
+                            log $"styles: the rules of {name} did not render: {why}"
+                            failed.Add (name, why)
 
-                extractedStyle.textContent <- appliedText.ToString ()
-                log $"styles: {classes stylesTaken}, {added.Length} added"
+                    if shown > 0 then
+                        stylesShown <- stylesShown + shown
+                        extractedStyle.textContent <- appliedText.ToString ()
+                        log $"styles: {classes stylesShown}, {shown} added"
+
+                    if failed.Count > 0 then
+                        heldStyleNotes.Add (PreviewMode.renderFailed (List.ofSeq failed))
             with e ->
-                // The classes that failed to render are passed over.
-                stylesTaken <- styles.Count ()
-                log $"styles: the applied classes failed to render: {e}"
-        | _ -> ()
+                appliedStyles <- None
+                log $"styles: Ranvier.Css.View's log could not be read, so the host reads it no more: {e}"
+                heldStyleNotes.Add PreviewMode.StylesNotReported
+        | None -> ()
+
+    /// Window thread: passes the held notes on the log of applied classes to the notes on the styles.
+    let releaseStyleNotes () =
+        if heldStyleNotes.Count > 0 then
+            styleNotes.AddRange heldStyleNotes
+            heldStyleNotes.Clear ()
 
     // -----------------------------------------------------------------------------------------------------------
     // Mounting
@@ -904,6 +935,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                     "error", PreviewMode.messageOf e
 
             report.ApplyMs <- sw.Elapsed.TotalMilliseconds
+
+            // The classes the reload applied go on the page now, and the notes on them come with its report.
+            takeAppliedStyles ()
+            releaseStyleNotes ()
 
             // The report carries the notes on the styles of the runs it made; a waiting report keeps its exact detail.
             let detail =
@@ -3041,10 +3076,15 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             ready <- true
 
             for item in work.GetConsumingEnumerable () do
-                match item with
-                | Batch (files, startedAt) -> guarded files (fun () -> processBatch files startedAt)
-                | Open (key, file, reply) -> reply (reportOpen key (fun () -> openFromWorker key file))
-                | ProjectSaved -> guarded [ project.Fsproj ] projectSavedNow
+                Volatile.Write (&workerBusy, 1)
+
+                try
+                    match item with
+                    | Batch (files, startedAt) -> guarded files (fun () -> processBatch files startedAt)
+                    | Open (key, file, reply) -> reply (reportOpen key (fun () -> openFromWorker key file))
+                    | ProjectSaved -> guarded [ project.Fsproj ] projectSavedNow
+                finally
+                    Volatile.Write (&workerBusy, 0)
 
     /// Queues `item` for the reload worker; false once the queue has closed, as the host shuts down.
     let enqueue (item: Work) : bool =
@@ -4008,6 +4048,14 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             // The classes the window thread's work applied reach the page before the next frame, and before the statuses
             // of the reloads it applied go, at the next step.
             takeAppliedStyles ()
+
+            // The held notes wait while the worker can still post the report of the work that applied their classes.
+            if
+                Volatile.Read &workerBusy = 0
+                && Volatile.Read &postsPending = 0
+                && ui.IsEmpty
+            then
+                releaseStyleNotes ()
 
             // A note repeats the last status, so it waits for the reports that are due.
             if isPreview && warmed then

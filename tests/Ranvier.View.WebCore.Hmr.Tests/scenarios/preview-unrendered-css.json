@@ -1,0 +1,16 @@
+[
+  { "op": "expect", "selector": "#swatch", "style": "color", "text": "rgb(47, 111, 223)" },
+
+  { "op": "edit", "name": "U1 the fill turns orange, and the caption takes a class whose rules do not render",
+    "file": "Swatch.fs", "find": "rgb(47, 111, 223)", "replace": "rgb(217, 72, 15)",
+    "find2": "span (span.id \"caption\")",
+    "replace2": "span (span.id \"caption\", CssView.className (Style.create [ \"x-render-throws\", \"1\" ]))" },
+  { "op": "expect", "selector": "#swatch", "style": "color", "text": "rgb(217, 72, 15)", "once": true },
+  { "op": "expect", "selector": "#ranvier-preview-extracted", "contains": "{ color: rgb(217, 72, 15); }", "once": true },
+  { "op": "expect", "selector": "#ranvier-preview-extracted", "contains": "{ color: rgb(47, 111, 223); }", "once": true },
+  { "op": "expect", "selector": "#caption", "text": "Plain", "once": true },
+
+  { "op": "edit", "name": "U2 a template edit after it", "file": "Swatch.fs", "find": "{ \"Plain\" }", "replace": "{ \"Plainer\" }" },
+  { "op": "expect", "selector": "#caption", "text": "Plainer", "once": true },
+  { "op": "expect", "selector": "#swatch", "style": "color", "text": "rgb(217, 72, 15)", "once": true }
+]

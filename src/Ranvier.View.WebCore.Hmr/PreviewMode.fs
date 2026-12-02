@@ -430,17 +430,28 @@ type AppliedStyles =
         /// <summary>The number of classes in the log.</summary>
         Count: unit -> int
         /// <summary>
-        /// The name and CSS text of each class after the first <c>count</c>, in order: the text
-        /// <c>Ranvier.Css.Stylesheet.render</c> gives for the class's rules, which ranvier-css-compile writes too.
+        /// The name of each class after the first <c>count</c>, in order, with its CSS text: the text
+        /// <c>Ranvier.Css.Stylesheet.render</c> gives for the class's rules, which ranvier-css-compile writes too. A class
+        /// whose rules fail to render has the failure's message in place of its text.
         /// </summary>
-        After: int -> (string * string) list
+        After: int -> (string * Result<string, string>) list
     }
+
+/// <summary>
+/// The note on the classes <c>failures</c> gives, by name with the message of its render's failure, whose rules did not
+/// render: the first class and its message, and the number of classes when more than one failed.
+/// </summary>
+let renderFailed (failures: (string * string) list) : string =
+    match failures with
+    | [ name, message ] -> $"styles: the rules of {name} did not render: {message}"
+    | (name, message) :: _ -> $"styles: the rules of {failures.Length} classes did not render; {name}: {message}"
+    | [] -> ""
 
 /// <summary>
 /// The log of applied classes of the Ranvier.Css.View assembly <c>view</c>: the functions <c>count</c> and <c>after</c> of
 /// its module <c>Ranvier.Css.View.AppliedStyles</c>, which Ranvier.Css.View 0.2.0 and later have, and
 /// <c>Ranvier.Css.Stylesheet.render</c> of the assembly of the definitions <c>after</c> returns. The error names the
-/// member the assemblies lack.
+/// member the assemblies lack, or the failure of a lookup, such as a type of Ranvier.Css that does not load.
 /// </summary>
 let appliedStylesIn (view: Assembly) : Result<AppliedStyles, string> =
     let flags = BindingFlags.Public ||| BindingFlags.Static
@@ -449,65 +460,79 @@ let appliedStylesIn (view: Assembly) : Result<AppliedStyles, string> =
         let name = assembly.GetName ()
         Error $"{name.Name} {name.Version} has no {what}"
 
-    match view.GetType "Ranvier.Css.View.AppliedStyles" with
-    | null -> lacks view "Ranvier.Css.View.AppliedStyles"
-    | log ->
-        let count = log.GetMethod ("count", flags, Type.EmptyTypes)
-        let after = log.GetMethod ("after", flags, [| typeof<int> |])
+    // The message of the exception a reflection call wrapped.
+    let messageOf (e: exn) =
+        match e with
+        | :? TargetInvocationException as t when not (isNull t.InnerException) -> t.InnerException.Message
+        | _ -> e.Message
 
-        // The element type of the list `after` returns: Ranvier.Css's StyleDefinition.
-        let definition =
-            if isNull after then
-                None
-            else
-                after.ReturnType.GetInterfaces ()
-                |> Array.tryFind (fun i ->
-                    i.IsGenericType
-                    && i.GetGenericTypeDefinition () = typedefof<IEnumerable<_>>)
-                |> Option.map (fun i -> i.GetGenericArguments().[0])
+    try
+        match view.GetType "Ranvier.Css.View.AppliedStyles" with
+        | null -> lacks view "Ranvier.Css.View.AppliedStyles"
+        | log ->
+            let count = log.GetMethod ("count", flags, Type.EmptyTypes)
+            let after = log.GetMethod ("after", flags, [| typeof<int> |])
 
-        match definition with
-        | _ when isNull count || count.ReturnType <> typeof<int> -> lacks view "AppliedStyles.count"
-        | None -> lacks view "AppliedStyles.after"
-        | Some definition ->
-            let className = definition.GetProperty "ClassName"
-            let rules = definition.GetProperty "Rules"
+            // The element type of the list `after` returns: Ranvier.Css's StyleDefinition.
+            let definition =
+                if isNull after then
+                    None
+                else
+                    after.ReturnType.GetInterfaces ()
+                    |> Array.tryFind (fun i ->
+                        i.IsGenericType
+                        && i.GetGenericTypeDefinition () = typedefof<IEnumerable<_>>)
+                    |> Option.map (fun i -> i.GetGenericArguments().[0])
 
-            let render =
-                match definition.Assembly.GetType "Ranvier.Css.Stylesheet" with
-                | null -> None
-                | sheet when not (isNull rules) ->
-                    sheet.GetMethods flags
-                    |> Array.tryFind (fun m ->
-                        m.Name = "render"
-                        && m.ReturnType = typeof<string>
-                        && (match m.GetParameters () with
-                            | [| rulesParameter |] -> rulesParameter.ParameterType.IsAssignableFrom rules.PropertyType
-                            | _ -> false))
-                | _ -> None
+            match definition with
+            | _ when isNull count || count.ReturnType <> typeof<int> -> lacks view "AppliedStyles.count"
+            | None -> lacks view "AppliedStyles.after"
+            | Some definition ->
+                let className = definition.GetProperty "ClassName"
+                let rules = definition.GetProperty "Rules"
 
-            match render with
-            | _ when
-                isNull className
-                || className.PropertyType <> typeof<string>
-                || isNull rules
-                ->
-                lacks definition.Assembly $"{definition.FullName}.ClassName and .Rules"
-            | None -> lacks definition.Assembly "Ranvier.Css.Stylesheet.render for the rules of a class"
-            | Some render ->
-                let count = count.CreateDelegate<Func<int>>()
+                let render =
+                    match definition.Assembly.GetType "Ranvier.Css.Stylesheet" with
+                    | null -> None
+                    | sheet when not (isNull rules) ->
+                        sheet.GetMethods flags
+                        |> Array.tryFind (fun m ->
+                            m.Name = "render"
+                            && m.ReturnType = typeof<string>
+                            && (match m.GetParameters () with
+                                | [| rulesParameter |] -> rulesParameter.ParameterType.IsAssignableFrom rules.PropertyType
+                                | _ -> false))
+                    | _ -> None
 
-                Ok
-                    {
-                        Count = fun () -> count.Invoke ()
-                        After =
-                            fun taken ->
-                                [
-                                    for applied in after.Invoke (null, [| box taken |]) :?> Collections.IEnumerable do
-                                        let css = render.Invoke (null, [| rules.GetValue applied |]) :?> string
-                                        yield className.GetValue applied :?> string, css
-                                ]
-                    }
+                match render with
+                | _ when
+                    isNull className
+                    || className.PropertyType <> typeof<string>
+                    || isNull rules
+                    ->
+                    lacks definition.Assembly $"{definition.FullName}.ClassName and .Rules"
+                | None -> lacks definition.Assembly "Ranvier.Css.Stylesheet.render for the rules of a class"
+                | Some render ->
+                    let count = count.CreateDelegate<Func<int>>()
+
+                    Ok
+                        {
+                            Count = fun () -> count.Invoke ()
+                            After =
+                                fun taken ->
+                                    [
+                                        for applied in after.Invoke (null, [| box taken |]) :?> Collections.IEnumerable do
+                                            let css =
+                                                try
+                                                    Ok (render.Invoke (null, [| rules.GetValue applied |]) :?> string)
+                                                with e ->
+                                                    Error (messageOf e)
+
+                                            yield className.GetValue applied :?> string, css
+                                    ]
+                        }
+    with e ->
+        Error $"Ranvier.Css.View's log could not be read: {messageOf e}"
 
 /// <summary>
 /// The log of applied classes of the Ranvier.Css.View that the load context <c>context</c> loads, as
