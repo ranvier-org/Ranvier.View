@@ -865,6 +865,7 @@ and [<Sealed>] internal DependentsWalk
     let seenChanged = HashSet<struct (string * string)>()
     let seenWhole = HashSet<string>()
     let queue = Queue<struct (string * string)>()
+    let debug = Environment.GetEnvironmentVariable "RANVIER_HMR_DEBUG_DEPS" = "1"
 
     let propagate (item: struct (string * string)) =
         let struct (_, key) = item
@@ -884,6 +885,16 @@ and [<Sealed>] internal DependentsWalk
     /// same set on each call, which the next call updates.
     /// </summary>
     member _.Extend() : HashSet<struct (string * string)> =
+        if debug then
+            Console.WriteLine (
+                "[deps] changed: "
+                + String.Join (
+                    ", ",
+                    changed
+                    |> Seq.map (fun (struct (f, k)) -> f + ":" + k)
+                )
+            )
+
         for item in changed do
             if seenChanged.Add item then
                 found.Remove item |> ignore
@@ -1005,16 +1016,6 @@ type CheckerGate(project: Project) =
     member this.Dependents
         (changed: HashSet<struct (string * string)>, stops: string -> bool, unread: HashSet<string>, wholeFiles: HashSet<string>)
         : HashSet<struct (string * string)> =
-        if Environment.GetEnvironmentVariable "RANVIER_HMR_DEBUG_DEPS" = "1" then
-            Console.WriteLine (
-                "[deps] changed: "
-                + String.Join (
-                    ", ",
-                    changed
-                    |> Seq.map (fun (struct (f, k)) -> f + ":" + k)
-                )
-            )
-
         this.Index(unread).Walk(changed, stops, wholeFiles).Extend()
 
     /// <summary>

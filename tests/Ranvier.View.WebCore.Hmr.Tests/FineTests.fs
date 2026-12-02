@@ -504,6 +504,27 @@ let dependentsTests =
     testList
         "Dependents"
         [
+            testCase "with RANVIER_HMR_DEBUG_DEPS, a walk prints the changed declarations it starts from"
+            <| fun () ->
+                let before = Environment.GetEnvironmentVariable "RANVIER_HMR_DEBUG_DEPS"
+                let out = Console.Out
+                let printed = new IO.StringWriter ()
+
+                try
+                    Environment.SetEnvironmentVariable ("RANVIER_HMR_DEBUG_DEPS", "1")
+                    Console.SetOut printed
+
+                    let changed =
+                        Collections.Generic.HashSet<struct (string * string)>([ struct ("Lib.fs", "Lib.helper:Value") ])
+
+                    Delivery.DependentsIndex(Seq.empty).Walk(changed, (fun _ -> false), Collections.Generic.HashSet ()).Extend()
+                    |> ignore
+                finally
+                    Console.SetOut out
+                    Environment.SetEnvironmentVariable ("RANVIER_HMR_DEBUG_DEPS", before)
+
+                Expect.stringContains (printed.ToString ()) "[deps] changed: Lib.fs:Lib.helper:Value" "the changed set"
+
             testCase "a walk extended as the changed set grows finds what a scan of every declaration finds"
             <| fun () ->
                 let random = Random 20261202
