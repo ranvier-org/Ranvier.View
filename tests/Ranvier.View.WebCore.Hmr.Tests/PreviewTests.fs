@@ -737,7 +737,7 @@ let modeTests =
                 let waiting = PreviewMode.Waiting [ "P.fs(1,1): no" ]
                 Expect.equal (PreviewMode.propsStatus errors false (fun () -> false)) waiting "on its own change, with its errors"
                 Expect.equal (PreviewMode.propsStatus errors true (fun () -> true)) waiting "an edit is pending"
-                Expect.equal (PreviewMode.failures waiting) [] "a file that waits reports no diagnostics"
+                Expect.equal (PreviewMode.failures waiting) [ "P.fs(1,1): no" ] "a file that waits reports its errors"
                 Expect.equal (PreviewMode.verdict waiting) (Some ("waiting", PreviewMode.WaitingDetail)) "the waiting detail"
 
                 Expect.equal
@@ -907,6 +907,14 @@ let hardeningTests =
                     (PreviewMessage.decode """{"t":"resize","width":400,"height":300,"scale":2}""")
                     (Request.Resize (400, 300, 2.0))
                     "in range"
+
+                for json in
+                    [
+                        """{"t":"resize"}"""
+                        """{"t":"resize","width":400}"""
+                        """{"t":"resize","width":400,"height":0}"""
+                    ] do
+                    Expect.equal (PreviewMessage.decode json) (Request.Ignored "resize without the fields it needs") $"no sides: {json}"
 
             testCase "decode ignores every malformed message"
             <| fun () ->
@@ -1221,4 +1229,81 @@ let hardeningTests =
 
             testCase "a reload whose setup throws leaves the view following the clicks of its instance"
             <| fun () -> expectPreview "preview-reload-throw" "PreviewLib.Members.Board"
+
+            testCase "a source saved after the build read it reloads once the host is ready"
+            <| fun () ->
+                // The build compiled the label "Clicks"; the file on disk says "Taps", as a save during the build leaves it.
+                let prepare (scratch: string) =
+                    let file = Path.Combine (scratch, "lib", "Counter.fs")
+                    let text = File.ReadAllText file
+
+                    if not (text.Contains "\"Clicks\"") then
+                        failwith $"'\"Clicks\"' is not in {file}"
+
+                    File.WriteAllText (file, text.Replace ("\"Clicks\"", "\"Taps\""))
+
+                let run = Host.runPreviewWith [] (fun _ -> []) prepare "preview-drift" Counter
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+
+            testCase "a Compile item whose case differs from the file on disk reloads at the file's save"
+            <| fun () ->
+                if not (File.Exists (Path.Combine (AppContext.BaseDirectory, "preview", "lib", "counter.fs"))) then
+                    skiptest "The file system tells names apart by case, so the item would name no file."
+
+                let prepare (scratch: string) =
+                    let file = Path.Combine (scratch, "lib", "PreviewLib.fsproj")
+                    let text = File.ReadAllText file
+                    let item = "<Compile Include=\"Counter.fs\" />"
+
+                    if not (text.Contains item) then
+                        failwith $"'{item}' is not in {file}"
+
+                    File.WriteAllText (file, text.Replace (item, "<Compile Include=\"counter.fs\" />"))
+
+                let run =
+                    Host.runPreviewWith [] (fun _ -> []) prepare "preview-compile-case" Counter
+
+                Host.expectExit 0 run
+                Host.expectAllPassed run
+
+            testCase "a warm-up that fails ends the host's standard error with the reason, after the trace in its log"
+            <| fun () ->
+                let code, output =
+                    Host.runRefused (fun lib props ->
+                        // The folder the host writes its shadow modules to is a file.
+                        let hmr = Path.Combine (lib, "obj", "hmr")
+                        Directory.CreateDirectory hmr |> ignore
+                        File.WriteAllText (Path.Combine (hmr, "fine"), "")
+
+                        [
+                            "-project"
+                            Path.Combine (lib, "PreviewLib.fsproj")
+                            "-props"
+                            props
+                            "-open"
+                            Counter
+                            "-hidden"
+                            "-software"
+                        ])
+
+                Expect.equal code 2 $"the exit code. Host log:\n{output}"
+
+                // The runner puts the standard error after the standard output.
+                let last =
+                    output.Split ([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+                    |> Array.last
+
+                Expect.stringStarts last "[hmr] the warm-up failed, so the host exits: " $"the last line. Host log:\n{output}"
+                Expect.stringContains output "   at " "the trace, in the log"
+
+            testCase "a side of the window is clamped to 8192 device pixels at the window's device scale"
+            <| fun () ->
+                Expect.equal (PreviewMode.clampDeviceSide 1.0 100000.0) 8192 "the largest side at scale 1"
+                Expect.equal (PreviewMode.clampDeviceSide 2.0 8192.0) 4096 "the largest side at scale 2"
+                Expect.equal (PreviewMode.clampDeviceSide 3.0 8192.0) 2730 "the largest side at scale 3"
+                Expect.equal (PreviewMode.clampDeviceSide 3.0 375.0) 375 "a side in range"
+                Expect.equal (PreviewMode.clampDeviceSide 0.5 100000.0) 8192 "a scale under 1 keeps the CSS cap"
+                Expect.equal (PreviewMode.clampDeviceSide 1000.0 8192.0) 16 "a scale that leaves less than the smallest side"
+                Expect.equal (PreviewMode.clampDeviceSide nan 8192.0) 8192 "a scale that is not a number counts as 1"
         ]

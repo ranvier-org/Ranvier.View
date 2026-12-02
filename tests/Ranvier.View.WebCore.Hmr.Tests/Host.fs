@@ -248,10 +248,10 @@ let previewApp =
         PropsFiles = "appprops"
     }
 
-/// Starts the preview harness on `previewed` with the component `key` open, the pipe `pipe`, a hidden window and the
-/// software renderer, over a scratch copy of the project's sources in `lib` and of its props files in `props`. The host
-/// also takes the arguments `extra` and the variables `env scratch`, for the scratch folder `scratch`, which `prepare`
-/// receives first. The caller stops it with `stop`.
+/// Starts the preview harness on `previewed` with the component `key` open (none for the empty key), the pipe `pipe`, a
+/// hidden window and the software renderer, over a scratch copy of the project's sources in `lib` and of its props files
+/// in `props`. The host also takes the arguments `extra` and the variables `env scratch`, for the scratch folder
+/// `scratch`, which `prepare` receives first. The caller stops it with `stop`.
 let startPreviewOf
     (previewed: Previewed)
     (extra: string list)
@@ -284,8 +284,9 @@ let startPreviewOf
             Path.Combine (lib, previewed.Project)
             "-props"
             props
-            "-open"
-            key
+            if key <> "" then
+                "-open"
+                key
             "-pipe"
             pipe
             "-hidden"

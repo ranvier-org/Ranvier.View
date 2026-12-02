@@ -1,0 +1,9 @@
+[
+  { "op": "expect", "selector": "#label", "text": "Taps: 0" },
+  { "op": "click", "selector": "#inc" },
+  { "op": "expect", "selector": "#label", "text": "Taps: 1" },
+  { "op": "edit", "name": "D1 the button's text", "file": "Counter.fs", "contains": "Counter.fs: changed",
+    "find": "{ \"+\" }", "replace": "{ \"Add\" }" },
+  { "op": "expect", "selector": "#inc", "text": "Add" },
+  { "op": "expect", "selector": "#label", "text": "Taps: 1" }
+]

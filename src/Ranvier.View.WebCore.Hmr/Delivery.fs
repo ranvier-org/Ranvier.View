@@ -113,6 +113,103 @@ let compileItems (fsproj: string) : string list option =
     | :? UnauthorizedAccessException
     | :? Xml.XmlException -> None
 
+/// The path, checksum algorithm and checksum of each source document of the portable PDB of the assembly at `assembly`,
+/// embedded in it or beside it, with `/` between folders; None without such a PDB, or for a PDB of another build.
+let private compiledDocuments (assembly: string) : (string * Guid * byte[]) list option =
+    let read (reader: System.Reflection.Metadata.MetadataReader) =
+        [
+            for handle in reader.Documents do
+                let document = reader.GetDocument handle
+
+                yield (reader.GetString document.Name).Replace('\\', '/'), reader.GetGuid document.HashAlgorithm, reader.GetBlobBytes document.Hash
+        ]
+
+    try
+        use pe = new System.Reflection.PortableExecutable.PEReader (File.OpenRead assembly)
+
+        let entries = pe.ReadDebugDirectory ()
+
+        let ofType (kind: System.Reflection.PortableExecutable.DebugDirectoryEntryType) =
+            entries
+            |> Seq.tryFind (fun entry -> entry.Type = kind)
+
+        match ofType System.Reflection.PortableExecutable.DebugDirectoryEntryType.EmbeddedPortablePdb with
+        | Some entry ->
+            use provider = pe.ReadEmbeddedPortablePdbDebugDirectoryData entry
+            Some (read (provider.GetMetadataReader ()))
+        | None ->
+            let pdb = Path.ChangeExtension (assembly, ".pdb")
+
+            match ofType System.Reflection.PortableExecutable.DebugDirectoryEntryType.CodeView with
+            | Some entry when File.Exists pdb ->
+                let codeView = pe.ReadCodeViewDebugDirectoryData entry
+
+                use provider =
+                    System.Reflection.Metadata.MetadataReaderProvider.FromPortablePdbStream (File.OpenRead pdb)
+
+                let reader = provider.GetMetadataReader ()
+                // A portable PDB's id starts with the GUID that the assembly's CodeView entry holds.
+                let id = Seq.toArray reader.DebugMetadataHeader.Id
+
+                if
+                    id.Length >= 16
+                    && Guid (Array.sub id 0 16) = codeView.Guid
+                then
+                    Some (read reader)
+                else
+                    None
+            | _ -> None
+    with _ ->
+        None
+
+let private sha256Algorithm = Guid "8829d00f-11b8-4213-878b-770e8597ac16"
+let private sha1Algorithm = Guid "ff1816ec-aa5e-4d10-87f7-6f4963833460"
+
+/// <summary>
+/// Whether a source of the project in the folder <c>dir</c> holds other text than the build of the assembly at
+/// <c>assembly</c> compiled: its checksum differs from the one the build's portable PDB holds for it. Without such a PDB,
+/// whether the source was written after the assembly. False for a source the PDB does not list, and for a file that
+/// cannot be read.
+/// </summary>
+let internal differsFromBuild (assembly: string) (dir: string) : string -> bool =
+    let documents =
+        lazy
+            (if String.IsNullOrEmpty assembly then
+                 Some []
+             else
+                 compiledDocuments assembly)
+
+    let builtAt =
+        lazy
+            (try
+                File.GetLastWriteTimeUtc assembly
+             with _ ->
+                 DateTime.MaxValue)
+
+    fun (source: string) ->
+        try
+            match documents.Value with
+            | Some listed ->
+                // The build may have compiled the project in another folder: a source is matched by its path in the project.
+                let inProject =
+                    "/"
+                    + (Path.GetRelativePath (dir, source)).Replace('\\', '/').Replace("../", "")
+
+                match
+                    listed
+                    |> List.tryFind (fun (name, _, _) -> name.EndsWith (inProject, StringComparison.OrdinalIgnoreCase))
+                with
+                | Some (_, algorithm, hash) when algorithm = sha256Algorithm ->
+                    Security.Cryptography.SHA256.HashData (File.ReadAllBytes source)
+                    <> hash
+                | Some (_, algorithm, hash) when algorithm = sha1Algorithm ->
+                    Security.Cryptography.SHA1.HashData (File.ReadAllBytes source)
+                    <> hash
+                | _ -> false
+            | None -> File.GetLastWriteTimeUtc source > builtAt.Value
+        with _ ->
+            false
+
 /// The sources of the project file `fsproj`, in compile order. Raises InvalidOperationException, with the items, when
 /// a Compile item is not a file on disk.
 let private sourcesOf (fsproj: string) (doc: XDocument) : string list =
