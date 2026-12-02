@@ -998,13 +998,19 @@ let hardeningTests =
                     let locked =
                         new FileStream (file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
 
-                    let release =
-                        Threading.Tasks.Task.Run (fun () ->
-                            Threading.Thread.Sleep 30
-                            locked.Dispose ())
+                    try
+                        // A thread of its own releases the lock: a pool task can wait longer than the read retries
+                        // when the other tests keep the pool busy.
+                        let release =
+                            Threading.Thread (fun () ->
+                                Threading.Thread.Sleep 30
+                                locked.Dispose ())
 
-                    Expect.equal (Files.readText file) "module Locked" "read once the lock is gone"
-                    release.Wait ()
+                        release.Start ()
+                        Expect.equal (Files.readText file) "module Locked" "read once the lock is gone"
+                        release.Join ()
+                    finally
+                        locked.Dispose ()
                 finally
                     Directory.Delete (dir, true)
 
