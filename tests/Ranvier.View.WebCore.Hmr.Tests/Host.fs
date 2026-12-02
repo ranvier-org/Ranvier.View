@@ -165,6 +165,16 @@ let previewStyled =
         Harness = "StyledHarness.dll"
     }
 
+/// The library `preview/fields`, controls at fixed places for the panel's input, with the props files of
+/// `preview/fieldsprops`.
+let previewFields =
+    {
+        Sources = "fields"
+        Project = "PreviewFields.fsproj"
+        PropsFiles = "fieldsprops"
+        Harness = "PreviewHarness.dll"
+    }
+
 /// Plays `scenarios/<scenario>.json` against the harness of `previewed` with the component `key` open, over a scratch
 /// copy of the project's sources in `lib` and of its props files in `props`, in a hidden window on the software
 /// renderer. The host also takes the arguments `extra` and the variables `env scratch`, for the scratch folder
@@ -362,11 +372,17 @@ let startPreviewOf
     : Running =
     startHarness previewed [ "-hidden"; "-software" ] extra env prepare key pipe
 
+/// Starts the harness of `previewed` with `-panel`, which streams the page through the pipe `pipe` and opens no window,
+/// with the component `key` open and the arguments `extra`, over a scratch copy of the project's sources in `lib` and
+/// of its props files in `props`. The caller stops it with `stop`.
+let startPanelOf (previewed: Previewed) (extra: string list) (key: string) (pipe: string) : Running =
+    startHarness previewed [ "-panel" ] extra (fun _ -> []) ignore key pipe
+
 /// Starts the preview harness with `-panel`, which streams the page through the pipe `pipe` and opens no window, with
 /// the component `key` open and the arguments `extra`, over a scratch copy of `preview/lib` and `preview/props`. The
 /// caller stops it with `stop`.
 let startPanel (extra: string list) (key: string) (pipe: string) : Running =
-    startHarness previewLib [ "-panel" ] extra (fun _ -> []) ignore key pipe
+    startPanelOf previewLib extra key pipe
 
 /// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
 /// renderer, over a scratch copy of `preview/lib` and `preview/props`. The host also takes the arguments `extra` and

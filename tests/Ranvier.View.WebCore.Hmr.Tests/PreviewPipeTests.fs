@@ -1150,6 +1150,44 @@ let hardeningTests =
                     editor.Send """{"t":"close"}"""
                     exits host 0 5.0)
 
+            testCase "in a window, each input request of the panel is noted as ignored, and the page sees none of them"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+
+                    let requests =
+                        [
+                            "mouse", """{"t":"mouse","action":"down","x":20,"y":20,"button":0,"clicks":1}"""
+                            "wheel", """{"t":"wheel","x":20,"y":20,"dx":0,"dy":40}"""
+                            "key", """{"t":"key","action":"down","key":"a","code":"KeyA"}"""
+                            "focus", """{"t":"focus","focused":true}"""
+                            "compose", """{"t":"compose","action":"commit","text":"a"}"""
+                            "paste", """{"t":"paste","text":"a"}"""
+                        ]
+
+                    for name, request in requests do
+                        editor.Send request
+
+                        let status =
+                            editor.Next $"the note on {name}" 20.0 (fun m ->
+                                isA "status" m
+                                && (detail m).Contains $"request ignored: {name}, ")
+
+                        expectState "applied" status
+
+                    editor.Send """{"t":"close"}"""
+                    editor.Rest 10.0 |> ignore
+                    exits host 0 5.0
+
+                    let others =
+                        editor.Seen
+                        |> List.filter (fun json ->
+                            use document = JsonDocument.Parse json
+
+                            not (List.contains (text document.RootElement "t") [ "hello"; "status"; "knobs" ]))
+
+                    Expect.isEmpty others "messages besides the greeting, the statuses and the knobs")
+
             testCase "a warm-up that fails ends the host with 2 and the reason"
             <| fun () ->
                 // The folder the host writes its shadow modules to is a file.

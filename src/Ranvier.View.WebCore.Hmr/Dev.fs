@@ -5,7 +5,8 @@ namespace Ranvier.View.WebCore.Hmr
 // For tests: `-hidden` keeps the window off screen, `-software` uses the software renderer, and `-sources <dir>`
 // reads the project from a copy in another folder.
 // The preview mode (`Dev.Preview`, flags in PreviewMode.fs) reloads a named project and mounts one of its components
-// at a time from a props file. With `-panel` it opens no window: its page streams to the editor through the pipe.
+// at a time from a props file. With `-panel` it opens no window: its page streams to the editor through the pipe, and
+// the editor's input comes back through it.
 
 open System
 open System.Collections.Concurrent
@@ -3510,13 +3511,28 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
                 onWindow (fun () -> surface.Drawn (connection, seq))
             | Request.Repaint -> onWindow (fun () -> surface.Repaint ())
-            // The host leaves the input requests unserved.
             | Request.Mouse _
             | Request.Wheel _
             | Request.Key _
             | Request.Focus _
             | Request.Compose _
-            | Request.Paste _ -> ()
+            | Request.Paste _ as input ->
+                if panel then
+                    // Input before the warm-up ends is dropped.
+                    onWindow (fun () ->
+                        if warmed then
+                            surface.Input input)
+                else
+                    let name =
+                        match input with
+                        | Request.Mouse _ -> "mouse"
+                        | Request.Wheel _ -> "wheel"
+                        | Request.Key _ -> "key"
+                        | Request.Focus _ -> "focus"
+                        | Request.Compose _ -> "compose"
+                        | _ -> "paste"
+
+                    onWindow (fun () -> sendNote $"request ignored: {name}, the panel's input, while the preview shows in a window")
 
     // -----------------------------------------------------------------------------------------------------------
     // Watching
@@ -4472,10 +4488,10 @@ type Dev =
     /// </summary>
     /// <remarks>
     /// Flags: <c>-project &lt;fsproj&gt;</c> and <c>-props &lt;dir&gt;</c>, both required; <c>-open &lt;key&gt;</c>;
-    /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-panel</c>, which opens no window and streams the page to the editor
-    /// through the pipe as frames of pixels; <c>-size &lt;w&gt;x&lt;h&gt;</c>, 480x640 by default; and <c>-hidden</c>,
-    /// <c>-software</c>, <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as under <c>Dev.Run</c>. <c>-panel</c> makes
-    /// the host ignore <c>-hidden</c> and <c>-software</c>.
+    /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-panel</c>, which opens no window, streams the page to the editor
+    /// through the pipe as frames of pixels, and passes the editor's input to the page; <c>-size &lt;w&gt;x&lt;h&gt;</c>,
+    /// 480x640 by default; and <c>-hidden</c>, <c>-software</c>, <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as
+    /// under <c>Dev.Run</c>. <c>-panel</c> makes the host ignore <c>-hidden</c> and <c>-software</c>.
     /// </remarks>
     /// <returns>
     /// 0 when the window closes, 3 when an edit needs a restart (<c>Dev.RestartExitCode</c>), and 2

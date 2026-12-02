@@ -15,6 +15,7 @@
     <ItemGroup>
         <ProjectReference Include="../lib/PreviewLib.fsproj" />
         <ProjectReference Include="../app/PreviewApp.fsproj" />
+        <ProjectReference Include="../fields/PreviewFields.fsproj" />
         <ProjectReference Include="../../../../src/Ranvier.View.Preview/Ranvier.View.Preview.fsproj" />
         <ProjectReference Include="../../../../src/Ranvier.View.WebCore.Hmr/Ranvier.View.WebCore.Hmr.fsproj" />
     </ItemGroup>

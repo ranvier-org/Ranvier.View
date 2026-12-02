@@ -16,6 +16,10 @@ open Ranvier.View.WebCore.Hmr
 [<Literal>]
 let private Counter = "PreviewLib.Counter.counter"
 
+/// A button, a text field and a scrolled box at fixed places, in `preview/fields`.
+[<Literal>]
+let private Fields = "PreviewFields.Fields.fields"
+
 /// A pipe name as the extension makes one.
 let private pipeName () =
     "ranvier-preview-"
@@ -176,6 +180,11 @@ type private Panel(name: string) =
     /// The number of the last frame of pixels taken, matched or passed over; 0 before the first.
     member _.LastFrame = lastFrame
 
+    /// The canvas's pixel at `x`, `y` device pixels, as R, G, B and A.
+    member _.Pixel (x: int) (y: int) =
+        let at = (y * canvasWidth + x) * 4
+        struct (canvas[at], canvas[at + 1], canvas[at + 2], canvas[at + 3])
+
     /// The pixels that differed between the canvas and the last full frame of the canvas's size, before that frame was
     /// drawn, and the first of them as "x,y".
     member _.FullDiffered = struct (fullDiffered, firstDiffering)
@@ -197,12 +206,12 @@ type private Panel(name: string) =
         member _.Dispose() =
             stream.Dispose ()
 
-/// Starts the harness with `-panel`, the counter open, a new pipe and the arguments `extra`, and runs `body` with the
-/// pipe's name. The host is killed when it still runs afterwards; a failure carries the host's log, and keeps the
-/// scratch copy.
-let private withPanel (extra: string list) (body: string -> unit) =
+/// Starts the harness of `previewed` with `-panel`, the component `key` open, a new pipe and the arguments `extra`, and
+/// runs `body` with the pipe's name. The host is killed when it still runs afterwards; a failure carries the host's
+/// log, and keeps the scratch copy.
+let private withPanelOn (previewed: Host.Previewed) (key: string) (extra: string list) (body: string -> unit) =
     let name = pipeName ()
-    let host = Host.startPanel extra Counter name
+    let host = Host.startPanelOf previewed extra key name
     let mutable passed = false
 
     try
@@ -217,6 +226,14 @@ let private withPanel (extra: string list) (body: string -> unit) =
             failwith $"{e.Message}{Environment.NewLine}Host log:{Environment.NewLine}{host.Log}{Environment.NewLine}Scratch copy: {host.Scratch}"
     finally
         Host.stop passed host
+
+/// Runs `body` as `withPanelOn` does, with the counter of `preview/lib` open.
+let private withPanel (extra: string list) (body: string -> unit) =
+    withPanelOn Host.previewLib Counter extra body
+
+/// Runs `body` as `withPanelOn` does, with the controls of `preview/fields` open.
+let private withFields (extra: string list) (body: string -> unit) =
+    withPanelOn Host.previewFields Fields extra body
 
 let private isJson (t: string) (message: Message) =
     match message with
@@ -236,13 +253,17 @@ let private isReady (message: Message) =
         && text json "state" = "ready"
     | _ -> false
 
-/// The status of the component `-open` names.
-let private isOpened (message: Message) =
+/// The status of the component `key`, which `-open` names.
+let private isOpenedOf (key: string) (message: Message) =
     match message with
     | Json json ->
         text json "t" = "status"
-        && (text json "detail").StartsWith $"open: opened {Counter}"
+        && (text json "detail").StartsWith $"open: opened {key}"
     | _ -> false
+
+/// The status of the counter, which `-open` names.
+let private isOpened (message: Message) =
+    isOpenedOf Counter message
 
 /// The next frame of pixels, within 30 s.
 let private nextFrame (panel: Panel) (what: string) : Protocol.PixelsHeader * byte[] =
@@ -336,6 +357,95 @@ let private expectRepaint (panel: Panel) (what: string) =
         panel.Send (drawn header.Seq)
     | other -> failwith $"{what}: {describe other}"
 
+/// The next message that `matches`, within `seconds`, answering with `drawn` each frame of pixels passed over.
+let private nextAnswering (panel: Panel) (what: string) (seconds: float) (matches: Message -> bool) : Message =
+    panel.Next what seconds (fun message ->
+        match message with
+        | _ when matches message -> true
+        | Pixels (header, _) ->
+            panel.Send (drawn header.Seq)
+            false
+        | _ -> false)
+
+/// The modifier bit of the editing shortcuts: Meta on macOS, Control elsewhere.
+let private command = if OperatingSystem.IsMacOS () then 8 else 2
+
+let private mouse (action: string) (x: float) (y: float) (button: int) (clicks: int) =
+    JsonSerializer.Serialize
+        {|
+            t = "mouse"
+            action = action
+            x = x
+            y = y
+            button = button
+            clicks = clicks
+        |}
+
+/// A left button's press and release at `x`, `y`.
+let private click (panel: Panel) (x: float) (y: float) =
+    panel.Send (mouse "down" x y 0 1)
+    panel.Send (mouse "up" x y 0 1)
+
+let private key (action: string) (name: string) (code: string) (typed: string) (modifiers: int) =
+    JsonSerializer.Serialize
+        {|
+            t = "key"
+            action = action
+            key = name
+            code = code
+            text = typed
+            modifiers = modifiers
+        |}
+
+/// A key's press and release with the modifier bits `modifiers`.
+let private press (panel: Panel) (name: string) (code: string) (modifiers: int) =
+    panel.Send (key "down" name code "" modifiers)
+    panel.Send (key "up" name code "" modifiers)
+
+/// A key that types `typed`: down, char and up.
+let private typeKey (panel: Panel) (name: string) (code: string) (typed: string) =
+    panel.Send (key "down" name code "" 0)
+    panel.Send (key "char" name code typed 0)
+    panel.Send (key "up" name code "" 0)
+
+let private isCursor (name: string) (message: Message) =
+    match message with
+    | Json json ->
+        text json "t" = "cursor"
+        && text json "cursor" = name
+    | _ -> false
+
+let private isKnob (path: string) (value: string) (message: Message) =
+    match message with
+    | Json json ->
+        text json "t" = "knob"
+        && text json "path" = path
+        && text json "value" = value
+    | _ -> false
+
+/// The knob `text` of the controls, whose JSON text is the string `value`.
+let private isText (value: string) (message: Message) =
+    match message with
+    | Json json when
+        text json "t" = "knob"
+        && text json "path" = "text"
+        ->
+        use document = JsonDocument.Parse (text json "value")
+
+        document.RootElement.ValueKind = JsonValueKind.String
+        && document.RootElement.GetString () = value
+    | _ -> false
+
+/// Whether the frame's rectangle holds the device pixels from `x0`, `y0` to `x1`, `y1`.
+let private covers (x0: int, y0: int, x1: int, y1: int) (message: Message) =
+    match message with
+    | Pixels (header, _) ->
+        header.X <= x0
+        && header.Y <= y0
+        && header.X + header.Width >= x1
+        && header.Y + header.Height >= y1
+    | _ -> false
+
 [<Tests>]
 let tests =
     testSequenced
@@ -367,6 +477,34 @@ let tests =
                 Expect.equal (PanelFrame.deviceRect 1.5 600 400 (struct (2, 4, 10, 6))) (struct (3, 6, 18, 15)) "times 1.5"
                 Expect.equal (PanelFrame.deviceRect 1.25 600 400 (struct (1, 1, 1, 1))) (struct (1, 1, 3, 3)) "rounded outward"
                 Expect.equal (PanelFrame.deviceRect 2.0 600 400 (struct (290, 190, 20, 20))) (struct (580, 380, 600, 400)) "clipped"
+
+            testCase "a cursor of the page is its CSS name, and default outside the table; a coordinate is the pixel it falls in"
+            <| fun () ->
+                let names =
+                    [ 0; 1; 2; 3; 4; 13; 20; 34; 35; -1; 99 ]
+                    |> List.map PanelInput.cursorName
+
+                Expect.equal
+                    names
+                    [
+                        "default"
+                        "pointer"
+                        "text"
+                        "vertical-text"
+                        "crosshair"
+                        "copy"
+                        "none"
+                        "nwse-resize"
+                        "default"
+                        "default"
+                        "default"
+                    ]
+                    "the names"
+
+                Expect.equal
+                    (List.map PanelInput.pixel [ 40.7; 40.0; -1.0; -0.5; 1e12; -1e12 ])
+                    [ 40; 40; -1; -1; Int32.MaxValue; Int32.MinValue ]
+                    "rounded down, and held to the int range"
 
             testCase
                 "with -panel, hello says panel, the first frame after ready is full at -size and scale 1, a resize gives a full frame at its size and scale, and a reconnect starts again at 1"
@@ -535,4 +673,95 @@ let tests =
                     Expect.equal repainted.Seq (fourth.Seq + 1) "a repaint keeps the numbers going"
                     expectFull 240 180 1000 "the frame of the repaint" repainted
                     expectNoFrame panel "a second frame for the repaint" 0.5)
+
+            testCase
+                "with -panel, the cursor follows the page over a button and off it, a click counts and sends a frame over the button, a wheel scrolls a box, and a new connection gets the cursor"
+            <| fun () ->
+                withFields [ "-size"; "240x180" ] (fun name ->
+                    using (new Panel (name)) (fun panel ->
+                        panel.Next "the status of -open" 90.0 (isOpenedOf Fields)
+                        |> ignore
+
+                        settle panel
+
+                        panel.Send (mouse "move" 40.5 25.5 -1 0)
+
+                        nextAnswering panel "the cursor over the button" 30.0 (isCursor "pointer")
+                        |> ignore
+
+                        click panel 40.5 25.5
+
+                        nextAnswering panel "count 1" 30.0 (isKnob "count" "1")
+                        |> ignore
+
+                        match nextAnswering panel "a frame over the button" 30.0 (covers (10, 10, 70, 40)) with
+                        | Pixels (header, _) -> panel.Send (drawn header.Seq)
+                        | other -> failwith (describe other)
+
+                        panel.Send (mouse "move" 200.0 170.0 -1 0)
+
+                        nextAnswering panel "the cursor off the button" 30.0 (isCursor "default")
+                        |> ignore
+
+                        settle panel
+                        let before = panel.Pixel 60 120
+
+                        panel.Send """{"t":"wheel","x":60,"y":120,"dx":0,"dy":40}"""
+
+                        let scrolling = Stopwatch.StartNew ()
+
+                        while panel.Pixel 60 120 = before do
+                            if scrolling.Elapsed.TotalSeconds > 10.0 then
+                                failwith $"the box shows %A{before} at 60,120 10 s after a wheel over it"
+
+                            match panel.TryNext 0.5 isPixels with
+                            | Some (Pixels (header, _)) -> panel.Send (drawn header.Seq)
+                            | _ -> ()
+
+                        panel.Send (mouse "move" 40.0 25.0 -1 0)
+
+                        nextAnswering panel "the cursor over the button again" 30.0 (isCursor "pointer")
+                        |> ignore)
+
+                    using (new Panel (name)) (fun panel ->
+                        nextAnswering panel "the cursor of the second connection" 30.0 (isCursor "pointer")
+                        |> ignore))
+
+            testCase "with -panel, keys, a paste and a composition edit a focused field, and a copy of its text reaches the editor"
+            <| fun () ->
+                withFields [ "-size"; "240x180" ] (fun name ->
+                    use panel = new Panel (name)
+
+                    panel.Next "the status of -open" 90.0 (isOpenedOf Fields)
+                    |> ignore
+
+                    settle panel
+                    panel.Send """{"t":"focus","focused":true}"""
+                    click panel 100.0 62.0
+                    typeKey panel "a" "KeyA" "a"
+
+                    nextAnswering panel "the text a" 30.0 (isText "a")
+                    |> ignore
+
+                    panel.Send """{"t":"paste","text":"xy"}"""
+
+                    nextAnswering panel "the text axy" 30.0 (isText "axy")
+                    |> ignore
+
+                    panel.Send """{"t":"compose","action":"update","text":"ka","start":2,"end":2}"""
+                    panel.Send """{"t":"compose","action":"commit","text":"か"}"""
+
+                    nextAnswering panel "the text axyか" 30.0 (isText "axyか")
+                    |> ignore
+
+                    press panel "a" "KeyA" command
+                    press panel "c" "KeyC" command
+
+                    nextAnswering panel "the copy" 30.0 (fun m ->
+                        match m with
+                        | Json json ->
+                            text json "t" = "clipboard"
+                            && text json "text" = "axyか"
+                        | _ -> false)
+                    |> ignore)
         ]

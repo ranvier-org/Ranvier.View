@@ -84,6 +84,59 @@ module internal PanelFrame =
 
         struct (start x fullWidth, start y fullHeight, finish (x + width) fullWidth, finish (y + height) fullHeight)
 
+/// <summary>The panel's input, as the page host takes it.</summary>
+module internal PanelInput =
+    /// <summary>
+    /// The CSS cursor name of an <c>RV_CURSOR_*</c> value, as the SDL window's cursors show them; <c>default</c> for a
+    /// value outside the table, an image cursor among them.
+    /// </summary>
+    let cursorName (value: int) : string =
+        match value with
+        | 1 -> "pointer"
+        | 2 -> "text"
+        | 3 -> "vertical-text"
+        | 4 -> "crosshair"
+        | 5 -> "move"
+        | 6 -> "all-scroll"
+        | 7 -> "wait"
+        | 8 -> "progress"
+        | 9 -> "help"
+        | 10 -> "context-menu"
+        | 11 -> "cell"
+        | 12 -> "alias"
+        | 13 -> "copy"
+        | 14 -> "no-drop"
+        | 15 -> "not-allowed"
+        | 16 -> "grab"
+        | 17 -> "grabbing"
+        | 18 -> "zoom-in"
+        | 19 -> "zoom-out"
+        | 20 -> "none"
+        | 21 -> "col-resize"
+        | 22 -> "row-resize"
+        | 23 -> "n-resize"
+        | 24 -> "e-resize"
+        | 25 -> "s-resize"
+        | 26 -> "w-resize"
+        | 27 -> "ne-resize"
+        | 28 -> "nw-resize"
+        | 29 -> "se-resize"
+        | 30 -> "sw-resize"
+        | 31 -> "ew-resize"
+        | 32 -> "ns-resize"
+        | 33 -> "nesw-resize"
+        | 34 -> "nwse-resize"
+        | _ -> "default"
+
+    /// <summary>
+    /// The CSS pixel a request's coordinate falls in, as the SDL window rounds its pointer down; held to the int range.
+    /// </summary>
+    let pixel (value: float) : int =
+        int (Math.Floor (Math.Clamp (value, float Int32.MinValue, float Int32.MaxValue)))
+
+    /// <summary>The modifier bit of the paste shortcut: Meta on macOS, Control elsewhere.</summary>
+    let pasteModifier: int = if OperatingSystem.IsMacOS () then 8 else 2
+
 /// <summary>
 /// The surface the dev host mounts its page on and steps each turn. Every member except <c>Dispose</c> belongs to the
 /// surface's thread.
@@ -126,6 +179,12 @@ type internal PreviewSurface() =
     /// <summary>Makes the next paint full, and sends it without waiting for <c>drawn</c>. A window ignores it.</summary>
     abstract Repaint: unit -> unit
 
+    /// <summary>
+    /// Passes an input request of the editor's panel (<c>Mouse</c>, <c>Wheel</c>, <c>Key</c>, <c>Focus</c>,
+    /// <c>Compose</c> or <c>Paste</c>) to the page. A window ignores it.
+    /// </summary>
+    abstract Input: request: Request -> unit
+
     /// <summary><c>"window"</c> or <c>"panel"</c>, as the hello reports it.</summary>
     abstract Surface: string
 
@@ -166,6 +225,8 @@ type internal WindowSurface(window: Window) =
 
     override _.Repaint() = ()
 
+    override _.Input _ = ()
+
     override _.Surface = "window"
 
     override _.Dispose() =
@@ -177,11 +238,18 @@ type internal WindowSurface(window: Window) =
 /// frames of pixels wait for the editor's <c>drawn</c>; the rectangles painted meanwhile join into the next frame.
 /// </summary>
 /// <remarks>
+/// <para>
 /// <c>send connection frame</c> queues a frame for the editor's connection numbered <c>connection</c>, and drops it for
 /// any other. <c>listener</c> gives the number of the editor's connection while the editor takes frames, and 0
 /// otherwise, when nothing is painted. A new number makes the next paint full and numbers the frames from 1 again.
 /// <c>pending</c> tells whether work outside the host waits for the surface's thread; it ends a step's wait. The page
-/// starts at the device scale 1. The surface belongs to the thread that creates it.
+/// starts at the device scale 1, and unfocused.
+/// </para>
+/// <para>
+/// The editor's connection gets the page's cursor as <c>cursor</c> when it changes after input or a frame, and once
+/// after its first frame; and the text the page copies as <c>clipboard</c>. A paste reads the text of the editor's last
+/// <c>paste</c>. The surface belongs to the thread that creates it.
+/// </para>
 /// </remarks>
 type internal PanelSurface(width: int, height: int, send: int -> Protocol.Frame -> unit, listener: unit -> int, pending: unit -> bool) =
     inherit PreviewSurface()
@@ -216,6 +284,10 @@ type internal PanelSurface(width: int, height: int, send: int -> Protocol.Frame 
     let mutable answered = 0
     /// The clock's milliseconds at the last host frame.
     let mutable lastFrame = -1000.0
+    /// The <c>RV_CURSOR_*</c> value last sent to the connection; -1 until one is.
+    let mutable cursorSent = -1
+    /// The text of the editor's last paste, which the page's pastes read; null before the first.
+    let mutable pasted: string = null
 
     let log (s: string) =
         Console.WriteLine ("[hmr] panel: " + s)
@@ -227,7 +299,7 @@ type internal PanelSurface(width: int, height: int, send: int -> Protocol.Frame 
         bottom <- 0
 
     /// Asks <c>listener</c> for the editor's connection. A connection the frames have not gone to numbers them from 1
-    /// again, with a full paint.
+    /// again, with a full paint, and gets the cursor after it.
     let follow () =
         let current = listener ()
 
@@ -236,9 +308,19 @@ type internal PanelSurface(width: int, height: int, send: int -> Protocol.Frame 
             sent <- 0
             answered <- 0
             full <- true
+            cursorSent <- -1
             forget ()
 
         live <- current <> 0
+
+    /// Sends the page's cursor while the editor takes frames, when it is not the one last sent.
+    let sendCursor () =
+        if live then
+            let current = host.Cursor
+
+            if current <> cursorSent then
+                cursorSent <- current
+                send connection (PreviewMessage.frame (PreviewMessage.cursor (PanelInput.cursorName current)))
 
     /// Sends the union as a frame while the editor takes frames and fewer than 2 frames are unanswered.
     let sendUnion () =
@@ -319,6 +401,18 @@ type internal PanelSurface(width: int, height: int, send: int -> Protocol.Frame 
         if not (PanelFrame.fits width height 1.0) then
             resize width height 1.0
 
+        if WebCoreHost.Has "clipboard" then
+            host.SetClipboard (
+                (fun kind data _ ->
+                    if kind = "text/plain" && live then
+                        send connection (PreviewMessage.frame (PreviewMessage.clipboard data))),
+                (fun () ->
+                    if isNull pasted then
+                        Seq.empty
+                    else
+                        Seq.singleton (struct ("text/plain", pasted)))
+            )
+
     override _.Host = host
 
     /// <summary>
@@ -376,6 +470,7 @@ type internal PanelSurface(width: int, height: int, send: int -> Protocol.Frame 
 
                 if live then
                     paint ()
+                    sendCursor ()
 
             true
 
@@ -412,6 +507,38 @@ type internal PanelSurface(width: int, height: int, send: int -> Protocol.Frame 
         answered <- sent
         full <- true
         forget ()
+
+    /// <summary>
+    /// Makes one host call of the request, at the CSS pixel its coordinates fall in, then sends the cursor when it
+    /// changed. A paste stores its text for the page's paste to read, then presses the paste shortcut.
+    /// </summary>
+    override _.Input request =
+        match request with
+        | Request.Mouse (action, x, y, button, clicks, modifiers) ->
+            host.Mouse (action, PanelInput.pixel x, PanelInput.pixel y, button, clicks, modifiers)
+            |> ignore
+        | Request.Wheel (x, y, dx, dy, modifiers) ->
+            host.Wheel (PanelInput.pixel x, PanelInput.pixel y, float32 dx, float32 dy, modifiers)
+            |> ignore
+        | Request.Key (action, key, code, text, modifiers, repeat) ->
+            // Only a char carries its text, as the SDL window sends keys.
+            host.Key (action, key, code, (if action = 2 then text else null), modifiers, repeat)
+            |> ignore
+        | Request.Focus focused -> host.SetFocused focused
+        | Request.Compose ("update", text, start, finish) -> host.SetComposition (text, start, finish)
+        | Request.Compose ("commit", text, _, _) -> host.CommitComposition text
+        | Request.Compose _ -> host.CancelComposition ()
+        | Request.Paste text ->
+            pasted <- text
+
+            host.Key (0, "v", "KeyV", null, PanelInput.pasteModifier, false)
+            |> ignore
+
+            host.Key (1, "v", "KeyV", null, PanelInput.pasteModifier, false)
+            |> ignore
+        | _ -> ()
+
+        sendCursor ()
 
     override _.Surface = "panel"
 
