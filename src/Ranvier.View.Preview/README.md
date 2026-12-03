@@ -91,9 +91,18 @@ type definition is refused as generic, since `Reflected` builds closed types onl
 
 ### Protocol
 
-`Ranvier.View.Preview.Protocol` is the pipe's wire format, version 1.0: a frame is a 4-byte little-endian payload length,
-one byte of kind (0 for UTF-8 JSON, 1 for binary) and the payload, which is at most 64 MiB (`MaxPayload`). Its records
-are the messages: the host sends `Hello`, `Status`, `Knobs`, `Knob`, `Log` and `Fault`, and the editor sends `Open`, `Set`,
-`Restore`, `Reset`, `Resize`, `Front` and `Close`. `Frame.encode` and `FrameReader` write and read frames.
-`Protocol.fs` depends on FSharp.Core alone and compiles under .NET and Fable; the package ships it as a Fable source
-(`fable/Protocol.fs`) so the editor extension compiles the same file.
+`Ranvier.View.Preview.Protocol` is the pipe's wire format, version 1.1: a frame is a 4-byte
+little-endian payload length, one byte of kind (0 for UTF-8 JSON, 1 for binary) and the payload,
+which is at most 64 MiB (`MaxPayload`). `Frame.encode` and `FrameReader` write and read frames.
+
+- **The host's messages.** `Hello`, `Status`, `Knobs`, `Knob`, `Log` and `Fault`; for the panel,
+  `Cursor` and `Clipboard`, and binary frames of pixels, which `Pixels.encode` writes and
+  `Pixels.header` reads: a 36-byte header, then the rectangle's RGBA rows.
+- **The editor's messages.** `Open`, `Set`, `Restore`, `Reset`, `Resize`, `Front` and `Close`; for
+  the panel, `Mouse`, `Wheel`, `Key`, `Focus`, `Compose`, `Paste`, `Drawn` and `Repaint`.
+
+The panel's messages are new in 1.1. [The panel](../Ranvier.View.WebCore.Hmr/README.md#the-panel)
+of the host says what each does.
+
+`Protocol.fs` depends on FSharp.Core alone and compiles under .NET and Fable; the package ships it
+as a Fable source (`fable/Protocol.fs`) so the editor extension compiles the same file.

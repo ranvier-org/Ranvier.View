@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    The library the panel's input tests preview under the preview host, with `-panel`: controls at fixed places. It
+    stays apart from `preview/lib`, whose sources and props files other tests count.
+    -->
+    <PropertyGroup>
+        <OutputType>Library</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <IsPackable>false</IsPackable>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="Fields.fs" />
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../../../src/Ranvier.View/Ranvier.View.fsproj" />
+    </ItemGroup>
+</Project>

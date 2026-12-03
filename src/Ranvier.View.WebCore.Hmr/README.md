@@ -46,7 +46,7 @@ let main argv = Ranvier.View.WebCore.Hmr.Dev.Preview argv
 ```
 
 ```sh
-dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <name>] [-css] [-size 480x640]
+dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <name>] [-css] [-panel] [-size 480x640]
 ```
 
 | Flag | Meaning |
@@ -56,7 +56,8 @@ dotnet Preview.Host.dll -project <fsproj> -props <dir> [-open <key>] [-pipe <nam
 | `-open <key>` | Mounts the component of that key first: `Namespace.Module.name` for a module value or function, with the module's compiled name (`CounterModule` for a module beside a type `Counter`), or the full name of a component type. Without it, nothing is mounted until the editor sends `open`. |
 | `-pipe <name>` | The named pipe to the editor (see "The pipe"). |
 | `-css` | Puts the CSS of the classes the project's templates apply on the page (see "Styles"). |
-| `-size <w>x<h>` | The window's size in CSS pixels. The default is `480x640`. Each side is brought into 16..8192, and to at most 8192 device pixels on a display that scales, and so is each side of a `resize` the editor sends. |
+| `-panel` | Opens no window: the page streams to the editor's panel through the pipe, and the panel's input comes back to it (see "The panel"). It needs `-pipe`. `-hidden` and `-software` are then ignored. |
+| `-size <w>x<h>` | The page's size in CSS pixels. The default is `480x640`. Each side is brought into 16..8192, and so is each side of a `resize` the editor sends. A window also keeps each side to at most 8192 device pixels on a display that scales; the panel lowers its scale instead (see "The panel"). |
 | `-hidden` | Keeps the window off screen, for tests. |
 | `-software` | Renders with the software renderer, for tests on a machine without a GPU. |
 | `-bench <json>` | Plays the scenario of edits, clicks and expectations in the file, writes its results beside it, and closes. |
@@ -172,12 +173,14 @@ connection, and `status ready` once the warm-up ends: no `knobs` and no other st
 after `hello`, and a client that connects as the warm-up ends can get it twice, so a client accepts a repeated `ready`. A
 reconnecting client then gets the last status the host sent, `knobs` at the next frame step, and every later message.
 
-The editor sends `open`, `set`, `restore`, `reset`, `resize`, `front` and `close`. The pipe reads one request at a time,
-and `open` holds it until the component has mounted. `open` evaluates the props file its `file` gives: a full path, or a
-file name alone, of a file of the props folder. With an empty `file`, the host uses the file that last defined the key's
-preview, else `<key>.fs`. An open that mounts sends `applied` with the detail `open: opened <key>, mounted in <ms> ms`,
-where `<ms>` is the mount and the status's `ms` the whole open, and one that fails sends `failed` with the reason. The
-status of an open is published in the order of the reloads around it.
+The editor sends `open`, `set`, `restore`, `reset`, `resize`, `front` and `close`, and to a host
+with `-panel` the requests of "The panel". The pipe reads one request at a time, and `open` holds it
+until the component has mounted. `open` evaluates the props file its `file` gives: a full path, or a
+file name alone, of a file of the props folder. With an empty `file`, the host uses the file that
+last defined the key's preview, else `<key>.fs`. An open that mounts sends `applied` with the detail
+`open: opened <key>, mounted in <ms> ms`, where `<ms>` is the mount and the status's `ms` the whole
+open, and one that fails sends `failed` with the reason. The status of an open is published in the
+order of the reloads around it.
 
 The host answers a request it does not serve with a note: the last status again, its state and diagnostics kept, with
 the note after its detail; before any other status, a note repeats `ready`. A `set` the knob rejects gives
@@ -188,6 +191,63 @@ that they were left out. The next request that succeeds sends the last status ag
 
 A status detail is one line. It names each error of its diagnostics by file and position (`Counter.fs(25,15)`), and the
 error's text is in the diagnostics. An exception's stack trace is in the `fault` message and in the host's log.
+
+### The panel
+
+With `-panel`, the host opens no window. The page runs on a page host of its own, is painted into an
+image for the editor's panel, and takes the panel's input. `hello` says `surface: panel`, and
+`-hidden` and `-software` are ignored.
+
+#### Frames
+
+- **What goes.** The page goes to the editor as binary frames of pixels (kind 1), which
+  `Protocol.Pixels` writes and reads: a 36-byte header with the frame's number, the image's size in
+  device pixels, a rectangle of it and the device scale, then the rectangle's RGBA rows. The first
+  paint after the start, a `resize`, a new connection or a `repaint` is the whole image; each later
+  paint is the rectangle that changed.
+
+- **When.** The host runs a frame of the page at most every 16 ms. It paints only while an editor is
+  connected and the warm-up has ended, and each connection numbers its frames from 1. A connection's
+  first frame can come before the status of the component `-open` names.
+
+- **How many.** At most 2 frames wait for the editor's `drawn` with their number. While 2 wait,
+  the host runs no frame of the page and paints nothing; its timers and posted work still run. The
+  next frame, after a `drawn`, covers everything the page changed meanwhile. `repaint` makes the
+  next frame whole and sends it without waiting for `drawn`.
+
+- **Scale.** `resize` sets the page's size in CSS pixels and its device scale. When a whole frame at
+  that scale would be over 64 MiB, or over 8192 device pixels a side, the host lowers the scale in
+  steps of 1/64, to 0.25 at the least, until the frame fits, and logs the scale it took. A frame's
+  header carries the scale it was painted at.
+
+- **Rectangles.** A changed rectangle in device pixels is the page's rectangle in CSS pixels times
+  the scale, rounded outward to whole device pixels and clipped to the image.
+
+#### Input
+
+The host passes the panel's input to the page once the warm-up has ended, and drops it before.
+Coordinates are CSS pixels, and the page gets the pixel a coordinate falls in. `modifiers` holds the
+bits 1 Shift, 2 Control, 4 Alt and 8 Meta.
+
+| Request | What the page gets |
+| --- | --- |
+| `mouse` | A move, or a press or release of `button` (-1 none, 0 left, 1 middle, 2 right) with its `clicks`. `leave` is a move to -1, -1. |
+| `wheel` | A wheel turn at `x`, `y` that scrolls by `dx`, `dy` CSS pixels, positive right and down. |
+| `key` | `down`, `up` or `char`, with `key` and `code` as `KeyboardEvent` has them. A `char` types its `text`. |
+| `focus` | Focus, as a window's focus changes; the page starts without it. |
+| `compose` | An input method's composition: `update` with `text` and the selection `start`..`end` in it, `commit` with the final `text`, or `cancel`. |
+| `paste` | `text` as the clipboard's `text/plain`, then the paste shortcut: Control+V, or Meta+V on macOS. |
+
+A host with a window answers each of these requests with the note
+`request ignored: <request>, the panel's input, while the preview shows in a window`.
+
+#### Cursor and clipboard
+
+- `cursor` carries the CSS name of the page's cursor when it changes after input or a frame, and
+  once after a connection's first frame. An image cursor is `default`.
+- `clipboard` carries the text the page copies or cuts. The paste shortcut that a `paste` presses
+  reads its `text`; any other paste in the page reads an empty clipboard.
+- A WebCore without the clipboard feature logs it at the start, and copy and paste then do nothing.
 
 ### Styles
 

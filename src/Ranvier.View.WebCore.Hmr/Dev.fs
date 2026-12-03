@@ -5,7 +5,8 @@ namespace Ranvier.View.WebCore.Hmr
 // For tests: `-hidden` keeps the window off screen, `-software` uses the software renderer, and `-sources <dir>`
 // reads the project from a copy in another folder.
 // The preview mode (`Dev.Preview`, flags in PreviewMode.fs) reloads a named project and mounts one of its components
-// at a time from a props file.
+// at a time from a props file. With `-panel` it opens no window: its page streams to the editor through the pipe, and
+// the editor's input comes back through it.
 
 open System
 open System.Collections.Concurrent
@@ -197,6 +198,9 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | DevMode.Preview _ -> true
         | DevMode.App _ -> false
 
+    /// Whether the preview streams its page to the editor (`-panel`) in place of opening a window.
+    let panel = isPreview && Array.contains "-panel" argv
+
     // The preview reloads through fine alone, the strategy that mounts its root from a props file.
     let strategy =
         if isPreview then
@@ -290,6 +294,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     let mutable seq = 0
     let mutable ready = false
     let mutable window: Window = Unchecked.defaultof<_>
+    let mutable surface: PreviewSurface = Unchecked.defaultof<_>
     let mutable graph: Graph = Unchecked.defaultof<_>
     let mutable mounted: Mounting.Mounted option = None
     let mutable container: Element = Unchecked.defaultof<_>
@@ -608,20 +613,20 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         | Some m ->
             graph.Run (fun () -> m.Dispose ())
 
-            window.Host.Document.body.removeChild container
+            surface.Host.Document.body.removeChild container
             |> ignore
 
             mounted <- None
         | None -> ()
 
     let mountDefinition (definition: TemplateComponent) =
-        let doc = window.Host.Document
+        let doc = surface.Host.Document
         container <- doc.createElement "div"
         doc.body.appendChild container |> ignore
 
         let m =
             try
-                Mounting.mount graph None (List.iter window.Host.Report) container None (fun context ->
+                Mounting.mount graph None (List.iter surface.Host.Report) container None (fun context ->
                     Program.run (Reflect.view definition props) context.Backend)
             with _ ->
                 doc.body.removeChild container |> ignore
@@ -869,7 +874,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 let ms, _ = remountAs (key <> previous) root rootProps
                 brokenBuild <- ""
                 title <- PreviewMode.title key
-                window.Title <- title
+                surface.Title <- title
                 Ok $"opened {key}, mounted in {ms:F1} ms"
             with e ->
                 faulted e
@@ -947,7 +952,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             + $"deliver {report.DeliverMs:F0} apply {report.ApplyMs:F1} total {report.TotalMs:F0} ms | {report.Detail} | {Memory.note ()}"
         )
 
-        window.Title <- $"{title} | HMR {report.Strategy}: {report.Path} in {report.TotalMs:F0} ms"
+        surface.Title <- $"{title} | HMR {report.Strategy}: {report.Path} in {report.TotalMs:F0} ms"
         reportArrived.Set () |> ignore
 
         match pipe, mode with
@@ -3255,7 +3260,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 log $"the warm-up failed: {e}"
                 eprintfn "[hmr] the warm-up failed, so the host exits: %s" (PreviewMode.messageOf e)
                 exitCode <- PreviewMode.StartFailedExitCode
-                ui.Enqueue (fun () -> window.Close ())
+                ui.Enqueue (fun () -> surface.Close ())
                 false
 
         if warmedUp then
@@ -3439,7 +3444,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
     /// Window thread: sends what a frame step left for the editor: the page's new errors as faults, the calls the
     /// preview logged, and its knobs when they are due.
     let pipeStep () =
-        let errors = window.Host.Errors
+        let errors = surface.Host.Errors
 
         while errorsRead < errors.Count do
             faulted errors[errorsRead]
@@ -3462,7 +3467,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         match mode with
         | DevMode.Preview args ->
-            PreviewMessage.frame (PreviewMessage.hello args.Project)
+            PreviewMessage.frame (PreviewMessage.hello args.Project (if panel then "panel" else "window"))
             :: Option.toList readyStatus
             @ (if lastStatus = readyStatus then
                    []
@@ -3493,10 +3498,41 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             | Request.Set (path, value) -> onWindow (fun () -> pipeSet path value)
             | Request.Restore (key, values) -> onWindow (fun () -> pipeRestore key values)
             | Request.Reset -> onWindow pipeReset
-            | Request.Resize (width, height, _) -> onWindow (fun () -> PreviewWindow.resize window width height)
-            | Request.Front -> onWindow (fun () -> window.Raise ())
-            | Request.Close -> onWindow (fun () -> window.Close ())
+            | Request.Resize (width, height, scale) -> onWindow (fun () -> surface.Resize (width, height, scale))
+            | Request.Front -> onWindow (fun () -> surface.Raise ())
+            | Request.Close -> onWindow (fun () -> surface.Close ())
             | Request.Ignored why -> onWindow (fun () -> sendNote $"request ignored: {why}")
+            | Request.Drawn seq ->
+                // The connection the request came on, so a frame of an earlier connection answers nothing.
+                let connection =
+                    match pipe with
+                    | Some p -> p.Connection
+                    | None -> 0
+
+                onWindow (fun () -> surface.Drawn (connection, seq))
+            | Request.Repaint -> onWindow (fun () -> surface.Repaint ())
+            | Request.Mouse _
+            | Request.Wheel _
+            | Request.Key _
+            | Request.Focus _
+            | Request.Compose _
+            | Request.Paste _ as input ->
+                if panel then
+                    // Input before the warm-up ends is dropped.
+                    onWindow (fun () ->
+                        if warmed then
+                            surface.Input input)
+                else
+                    let name =
+                        match input with
+                        | Request.Mouse _ -> "mouse"
+                        | Request.Wheel _ -> "wheel"
+                        | Request.Key _ -> "key"
+                        | Request.Focus _ -> "focus"
+                        | Request.Compose _ -> "compose"
+                        | _ -> "paste"
+
+                    onWindow (fun () -> sendNote $"request ignored: {name}, the panel's input, while the preview shows in a window")
 
     // -----------------------------------------------------------------------------------------------------------
     // Watching
@@ -3644,10 +3680,10 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
             Thread.Sleep 50
 
         let query (selector: string) =
-            window.Host.Document.querySelector selector
+            surface.Host.Document.querySelector selector
 
         // Created on the window thread, at the first `expect` of a style.
-        let computed = lazy (ComputedStyles.forHost window.Host)
+        let computed = lazy (ComputedStyles.forHost surface.Host)
 
         // A step with `error` passes when the host refuses it; `contains` is text the outcome or the refusal must carry.
         let outcomeOf (name: string) (step: Step) (outcome: Result<string, string>) =
@@ -3810,7 +3846,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         seen <-
                             onUi (fun () ->
                                 if counted then
-                                    string (window.Host.Document.querySelectorAll step.selector).length
+                                    string (surface.Host.Document.querySelectorAll step.selector).length
                                 else
                                     match query step.selector with
                                     | null -> "<missing>"
@@ -3870,18 +3906,8 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                                         int (rect.y + rect.height) - 6
                                     else
                                         int (rect.y + rect.height / 2.0)
-                                // Window.ReadPixels is internal to the presenter; the bench reads it reflectively.
-                                let read =
-                                    typeof<Window>
-                                        .GetMethod(
-                                            "ReadPixels",
-                                            Reflection.BindingFlags.Instance
-                                            ||| Reflection.BindingFlags.Public
-                                            ||| Reflection.BindingFlags.NonPublic
-                                        )
 
-                                let struct (w, _, pixels) =
-                                    read.Invoke (window, [||]) :?> struct (int * int * byte array)
+                                let struct (w, _, pixels) = surface.ReadPixels ()
 
                                 let i = (y * w + x) * 4
                                 struct (pixels[i], pixels[i + 1], pixels[i + 2]))
@@ -3987,7 +4013,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         File.WriteAllText (outFile, JsonSerializer.Serialize (rows, JsonSerializerOptions (WriteIndented = true)))
         log $"bench: {results |> Seq.filter _.Ok |> Seq.length}/{results.Count} steps passed -> {outFile}"
         Thread.Sleep 300
-        ui.Enqueue (fun () -> window.Close ())
+        ui.Enqueue (fun () -> surface.Close ())
 
     // The editor may connect while the host warms up; its requests wait for the window and the worker.
     do
@@ -4043,28 +4069,47 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 + $"{project.Sources.Length} sources, {initial.Length} components, props {args.Props}"
             )
 
-        window <-
-            Window.Create (
-                title,
-                width,
-                height,
-                hidden = Array.contains "-hidden" argv,
-                ?renderer =
-                    (if Array.contains "-software" argv then
-                         Some "software"
-                     else
-                         None)
-            )
+        surface <-
+            if panel then
+                // The editor takes frames once the status that ends the warm-up has gone to it.
+                let listener () =
+                    match pipe with
+                    | Some p when warmed -> p.Connection
+                    | _ -> 0
+
+                let sendOn (connection: int) (frame: Protocol.Frame) =
+                    pipe
+                    |> Option.iter (fun p -> p.SendOn (connection, frame))
+
+                // The requests of the editor and the reports of the worker wait in `ui`, which the loop drains after each
+                // step.
+                new PanelSurface (width, height, sendOn, listener, (fun () -> not ui.IsEmpty)) :> PreviewSurface
+            else
+                window <-
+                    Window.Create (
+                        title,
+                        width,
+                        height,
+                        hidden = Array.contains "-hidden" argv,
+                        ?renderer =
+                            (if Array.contains "-software" argv then
+                                 Some "software"
+                             else
+                                 None)
+                    )
+
+                new WindowSurface (window) :> PreviewSurface
 
         graph <- new Graph ()
 
         // `-size` is in CSS pixels: on a display that scales, the window shrinks to 8192 device pixels a side.
         match mode with
         | DevMode.Preview _ when
-            PreviewMode.clampDeviceSide window.DeviceScale (float width) < width
-            || PreviewMode.clampDeviceSide window.DeviceScale (float height) < height
+            not panel
+            && (PreviewMode.clampDeviceSide surface.DeviceScale (float width) < width
+                || PreviewMode.clampDeviceSide surface.DeviceScale (float height) < height)
             ->
-            PreviewWindow.resize window width height
+            surface.Resize (width, height, surface.DeviceScale)
         | _ -> ()
 
         // A preview mounts once its props file is evaluated, after the project's baseline (`warmPreviews`).
@@ -4079,7 +4124,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                 session.KnobChanged.Add (fun (path, value) -> sendAfterReady (PreviewMessage.frame (PreviewMessage.knob path value)))
 
                 // The named stylesheets come first: between rules of equal specificity, the applied classes win.
-                let doc = window.Host.Document
+                let doc = surface.Host.Document
 
                 let styleElement (id: string) =
                     let element = doc.createElement "style"
@@ -4239,7 +4284,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
         )
             .Start()
 
-        while window.Step (timeout = 8) do
+        while surface.Step 8 do
             beat.Value <- Time.now ()
 
             if firstFrame then
@@ -4265,7 +4310,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
                         exitCode <- PreviewMode.RestartExitCode
 
                         if not benching then
-                            window.Close ()
+                            surface.Close ()
 
             phase.Value <- "ui work"
 
@@ -4323,7 +4368,7 @@ type internal DevHost(argv: string array, title: string, width: int, height: int
 
         // The editor reads the last status, a restart's included, before the pipe closes.
         pipe |> Option.iter (fun p -> p.Dispose ())
-        (window :> IDisposable).Dispose()
+        (surface :> IDisposable).Dispose()
         exitCode
 
 and private TaskCompletionSourceSlim<'T>() =
@@ -4443,8 +4488,11 @@ type Dev =
     /// </summary>
     /// <remarks>
     /// Flags: <c>-project &lt;fsproj&gt;</c> and <c>-props &lt;dir&gt;</c>, both required; <c>-open &lt;key&gt;</c>;
-    /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-size &lt;w&gt;x&lt;h&gt;</c>, 480x640 by default; and <c>-hidden</c>,
-    /// <c>-software</c>, <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as under <c>Dev.Run</c>.
+    /// <c>-pipe &lt;name&gt;</c>; <c>-css</c>; <c>-panel</c>, which needs <c>-pipe</c>, opens no window, streams the page
+    /// to the editor through the pipe as frames of pixels, and passes the editor's input to the page;
+    /// <c>-size &lt;w&gt;x&lt;h&gt;</c>, 480x640 by default; and <c>-hidden</c>, <c>-software</c>,
+    /// <c>-bench &lt;json&gt;</c> and <c>-nochecker</c>, as under <c>Dev.Run</c>. <c>-panel</c> makes the host ignore
+    /// <c>-hidden</c> and <c>-software</c>.
     /// </remarks>
     /// <returns>
     /// 0 when the window closes, 3 when an edit needs a restart (<c>Dev.RestartExitCode</c>), and 2

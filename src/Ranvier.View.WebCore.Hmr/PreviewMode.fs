@@ -15,8 +15,8 @@ open System.Text.RegularExpressions
 open Ranvier.View.Preview
 
 /// <summary>
-/// The arguments of <c>Dev.Preview</c>. The host reads <c>-hidden</c>, <c>-software</c>, <c>-bench</c> and
-/// <c>-nochecker</c> from the argument array itself, as <c>Dev.Run</c> does.
+/// The arguments of <c>Dev.Preview</c>. The host reads <c>-panel</c> from the argument array itself, and
+/// <c>-hidden</c>, <c>-software</c>, <c>-bench</c> and <c>-nochecker</c> too, as <c>Dev.Run</c> does.
 /// </summary>
 type PreviewArgs =
     {
@@ -36,7 +36,7 @@ type PreviewArgs =
 
 /// <summary>The flags of <c>Dev.Preview</c>, for an error message.</summary>
 let usage =
-    "Dev.Preview -project <fsproj> -props <dir> [-open <key>] [-pipe <name>] [-css] [-size <w>x<h>] [-hidden] [-software] "
+    "Dev.Preview -project <fsproj> -props <dir> [-open <key>] [-pipe <name>] [-css] [-panel] [-size <w>x<h>] [-hidden] [-software] "
     + "[-bench <json>] [-nochecker]"
 
 /// <summary>The smallest and the largest side of the window, in CSS pixels.</summary>
@@ -77,6 +77,7 @@ let private switches =
     set
         [
             "-css"
+            "-panel"
             "-hidden"
             "-software"
             "-nochecker"
@@ -106,8 +107,8 @@ let private misplaced (argv: string array) : string option =
 /// <summary>The arguments of <c>Dev.Preview</c>, or why they are invalid.</summary>
 /// <remarks>
 /// The project file and the props folder must exist, and the props folder is neither the project's folder nor a
-/// folder that holds it. An argument that is not a flag, or not a flag's value, is refused. <c>-size</c> defaults to
-/// 480x640, and each side is brought into 16..8192.
+/// folder that holds it. An argument that is not a flag, or not a flag's value, is refused, and so is <c>-panel</c>
+/// without <c>-pipe</c>. <c>-size</c> defaults to 480x640, and each side is brought into 16..8192.
 /// </remarks>
 let parse (argv: string array) : Result<PreviewArgs, string> =
     let value (name: string) =
@@ -123,6 +124,13 @@ let parse (argv: string array) : Result<PreviewArgs, string> =
 
     try
         misplaced argv |> Option.iter failwith
+
+        if
+            Array.contains "-panel" argv
+            && (value "-pipe").IsNone
+        then
+            failwith "-panel needs -pipe: a panel host opens no window, and shows its page in the editor through the pipe"
+
         let project = Path.GetFullPath (required "-project")
         let props = Path.TrimEndingDirectorySeparator (Path.GetFullPath (required "-props"))
 

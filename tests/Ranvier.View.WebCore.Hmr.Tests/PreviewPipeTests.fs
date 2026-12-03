@@ -398,7 +398,8 @@ let tests =
                 withHost Counter (fun host editor ->
                     let hello = editor.Next "the first message" 30.0 (fun _ -> true)
                     Expect.equal (text hello "t") "hello" "the first message is hello"
-                    Expect.equal (text hello "protocol") "1.0" "the protocol version"
+                    Expect.equal (text hello "protocol") "1.1" "the protocol version"
+                    Expect.equal (text hello "surface") "window" "the surface"
                     Expect.equal (hello.GetProperty("pid").GetInt32()) host.Process.Id "the host's process id"
                     Expect.equal (text hello "project") (Path.Combine (host.Lib, "PreviewLib.fsproj")) "the project"
                     Expect.isFalse (String.IsNullOrEmpty (text hello "ranvierView")) "the Ranvier.View version"
@@ -1149,6 +1150,44 @@ let hardeningTests =
                     editor.Send """{"t":"close"}"""
                     exits host 0 5.0)
 
+            testCase "in a window, each input request of the panel is noted as ignored, and the page sees none of them"
+            <| fun () ->
+                withHost Counter (fun host editor ->
+                    started editor Counter |> ignore
+
+                    let requests =
+                        [
+                            "mouse", """{"t":"mouse","action":"down","x":20,"y":20,"button":0,"clicks":1}"""
+                            "wheel", """{"t":"wheel","x":20,"y":20,"dx":0,"dy":40}"""
+                            "key", """{"t":"key","action":"down","key":"a","code":"KeyA"}"""
+                            "focus", """{"t":"focus","focused":true}"""
+                            "compose", """{"t":"compose","action":"commit","text":"a"}"""
+                            "paste", """{"t":"paste","text":"a"}"""
+                        ]
+
+                    for name, request in requests do
+                        editor.Send request
+
+                        let status =
+                            editor.Next $"the note on {name}" 20.0 (fun m ->
+                                isA "status" m
+                                && (detail m).Contains $"request ignored: {name}, ")
+
+                        expectState "applied" status
+
+                    editor.Send """{"t":"close"}"""
+                    editor.Rest 10.0 |> ignore
+                    exits host 0 5.0
+
+                    let others =
+                        editor.Seen
+                        |> List.filter (fun json ->
+                            use document = JsonDocument.Parse json
+
+                            not (List.contains (text document.RootElement "t") [ "hello"; "status"; "knobs" ]))
+
+                    Expect.isEmpty others "messages besides the greeting, the statuses and the knobs")
+
             testCase "a warm-up that fails ends the host with 2 and the reason"
             <| fun () ->
                 // The folder the host writes its shadow modules to is a file.
@@ -1752,4 +1791,99 @@ let hardeningTests =
                 withHostUsing [ "-nochecker" ] (fun _ -> []) ignore Counter (fun host editor ->
                     started editor Counter |> ignore
                     expectDeferred host editor "did not evaluate it")
+        ]
+
+[<Tests>]
+let inputRequestTests =
+    let decode = PreviewMessage.decode
+
+    let ignored (json: string) =
+        match decode json with
+        | Request.Ignored _ -> ()
+        | other -> failtestf "%s gave %A" json other
+
+    testList
+        "PreviewPipe input requests"
+        [
+            testCase "hello carries the protocol and the surface"
+            <| fun () ->
+                let hello = PreviewMessage.hello "/p/App.fsproj" "panel"
+                Expect.equal hello.protocol "1.1" "protocol"
+                Expect.equal hello.surface "panel" "surface"
+
+            testCase "cursor and clipboard messages carry their tag and field"
+            <| fun () ->
+                Expect.equal (PreviewMessage.cursor "pointer") {| t = "cursor"; cursor = "pointer" |} "cursor"
+                Expect.equal (PreviewMessage.clipboard "abc") {| t = "clipboard"; text = "abc" |} "clipboard"
+
+            testCase "a mouse request decodes with float coordinates"
+            <| fun () ->
+                Expect.equal
+                    (decode """{"t":"mouse","action":"down","x":10.5,"y":20.25,"button":2,"clicks":2,"modifiers":5}""")
+                    (Request.Mouse (1, 10.5, 20.25, 2, 2, 5))
+                    "down"
+
+                Expect.equal
+                    (decode """{"t":"mouse","action":"move","x":1,"y":2}""")
+                    (Request.Mouse (0, 1.0, 2.0, -1, 0, 0))
+                    "move, with the missing fields as defaults"
+
+                Expect.equal (decode """{"t":"mouse","action":"up","x":3,"y":4,"button":0,"clicks":1}""") (Request.Mouse (2, 3.0, 4.0, 0, 1, 0)) "up"
+
+            testCase "a mouse leave decodes to a move to -1, -1"
+            <| fun () ->
+                Expect.equal
+                    (decode """{"t":"mouse","action":"leave","x":9,"y":9,"button":1,"modifiers":2}""")
+                    (Request.Mouse (0, -1.0, -1.0, -1, 0, 2))
+                    "leave"
+
+            testCase "a mouse request with an unknown or missing action is ignored"
+            <| fun () ->
+                ignored """{"t":"mouse","action":"hover","x":1,"y":2}"""
+                ignored """{"t":"mouse","x":1,"y":2}"""
+
+            testCase "a wheel request decodes"
+            <| fun () ->
+                Expect.equal
+                    (decode """{"t":"wheel","x":5,"y":6,"dx":-1.5,"dy":120,"modifiers":1}""")
+                    (Request.Wheel (5.0, 6.0, -1.5, 120.0, 1))
+                    "wheel"
+
+            testCase "a key request decodes"
+            <| fun () ->
+                Expect.equal
+                    (decode """{"t":"key","action":"down","key":"a","code":"KeyA","text":"a","modifiers":2,"repeat":true}""")
+                    (Request.Key (0, "a", "KeyA", "a", 2, true))
+                    "down"
+
+                Expect.equal
+                    (decode """{"t":"key","action":"up","key":"Enter","code":"Enter"}""")
+                    (Request.Key (1, "Enter", "Enter", "", 0, false))
+                    "up"
+
+                Expect.equal (decode """{"t":"key","action":"char","text":"é"}""") (Request.Key (2, "", "", "é", 0, false)) "char"
+
+                ignored """{"t":"key","action":"press","key":"a"}"""
+
+            testCase "focus, paste, drawn and repaint decode"
+            <| fun () ->
+                Expect.equal (decode """{"t":"focus","focused":true}""") (Request.Focus true) "focus"
+                Expect.equal (decode """{"t":"focus","focused":false}""") (Request.Focus false) "blur"
+                Expect.equal (decode """{"t":"focus"}""") (Request.Focus false) "focus without a flag"
+                Expect.equal (decode """{"t":"paste","text":"a\nb"}""") (Request.Paste "a\nb") "paste"
+                Expect.equal (decode """{"t":"drawn","seq":12}""") (Request.Drawn 12) "drawn"
+                Expect.equal (decode """{"t":"repaint"}""") Request.Repaint "repaint"
+
+            testCase "a compose request decodes"
+            <| fun () ->
+                Expect.equal
+                    (decode """{"t":"compose","action":"update","text":"ka","start":1,"end":2}""")
+                    (Request.Compose ("update", "ka", 1, 2))
+                    "update"
+
+                Expect.equal (decode """{"t":"compose","action":"commit","text":"か"}""") (Request.Compose ("commit", "か", 0, 0)) "commit"
+
+                Expect.equal (decode """{"t":"compose","action":"cancel"}""") (Request.Compose ("cancel", "", 0, 0)) "cancel"
+
+                ignored """{"t":"compose","action":"abort"}"""
         ]

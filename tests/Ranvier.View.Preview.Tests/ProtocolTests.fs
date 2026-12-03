@@ -179,3 +179,96 @@ let tests =
                     | [ Json text ] -> Expect.isTrue (text.StartsWith "ab" && text.Contains "\uFFFD") damaged
                     | other -> failtestf "%A" other
         ]
+
+/// An image of `width` by `height` pixels with distinct bytes.
+let private image (width: int) (height: int) =
+    Array.init (width * height * 4) (fun i -> byte ((i * 7 + 3) % 256))
+
+let private wholeImage =
+    {
+        Seq = 1
+        FullWidth = 7
+        FullHeight = 5
+        X = 0
+        Y = 0
+        Width = 7
+        Height = 5
+        ScaleMilli = 1000
+    }
+
+[<Tests>]
+let pixelTests =
+    testList
+        "Protocol.Pixels"
+        [
+            testCase "the version is 1.1"
+            <| fun () ->
+                Expect.equal Minor 1 "minor"
+                Expect.equal version "1.1" "text"
+
+            testCase "a rectangle inside a 7 by 5 image round-trips with its rows in order"
+            <| fun () ->
+                let full = image 7 5
+
+                let header =
+                    { wholeImage with
+                        Seq = 9
+                        X = 2
+                        Y = 1
+                        Width = 3
+                        Height = 2
+                        ScaleMilli = 1500
+                    }
+
+                let payload = Pixels.encode header full
+                Expect.equal Pixels.HeaderSize 36 "header size"
+                Expect.equal payload.Length (36 + 3 * 2 * 4) "length"
+                Expect.equal payload.[0] 1uy "kind"
+                Expect.equal payload.[4] 9uy "sequence, little-endian"
+                Expect.equal payload.[8] 7uy "full width"
+                Expect.equal payload.[12] 5uy "full height"
+                Expect.equal payload.[16] 2uy "x"
+                Expect.equal payload.[20] 1uy "y"
+                Expect.equal payload.[24] 3uy "width"
+                Expect.equal payload.[28] 2uy "height"
+                Expect.equal payload.[32] (byte (1500 &&& 0xFF)) "scale low byte"
+                Expect.equal payload.[33] (byte (1500 >>> 8)) "scale high byte"
+                Expect.equal (Pixels.header payload) (Some header) "the header reads back"
+
+                let row y =
+                    Array.sub full ((y * 7 + 2) * 4) (3 * 4)
+
+                Expect.equal (Array.sub payload 36 12) (row 1) "first row"
+                Expect.equal (Array.sub payload 48 12) (row 2) "second row"
+
+            testCase "a full image keeps every byte"
+            <| fun () ->
+                let full = image 7 5
+
+                let header =
+                    { wholeImage with
+                        Seq = 70000
+                        ScaleMilli = 2000
+                    }
+
+                let payload = Pixels.encode header full
+                Expect.equal (Array.sub payload 36 (7 * 5 * 4)) full "the pixels"
+                Expect.equal (Pixels.header payload) (Some header) "the header"
+
+            testCase "header refuses a short payload, another kind and a rectangle past the image"
+            <| fun () ->
+                let payload = Pixels.encode wholeImage (image 7 5)
+                Expect.isNone (Pixels.header (Array.sub payload 0 35)) "35 bytes"
+
+                let other = Array.copy payload
+                other.[0] <- 2uy
+                Expect.isNone (Pixels.header other) "a first byte of 2"
+
+                let right = Array.copy payload
+                right.[16] <- 1uy
+                Expect.isNone (Pixels.header right) "past the right edge"
+
+                let below = Array.copy payload
+                below.[20] <- 1uy
+                Expect.isNone (Pixels.header below) "past the bottom edge"
+        ]

@@ -35,6 +35,7 @@
     <Project Path="tests/Ranvier.View.WebCore.Hmr.Tests/Ranvier.View.WebCore.Hmr.Tests.fsproj" />
     <Project Path="tests/Ranvier.View.WebCore.Hmr.Tests/fixture/HmrFixture.fsproj" />
     <Project Path="tests/Ranvier.View.WebCore.Hmr.Tests/preview/app/PreviewApp.fsproj" />
+    <Project Path="tests/Ranvier.View.WebCore.Hmr.Tests/preview/fields/PreviewFields.fsproj" />
     <Project Path="tests/Ranvier.View.WebCore.Hmr.Tests/preview/lib/PreviewLib.fsproj" />
     <Project Path="tests/Ranvier.View.WebCore.Hmr.Tests/preview/harness/PreviewHarness.fsproj" />
     <Project Path="tests/Ranvier.View.WebCore.Hmr.Tests/preview/cssview/CssViewStub.fsproj" />

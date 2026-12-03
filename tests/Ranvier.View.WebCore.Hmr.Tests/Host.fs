@@ -165,6 +165,16 @@ let previewStyled =
         Harness = "StyledHarness.dll"
     }
 
+/// The library `preview/fields`, controls at fixed places for the panel's input, with the props files of
+/// `preview/fieldsprops`.
+let previewFields =
+    {
+        Sources = "fields"
+        Project = "PreviewFields.fsproj"
+        PropsFiles = "fieldsprops"
+        Harness = "PreviewHarness.dll"
+    }
+
 /// Plays `scenarios/<scenario>.json` against the harness of `previewed` with the component `key` open, over a scratch
 /// copy of the project's sources in `lib` and of its props files in `props`, in a hidden window on the software
 /// renderer. The host also takes the arguments `extra` and the variables `env scratch`, for the scratch folder
@@ -276,12 +286,13 @@ type Running =
     /// The host's standard output and standard error so far.
     member r.Log = lock r.Output (fun () -> r.Output.ToString ())
 
-/// Starts the harness of `previewed` with the component `key` open (none for the empty key), the pipe `pipe`, a
-/// hidden window and the software renderer, over a scratch copy of the project's sources in `lib` and of its props files
-/// in `props`. The host also takes the arguments `extra` and the variables `env scratch`, for the scratch folder
-/// `scratch`, which `prepare` receives first. The caller stops it with `stop`.
-let startPreviewOf
+/// Starts the harness of `previewed` with the component `key` open (none for the empty key), the pipe `pipe` and the
+/// arguments `surface`, which choose what it draws on, over a scratch copy of the project's sources in `lib` and of its
+/// props files in `props`. The host also takes the arguments `extra` and the variables `env scratch`, for the scratch
+/// folder `scratch`, which `prepare` receives first. The caller stops it with `stop`.
+let private startHarness
     (previewed: Previewed)
+    (surface: string list)
     (extra: string list)
     (env: string -> (string * string) list)
     (prepare: string -> unit)
@@ -317,8 +328,7 @@ let startPreviewOf
                 key
             "-pipe"
             pipe
-            "-hidden"
-            "-software"
+            yield! surface
             yield! extra
         ] do
         info.ArgumentList.Add argument
@@ -347,6 +357,32 @@ let startPreviewOf
         Pipe = pipe
         Output = output
     }
+
+/// Starts the harness of `previewed` with the component `key` open (none for the empty key), the pipe `pipe`, a
+/// hidden window and the software renderer, over a scratch copy of the project's sources in `lib` and of its props files
+/// in `props`. The host also takes the arguments `extra` and the variables `env scratch`, for the scratch folder
+/// `scratch`, which `prepare` receives first. The caller stops it with `stop`.
+let startPreviewOf
+    (previewed: Previewed)
+    (extra: string list)
+    (env: string -> (string * string) list)
+    (prepare: string -> unit)
+    (key: string)
+    (pipe: string)
+    : Running =
+    startHarness previewed [ "-hidden"; "-software" ] extra env prepare key pipe
+
+/// Starts the harness of `previewed` with `-panel`, which streams the page through the pipe `pipe` and opens no window,
+/// with the component `key` open and the arguments `extra`, over a scratch copy of the project's sources in `lib` and
+/// of its props files in `props`. The caller stops it with `stop`.
+let startPanelOf (previewed: Previewed) (extra: string list) (key: string) (pipe: string) : Running =
+    startHarness previewed [ "-panel" ] extra (fun _ -> []) ignore key pipe
+
+/// Starts the preview harness with `-panel`, which streams the page through the pipe `pipe` and opens no window, with
+/// the component `key` open and the arguments `extra`, over a scratch copy of `preview/lib` and `preview/props`. The
+/// caller stops it with `stop`.
+let startPanel (extra: string list) (key: string) (pipe: string) : Running =
+    startPanelOf previewLib extra key pipe
 
 /// Starts the preview harness with the component `key` open, the pipe `pipe`, a hidden window and the software
 /// renderer, over a scratch copy of `preview/lib` and `preview/props`. The host also takes the arguments `extra` and

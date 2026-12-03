@@ -30,6 +30,7 @@
         <Compile Include="Delivery.fs" />
         <Compile Include="PreviewMode.fs" />
         <Compile Include="PreviewPipe.fs" />
+        <Compile Include="PreviewSurface.fs" />
         <Compile Include="Dev.fs" />
         <None Include="README.md" Pack="true" PackagePath="\" />
         <None Include="../../brand/icon/ranvier-icon.png" Pack="true" PackagePath="\" Visible="false" />
