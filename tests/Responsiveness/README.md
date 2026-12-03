@@ -69,7 +69,7 @@ Run baseline and candidate in interleaved fresh processes on the same machine,
 with identical renderer, viewport and editor options. Set `RANVIER_BENCH_COMMIT`
 to the tested commit. Keep the raw JSON and runtime receipt.
 
-`python tests/Responsiveness/compare.py BASELINE CANDIDATE --scenario typing`
+`./build.sh compare-responsiveness BASELINE CANDIDATE --scenario typing`
 fails for a median p95 increase exceeding both 15% and 0.5 ms, or per-operation
 allocation exceeding both 20% and 256 bytes. It rejects unmatched conditions,
 invalid data and unfinished work. Queue workloads currently mark unknown pending

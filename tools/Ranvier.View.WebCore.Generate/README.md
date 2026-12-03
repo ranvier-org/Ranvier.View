@@ -12,7 +12,7 @@ dotnet tools/Ranvier.View.WebCore.Generate/bin/Release/net10.0/Ranvier.View.WebC
 ```
 
 The default output is `src/Ranvier.View.WebCore/Generated`. After restoring and building the backend from
-published packages, `python tools/check-webcore-generated.py` regenerates into a temporary directory and
+published packages, `./build.sh check-webcore-generated` regenerates into a temporary directory and
 checks both committed outputs. CI runs this check on Windows x64. Local core, interop and runtime overrides are
 rejected by that check.
 

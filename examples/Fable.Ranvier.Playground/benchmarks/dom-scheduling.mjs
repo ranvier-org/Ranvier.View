@@ -8,15 +8,15 @@ import { execFileSync } from "node:child_process";
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 const outDir = fileURLToPath(new URL("../../../docs/.ai/benchmarks/dom-scheduling/", import.meta.url));
 const port = 5179;
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+const server = process.env.RANVIER_BENCH_SERVER === "external" ? undefined : spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 let serverOutput = "";
-server.stdout.on("data", chunk => { serverOutput += chunk; });
-server.stderr.on("data", chunk => { serverOutput += chunk; });
+server?.stdout.on("data", chunk => { serverOutput += chunk; });
+server?.stderr.on("data", chunk => { serverOutput += chunk; });
 let browser;
 try {
-  let ready = false;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (server.exitCode !== null) throw new Error(serverOutput);
+  let ready = !server;
+  for (let attempt = 0; attempt < 100 && !ready; attempt++) {
+    if (server && server.exitCode !== null) throw new Error(serverOutput);
     try { ready = (await fetch(`http://127.0.0.1:${port}/tests/scheduled.html`)).ok; } catch {}
     if (ready) break;
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -119,7 +119,7 @@ try {
     const sorted = rows.map(row => row.totalMs).sort((a, b) => a - b);
     return { workload: workload.id, mode: mode.id, medianMs: median(sorted), p25Ms: sorted[5], p75Ms: sorted[15], medianSourceMs: median(rows.map(row => row.sourceMs)), minMs: sorted[0], maxMs: sorted.at(-1), setterCount: rows[0].setterCount, computeCount: rows[0].computeCount };
   }));
-  const result = { timestamp: new Date().toISOString(), commit: execFileSync("rtk", ["git", "rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim(), node: process.version, platform: `${os.platform()} ${os.release()}`, cpu: os.cpus()[0].model, chromium: browser.version(), warmups: 5, rounds: 21, ...data, summaries };
+  const result = { timestamp: new Date().toISOString(), commit: execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim(), node: process.version, platform: `${os.platform()} ${os.release()}`, cpu: os.cpus()[0].model, chromium: browser.version(), warmups: 5, rounds: 21, ...data, summaries };
   await mkdir(outDir, { recursive: true });
   await writeFile(`${outDir}results.json`, JSON.stringify(result, null, 2) + "\n");
   const section = data.workloads.map(workload => {
@@ -144,9 +144,9 @@ try {
   console.log(JSON.stringify({ environment: { cpu: result.cpu, chromium: result.chromium }, summaries }, null, 2));
 } finally {
   if (browser) await browser.close();
-  if (server.exitCode === null) {
+  if (server?.exitCode === null) {
     const stopped = new Promise(resolve => server.once("exit", resolve));
-    server.kill();
+    server?.kill();
     await stopped;
   }
 }

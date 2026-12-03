@@ -1,8 +1,8 @@
 # Toolchain
 
 Platform: WSL, Ubuntu 24.04.4 LTS (distribution `Ubuntu`), opam 2.3.0 switch `ranvier-proofs`.
-`build.sh` and `check.sh` re-execute themselves in that distribution when started from Git Bash;
-set `RANVIER_WSL_DISTRO` to use another distribution name.
+On Windows the compiled build command runs Rocq and OCaml in that distribution and runs the F# tools
+with the host .NET SDK. Set `RANVIER_WSL_DISTRO` to select another distribution.
 
 | Component | Version |
 |---|---|
@@ -29,26 +29,26 @@ opam install -j16 rocq-core.9.1.0 rocq-stdlib.9.2.0 rocq-stdpp.1.13.0 zarith.1.1
 
 ## Differential check
 
-`differential/run.sh 400` compiles the committed `differential/engine.ml` with `ocamlopt` alone (no
+`./build.sh proofs differential --count 400` compiles the committed `differential/engine.ml` with `ocamlopt` alone (no
 Rocq or stdpp needed) and compares it against the compiled F# assemblies (`Ranvier.View`,
 `Ranvier.View.Dom`, `Ranvier.View.Twin`, `Ranvier.View.WebCore`, `Ranvier.View.WebCore.Sdl`).
 
 ## Navigator site
 
-`site.sh` renders the theories into `site/output/` with `Nacara.Plugin.Rocq` and `FSharp.Data.Rocq`
+`./build.sh proofs site` renders the theories into `site/output/` with `Nacara.Plugin.Rocq` and `FSharp.Data.Rocq`
 at the version pinned in `site/Ranvier.View.Proofs.Site.fsproj`. It checks that every `Theorem` and
-`Corollary` carries a `(**md **...** *)` guarantee comment (`docs/guarantees.py comments`), captures
+`Corollary` carries a `(**md **...** *)` guarantee comment (`./build.sh proofs comments`), captures
 types and assumptions from the compiled `.vo` files (`rocq-capture`), and builds the static pages
 under `--strict`.
 
-The workflow `proofs-site.yml` runs `check.sh` and `site.sh` on `ubuntu-latest` and uploads the built
+The workflow `proofs-site.yml` runs the proof checks and site build on `ubuntu-latest` and uploads the built
 pages as a content-addressed `proofs-site-*` artifact. The `Docs` workflow (`docs.yml`) places the
 newest artifact from `main` at `/proofs/` of the GitHub Pages deployment.
 
 ## Commands
 
-- Build: `bash proofs/build.sh`
-- Audit: `bash proofs/check.sh`
-- Navigator site: `bash proofs/site.sh`
-- Differential check: `bash proofs/differential/run.sh [count] [seed]`
-- Run a command in the toolchain environment: `bash proofs/build.sh --run CMD ARGS`
+- Build: `./build.sh proofs build`
+- Audit: `./build.sh proofs check`
+- Navigator site: `./build.sh proofs site`
+- Differential check: `./build.sh proofs differential --count 400 --seed 1`
+- Run a command in the toolchain environment: `./build.sh proofs exec CMD -- ARGS`

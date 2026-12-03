@@ -24,9 +24,10 @@ const fixture = argument("fixture", "rows");
 const afterStep = argument("after", "create");
 const envFor = () => ({ ...process.env, RANVIER_PERF_OUTPUT: "generated-keyed-heap", RANVIER_PERF_PROFILE: "true" });
 
-if (!process.argv.includes("--no-bundle"))
+const external = process.env.RANVIER_BENCH_SERVER === "external";
+if (!external && !process.argv.includes("--no-bundle"))
   for (const build of Object.keys(bundles))
-    execFileSync("rtk", ["node", "node_modules/vite/bin/vite.js", "build", "--config", "benchmarks/frameworks/vite.config.mjs"], { cwd, stdio: "inherit", windowsHide: true, env: envFor(build) });
+    execFileSync(process.execPath, [ "node_modules/vite/bin/vite.js", "build", "--config", "benchmarks/frameworks/vite.config.mjs"], { cwd, stdio: "inherit", windowsHide: true, env: envFor(build) });
 
 async function snapshot(cdp) {
   const chunks = [];
@@ -162,13 +163,13 @@ const results = [];
 let chromiumVersion, server, browser;
 try {
   for (const [build, modes] of Object.entries(bundles)) {
-    server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, env: envFor(build), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    server = external ? undefined : spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, env: envFor(build), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     let serverOutput = "";
-    server.stdout.on("data", data => serverOutput += data);
-    server.stderr.on("data", data => serverOutput += data);
-    let ready = false;
+    server?.stdout.on("data", data => serverOutput += data);
+    server?.stderr.on("data", data => serverOutput += data);
+    let ready = !server;
     for (let attempt = 0; attempt < 100 && !ready; attempt++) {
-      if (server.exitCode !== null) throw Error(serverOutput);
+      if (server && server.exitCode !== null) throw Error(serverOutput);
       try { ready = (await fetch(`http://127.0.0.1:${port}/benchmarks/frameworks/index.html`)).ok; } catch {}
       if (!ready) await new Promise(resolve => setTimeout(resolve, 100));
     }
@@ -212,7 +213,7 @@ try {
       if (errors.length) throw Error(errors.join("\n"));
       await browser.close(); browser = undefined;
     }
-    const stopped = new Promise(resolve => server.once("exit", resolve)); server.kill(); await stopped; server = undefined;
+    if (server) { const stopped = new Promise(resolve => server.once("exit", resolve)); server.kill(); await stopped; server = undefined; }
   }
   const result = {
     measuredAt: new Date().toISOString(),

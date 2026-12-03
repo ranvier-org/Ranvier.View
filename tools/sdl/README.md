@@ -16,10 +16,10 @@ application's own native runtime directory so that it is the library loaded
 by SDL3-CS. The original SDL binary remains a valid fallback: the symbol is
 optional and surrounding-text delivery is unavailable when it is absent.
 
-`bash tools/sdl/build-linux.sh <pinned-sdl-checkout> <output-directory>` builds this variant
+`./build.sh sdl-build-linux <pinned-sdl-checkout> <output-directory>` builds this variant
 from a clean archive of the pinned commit with one compile job. The build host
 must supply SDL's Linux development dependencies, including IBus headers; the
-script verifies the X11 configuration and extension symbols before copying
+command verifies the X11 configuration and extension symbols before copying
 the library and SDL license to the output directory.
 
 This patch supports SDL's direct IBus context. On X11, set

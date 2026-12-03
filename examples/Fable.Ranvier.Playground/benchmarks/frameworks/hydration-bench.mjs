@@ -84,19 +84,19 @@ if (process.argv.includes("--build")) {
   await writeFile(`${cwd}${outDir}/solid-html.json`, JSON.stringify({ bootstrap: generateHydrationScript(), html }));
 }
 
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+const server = process.env.RANVIER_BENCH_SERVER === "external" ? undefined : spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
 let serverOutput = "", browser;
-server.stdout.on("data", data => serverOutput += data);
-server.stderr.on("data", data => serverOutput += data);
+server?.stdout.on("data", data => serverOutput += data);
+server?.stderr.on("data", data => serverOutput += data);
 const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 const url = `http://127.0.0.1:${port}/benchmarks/frameworks/index.html`;
 const samples = [], clicks = [], heaps = [], verified = [], lenientSamples = [];
 let chromiumVersion;
 
 try {
-  let ready = false;
+  let ready = !server;
   for (let attempt = 0; attempt < 100 && !ready; attempt++) {
-    if (server.exitCode !== null) throw Error(serverOutput);
+    if (server && server.exitCode !== null) throw Error(serverOutput);
     try { ready = (await fetch(url)).ok; } catch {}
     if (!ready) await new Promise(resolve => setTimeout(resolve, 100));
   }
@@ -260,5 +260,5 @@ try {
   } else console.table(verified);
 } finally {
   if (browser) await browser.close();
-  server.kill();
+  server?.kill();
 }

@@ -36,10 +36,11 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.403'
+      - uses: ./.github/actions/cache-build
       - name: Verify the exact qualified candidate before authentication
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I tools/sdl/verify-publication.py --work "$RUNNER_TEMP/sdl-ibus-publish"
+        run: ./build.sh sdl-verify-publication --work "$RUNNER_TEMP/sdl-ibus-publish"
       - uses: actions/upload-artifact@v7
         with:
           name: sdl-ibus-pre-push
@@ -101,25 +102,11 @@ jobs:
         uses: NuGet/login@v1
         with:
           user: ${{ vars.NUGET_USER || 'shayan.habibi' }}
+      - uses: ./.github/actions/cache-build
       - name: Publish packages validated by CI
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
-        run: |
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          import runpy
-          import subprocess
-          harness = runpy.run_path('tools/Ranvier.Analyzers.Host/tests/test_consumer.py', run_name='publication_filter')
-          analyzer_ids = {'ranvier.analyzers', 'ranvier.analyzers.host'}
-          for path in sorted(Path('bin').glob('*.nupkg')):
-              package, _ = harness['_nuspec_from_package'](path)
-              if package.package_id.casefold() in analyzer_ids:
-                  print(f'{package.package_id} is owned by the separate analyzer qualification publication route')
-                  continue
-              subprocess.run(['dotnet', 'nuget', 'push', str(path), '--source', 'https://api.nuget.org/v3/index.json',
-                              '--api-key', os.environ['NUGET_API_KEY'], '--skip-duplicate'], check=True)
-          PY
+        run: ./build.sh publish-ci-packages
 
   # Ranvier.View.Anime and Fable.Ranvier.View.Anime depend on the native View cohort, so they follow that cohort to NuGet.
   publish-anime:
@@ -234,6 +221,7 @@ jobs:
           path: artifacts/publication/candidate-proofs/windows-latest
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
+      - uses: ./.github/actions/cache-build
       - name: Verify the complete qualification and exact candidate pair
         env:
           GH_TOKEN: ${{ github.token }}
@@ -242,9 +230,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:QUALIFICATION_RUN/jobs?per_page=100" > artifacts/publication/jobs.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tools/Ranvier.Analyzers.Host/tests/test_publication.py
+          bash ./build.sh analyzer-host-controls --suite publication
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tools/Ranvier.Analyzers.Host/tests/verify_publication.py --run-json artifacts/publication/run.json --jobs-json artifacts/publication/jobs.json --source "$env:QUALIFICATION_SOURCE" --feed artifacts/publication/feed --vendor-spec tools/Ranvier.Analyzers.Host/vendor-spec.json --candidate-proofs artifacts/publication/candidate-proofs --output artifacts/publication/verified.json
+          bash ./build.sh analyzer-verify-publication --run-json artifacts/publication/run.json --jobs-json artifacts/publication/jobs.json --source "$env:QUALIFICATION_SOURCE" --feed artifacts/publication/feed --vendor-spec tools/Ranvier.Analyzers.Host/vendor-spec.json --candidate-proofs artifacts/publication/candidate-proofs --output artifacts/publication/verified.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Retain publication identity evidence
         if: always()
@@ -333,9 +321,10 @@ jobs:
             }
             if (-not $indexed) { throw "Timed out waiting for $($package.Id) $($package.Version) on NuGet.org" }
           }
+      - uses: ./.github/actions/cache-build
       - name: Verify fresh public-only package consumers and repository signatures
         run: |
-          python tools/Ranvier.Analyzers.Host/tests/test_consumer.py --run-external --public-source --host-feed artifacts/expected-pair --evidence-dir "${{ runner.temp }}/ranvier-public-analyzer-proof" --dotnet dotnet --sdk-version 10.0.403
+          bash ./build.sh analyzer-consumer --public-source --host-feed artifacts/expected-pair --evidence-dir "${{ runner.temp }}/ranvier-public-analyzer-proof" --dotnet dotnet --sdk-version 10.0.403
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Retain public consumer acceptance evidence
         if: always()

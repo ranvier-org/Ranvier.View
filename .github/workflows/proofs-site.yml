@@ -8,6 +8,10 @@ on:
     branches: [main, master]
     paths:
       - 'proofs/**'
+      - 'Build/**'
+      - 'build.sh'
+      - 'build.cmd'
+      - 'tools/sdl/Commands/**'
       - 'src/Ranvier.View/Scope.fs'
       - 'src/Ranvier.View/Lifetime.fs'
       - 'src/Ranvier.View/Departures.fs'
@@ -28,6 +32,10 @@ on:
   pull_request:
     paths:
       - 'proofs/**'
+      - 'Build/**'
+      - 'build.sh'
+      - 'build.cmd'
+      - 'tools/sdl/Commands/**'
       - 'src/Ranvier.View/Scope.fs'
       - 'src/Ranvier.View/Lifetime.fs'
       - 'src/Ranvier.View/Departures.fs'
@@ -74,6 +82,9 @@ jobs:
         run: |
           key="$(git rev-parse \
             HEAD:proofs \
+            HEAD:Build \
+            HEAD:build.sh \
+            HEAD:tools/sdl/Commands \
             HEAD:src/Ranvier.View \
             HEAD:src/Ranvier.View.Dom \
             HEAD:src/Ranvier.View.WebCore \
@@ -133,14 +144,15 @@ jobs:
           opam update
           opam install rocq-core.9.1.0 rocq-stdlib.9.2.0 rocq-stdpp.1.13.0 zarith.1.14
           opam clean --all-switches --download-cache --logs --repo-cache --untracked
+      - uses: ./.github/actions/cache-build
       - name: Audit the proofs
         if: steps.reuse.outputs.hit != 'true'
-        run: bash proofs/check.sh
+        run: ./build.sh proofs check
       - name: Build the Navigator site
         if: steps.reuse.outputs.hit != 'true'
         env:
           PROOFS_BASE_URL: /Ranvier.View/proofs/
-        run: bash proofs/site.sh
+        run: ./build.sh proofs site
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.key.outputs.name }}

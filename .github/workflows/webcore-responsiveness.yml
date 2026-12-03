@@ -55,33 +55,30 @@ jobs:
             libglib2.0-0t64 libharfbuzz0b libjpeg-turbo8 libepoxy0 libgcrypt20 \
             libsoup-3.0-0 libtasn1-6 libxkbcommon0 libxml2 libpng16-16t64 libsqlite3-0 \
             libwebp7 libwebpdemux2 libwebpmux3 libatomic1 libfreetype6 libfontconfig1 libwoff1 libdrm2 libegl1 libgles2
+      - uses: ./.github/actions/cache-build
       - name: Download exact native build artifacts
         env:
           NATIVE_RUN: ${{ inputs.native_run }}
           RID: ${{ matrix.rid }}
         shell: bash
         run: |
-          gh run download "$NATIVE_RUN" --repo ranvier-org/Ranvier.WebCore --name "package-$RID-gpu" --dir artifacts/packages
-          python -I tools/stage-qualification-runtime.py artifacts/packages artifacts/native "$RID"
+          bash ./build.sh ci-tools download-runtime
+          ./build.sh stage-runtime artifacts/packages artifacts/native "$RID"
       - name: Build consumers against the staged runtime
         shell: bash
         run: |
-          python -m unittest discover -s tests/Responsiveness -p test_compare.py
-          dotnet build tests/Ranvier.View.WebCore.Tests -c Release -p:RanvierWebCoreNativeDir="$PWD/artifacts/native" -o artifacts/tests
-          dotnet build tests/Responsiveness -c Release -p:RanvierWebCoreNativeDir="$PWD/artifacts/native" -o artifacts/fixture
-          dotnet build tests/SnapshotPerformance -c Release -p:BaselineManaged=true -o artifacts/snapshot-baseline
-          dotnet build tests/SnapshotPerformance -c Release -p:RanvierWebCoreNativeDir="$PWD/artifacts/native" -o artifacts/snapshot-candidate
+          bash ./build.sh check-responsiveness-comparator
+          bash ./build.sh ci-tools responsiveness-build
       - name: Run integration and bounded input/presentation traces
         shell: bash
         run: |
           prefix=()
           if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
           if [ "$RUNNER_OS" != Linux ]; then unset SDL_VIDEODRIVER; fi
-          "${prefix[@]}" dotnet artifacts/tests/Ranvier.View.WebCore.Tests.dll --filter "portable GPU readiness" --summary | tee artifacts/portable.log
-          RANVIER_REQUIRE_PIPELINE=0 "${prefix[@]}" dotnet artifacts/tests/Ranvier.View.WebCore.Tests.dll --summary | tee artifacts/integration.log
-          "${prefix[@]}" dotnet artifacts/fixture/Responsiveness.dll --scenario typing --seconds 5 --repetitions 1 --lines 1000000 --bounded-ime --gpu-pipeline --output artifacts/qualification
-          "${prefix[@]}" dotnet artifacts/fixture/Responsiveness.dll --scenario ime --seconds 5 --repetitions 1 --lines 1000000 --bounded-ime --gpu-pipeline --output artifacts/qualification
-          python -c "import json,pathlib; samples=[json.loads((pathlib.Path('artifacts/qualification')/(s+'-1.json')).read_text()) for s in ['typing','ime']]; assert all(s['nativeAbi'] >= 69 and s['gpuPipelineSupported'] and s['imeWindowSupported'] and s['gpuFrames'] > 0 and s['cpuFrames'] == 0 for s in samples), samples"
+          "${prefix[@]}" bash ./build.sh ci-tools portable-tests
+          RANVIER_REQUIRE_PIPELINE=0 "${prefix[@]}" bash ./build.sh ci-tools integration-tests
+          "${prefix[@]}" bash ./build.sh ci-tools responsiveness-traces
+          bash ./build.sh ci-tools verify-samples
       - uses: actions/checkout@v7
         with:
           ref: 960fdfa62bc9c35797ae3c95031165a1c5861ab8
@@ -89,17 +86,17 @@ jobs:
           persist-credentials: false
       - name: Build fixed benchmark baseline with identical native runtime
         shell: bash
-        run: dotnet build artifacts/baseline-source/tests/Responsiveness -c Release -p:RanvierWebCoreNativeDir="$PWD/artifacts/native" -o artifacts/baseline-fixture
+        run: bash ./build.sh ci-tools responsiveness-baseline
       - name: Gate matched CPU typing and long-line cohorts
         shell: bash
         run: |
           prefix=()
           if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
           if [ "$RUNNER_OS" != Linux ]; then unset SDL_VIDEODRIVER; fi
-          "${prefix[@]}" python tests/Responsiveness/run_comparison.py artifacts/baseline-fixture/Responsiveness.dll artifacts/fixture/Responsiveness.dll --output artifacts/qualification/typing-gate
-          "${prefix[@]}" python tests/Responsiveness/run_comparison.py artifacts/baseline-fixture/Responsiveness.dll artifacts/fixture/Responsiveness.dll --scenario long-line --iterations 100 --output artifacts/qualification/long-line-gate
-          "${prefix[@]}" python tests/Responsiveness/run_extreme_comparison.py artifacts/fixture/Responsiveness.dll --output artifacts/qualification/extreme-line-gate
-          "${prefix[@]}" python tests/SnapshotPerformance/compare.py artifacts/snapshot-baseline/SnapshotPerformance.dll artifacts/snapshot-candidate/SnapshotPerformance.dll --output artifacts/qualification/snapshot-transfer-gate
+          "${prefix[@]}" bash ./build.sh run-responsiveness-comparison artifacts/baseline-fixture/Responsiveness.dll artifacts/fixture/Responsiveness.dll --output artifacts/qualification/typing-gate
+          "${prefix[@]}" bash ./build.sh run-responsiveness-comparison artifacts/baseline-fixture/Responsiveness.dll artifacts/fixture/Responsiveness.dll --scenario long-line --iterations 100 --output artifacts/qualification/long-line-gate
+          "${prefix[@]}" bash ./build.sh run-extreme-comparison artifacts/fixture/Responsiveness.dll --output artifacts/qualification/extreme-line-gate
+          "${prefix[@]}" bash ./build.sh compare-snapshot-performance artifacts/snapshot-baseline/SnapshotPerformance.dll artifacts/snapshot-candidate/SnapshotPerformance.dll --output artifacts/qualification/snapshot-transfer-gate
       - uses: actions/upload-artifact@v4
         if: always()
         with:

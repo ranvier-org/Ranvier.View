@@ -13,7 +13,7 @@ Chromium oracle in the browser and the independently retained native T2 snapshot
 CSS differences from Chromium in these cases; actual P3 and P4 content/border observations reproduce the same values.
 This fixture proves device parity and unchanged CSS values, without claiming universal CSS parity.
 
-`generate-resize-device-fixture.py --cases <resize-observation-cases.json> --oracle <resize-observation-oracle.json> --native-css Assets/resize-observation-native-t2.json --output ResizeDevicePixelData.fs`
+`./build.sh generate-resize-device-fixture --cases <resize-observation-cases.json> --oracle <resize-observation-oracle.json> --native-css Assets/resize-observation-native-t2.json --output ResizeDevicePixelData.fs`
 regenerates the measurements from the retained Chromium and native inputs. The generated file records their hashes;
 the native snapshot also records its exact source, package and host hashes.
 
@@ -22,8 +22,8 @@ The fixtures execute the same typed assertions through shared DOM contracts on n
 From the repository root, with the matching DOM and native packages published:
 
 ```text
-dotnet fsi build.fsx -- native-api
-dotnet fsi build.fsx -- native-api-browser
+./build.sh native-api
+./build.sh native-api-browser
 ```
 
 The equivalent individual steps are:
@@ -76,4 +76,4 @@ The native runner can also be published with `-f net10.0 -r <rid> --self-contain
 
 `SvgPaintServers.fs`, `SvgFilters.fs`, `SvgClipping.fs` and `SvgResources.fs` cover S08–S11 against each engine's painted pixels: gradient, stop and pattern coordinates, colors, transforms and `href` inheritance; filter regions and primitive parameters for color matrix, component transfer, lighting, blur and offset, plus every primitive's standard attributes; clipPath, mask and marker units, geometry and orientation; and `use`, `image`, `foreignObject`, `a`, `style`, `switch`, title/desc/metadata and script reflection, with image load and error events. Both engines pass 49, 118, 38 and 45 checks on Native21. `--svg-paint-only` runs them alone. Native21 WebKit keeps one empty string in `requiredExtensions` after the attribute is removed, where Chromium empties the list; patch 0034 corrects it in a later native release. Measured in both engines: an already-rendered `switch` keeps its selected child after a condition changes, `setStdDeviation` leaves the `stdDeviation` attribute unwritten, and a failed image paints a placeholder. On Native21 the S07 frozen-animation restart now matches Chromium (patch 0032).
 
-`Reflection.fs` contains static typed calls suitable for NativeAOT. Regenerate it with `python tools/generate-native-api-reflection-tests.py <canonical-dom-api.json> tests/NativeApi.Conformance/Reflection.fs`. Its cases verify property/attribute reflection in both directions and live datalist/map collections. The test inventory does not add reflection-based dispatch to the application runtime.
+`Reflection.fs` contains static typed calls suitable for NativeAOT. Regenerate it with `./build.sh generate-native-api-reflection-tests <canonical-dom-api.json> tests/NativeApi.Conformance/Reflection.fs`. Its cases verify property/attribute reflection in both directions and live datalist/map collections. The test inventory does not add reflection-based dispatch to the application runtime.

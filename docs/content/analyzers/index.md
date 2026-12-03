@@ -58,7 +58,7 @@ triggering example and a corrected version.
 In this repository, after `dotnet build Ranvier.slnx -c Release`:
 
 ```bash
-dotnet fsi build.fsx -- analyze
+./build.sh analyze
 ```
 
 The command builds the analyzers, treats findings as errors and writes reports to `artifacts/analyzers`.

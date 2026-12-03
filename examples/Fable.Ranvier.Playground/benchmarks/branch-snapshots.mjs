@@ -6,15 +6,15 @@ import os from "node:os";
 
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 const out = fileURLToPath(new URL("../../../docs/research/branch-snapshots/", import.meta.url));
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--config", "benchmarks/view-vite.config.mjs", "--host", "127.0.0.1", "--port", "5184", "--strictPort"], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+const server = process.env.RANVIER_BENCH_SERVER === "external" ? undefined : spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--config", "benchmarks/view-vite.config.mjs", "--host", "127.0.0.1", "--port", "5184", "--strictPort"], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
 let output = "", browser, chromiumVersion;
-server.stdout.on("data", data => output += data);
-server.stderr.on("data", data => output += data);
+server?.stdout.on("data", data => output += data);
+server?.stderr.on("data", data => output += data);
 const branches = [], snapshots = [];
 try {
-  let ready = false;
-  for (let i = 0; i < 100; i++) {
-    if (server.exitCode !== null) throw Error(output);
+  let ready = !server;
+  for (let i = 0; i < 100 && !ready; i++) {
+    if (server && server.exitCode !== null) throw Error(output);
     try { ready = (await fetch("http://127.0.0.1:5184/tests/branch-bench.html")).ok; } catch {}
     if (ready) break;
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -63,8 +63,8 @@ try {
     console.log(`Completed Chromium replicate ${replicate + 1}`);
   }
   await mkdir(out, {recursive: true});
-  await writeFile(`${out}browser-results.json`, JSON.stringify({ measuredAt: new Date().toISOString(), baseCommit: execFileSync("rtk", ["git", "rev-parse", "HEAD"], {cwd, encoding: "utf8"}).trim(), dirtyExperiment: true, node: process.version, chromium: chromiumVersion, cpu: os.cpus()[0].model, fable: "5.18.0", configuration: "Release", independentProcesses: 3, warmups: 3, rounds: 11, unit: "milliseconds per operation", queuedTiming: "manual flush included; structural reconciliation synchronous", branches, snapshots }, null, 2) + "\n");
+  await writeFile(`${out}browser-results.json`, JSON.stringify({ measuredAt: new Date().toISOString(), baseCommit: execFileSync("git", ["rev-parse", "HEAD"], {cwd, encoding: "utf8"}).trim(), dirtyExperiment: true, node: process.version, chromium: chromiumVersion, cpu: os.cpus()[0].model, fable: "5.18.0", configuration: "Release", independentProcesses: 3, warmups: 3, rounds: 11, unit: "milliseconds per operation", queuedTiming: "manual flush included; structural reconciliation synchronous", branches, snapshots }, null, 2) + "\n");
 } finally {
   if (browser) await browser.close();
-  if (server.exitCode === null) { const stopped = new Promise(resolve => server.once("exit", resolve)); server.kill(); await stopped; }
+  if (server?.exitCode === null) { const stopped = new Promise(resolve => server.once("exit", resolve)); server.kill(); await stopped; }
 }

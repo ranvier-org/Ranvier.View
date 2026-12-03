@@ -22,19 +22,19 @@ if (process.argv.includes("--build")) {
     ["dotnet", "fickl", "tests/DomTests.fsproj", "--outDir", "generated-tests", "--configuration", "Release", "--noCache"],
     ["dotnet", "fickl", "benchmarks/ripple/RipplePerf.fsproj", "--outDir", "generated-ripple", "--configuration", "Release", "--noCache"],
     ["node", "node_modules/vite/bin/vite.js", "build", "--config", "benchmarks/frameworks/vite.config.mjs"]
-  ]) execFileSync("rtk", args, { cwd, stdio: "inherit", windowsHide: true, env: { ...process.env, RanvierCounters: "false" } });
+  ]) execFileSync(args[0], args.slice(1), { cwd, stdio: "inherit", windowsHide: true, env: { ...process.env, RanvierCounters: "false" } });
 }
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+const server = process.env.RANVIER_BENCH_SERVER === "external" ? undefined : spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
 let serverOutput = "", browser;
-server.stdout.on("data", data => serverOutput += data);
-server.stderr.on("data", data => serverOutput += data);
+server?.stdout.on("data", data => serverOutput += data);
+server?.stderr.on("data", data => serverOutput += data);
 const samples = [], correctness = [], heaps = [];
 let chromiumVersion;
 try {
   const url = `http://127.0.0.1:${port}/benchmarks/frameworks/index.html`;
-  let ready = false;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (server.exitCode !== null) throw Error(serverOutput);
+  let ready = !server;
+  for (let attempt = 0; attempt < 100 && !ready; attempt++) {
+    if (server && server.exitCode !== null) throw Error(serverOutput);
     try { ready = (await fetch(url)).ok; } catch {}
     if (ready) break;
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -101,7 +101,7 @@ try {
     if (nativeDiagnostic) files.push("benchmarks/frameworks/native.mjs");
     const sourceHashes = Object.fromEntries(await Promise.all(files.map(async path => [path, createHash("sha256").update(await readFile(new URL(path, new URL("../../", import.meta.url)))).digest("hex")])));
     const result = {
-      measuredAt: new Date().toISOString(), baseCommit: execFileSync("rtk", ["git", "rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim(), dirtyExperiment: true,
+      measuredAt: new Date().toISOString(), baseCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim(), dirtyExperiment: true,
       node: process.version, chromium: chromiumVersion, cpu: os.cpus()[0].model, platform: `${os.platform()} ${os.release()}`,
       production: true, minified: true, counters: false, fable: "5.18.0", warmups: 3, rounds: 11, independentProcesses: 3,
       packages: { solid: pkg.devDependencies["solid-js"], react: pkg.devDependencies.react, reactDom: pkg.devDependencies["react-dom"], rippleDom: "1.0.0-beta.9", ripple: "1.0.0-beta.8" },
@@ -121,5 +121,5 @@ try {
   }
 } finally {
   if (browser) await browser.close();
-  if (server.exitCode === null) { const stopped = new Promise(resolve => server.once("exit", resolve)); server.kill(); await stopped; }
+  if (server?.exitCode === null) { const stopped = new Promise(resolve => server.once("exit", resolve)); server.kill(); await stopped; }
 }

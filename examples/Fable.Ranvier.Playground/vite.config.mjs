@@ -8,6 +8,7 @@ export default defineConfig({
   root,
   base: "./",
   plugins: [developmentPages(root)],
+  server: { watch: { ignored: ["**/benchmarks/frameworks/obj/**", "**/benchmarks/frameworks/bin/**"] } },
   build: {
     outDir: "dist",
     emptyOutDir: true,

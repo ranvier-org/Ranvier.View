@@ -70,15 +70,18 @@ async function runWorker(replicate) {
   process.stdout.write(JSON.stringify({ verified, samples }));
 }
 
-async function runMain() {
-  if (process.argv.includes("--build"))
-    execFileSync("dotnet", ["fickl", "tests/DomTests.fsproj", "--outDir", "generated-tests", "--configuration", "Release", "--noCache"], { cwd, stdio: "inherit", windowsHide: true, env: { ...process.env, RanvierCounters: "false" } });
+async function prepare() {
   const { transform } = await import("@solidjs/compiler");
   const source = fileURLToPath(new URL("./server-solid.jsx", import.meta.url));
   const { code } = transform(await readFile(source, "utf8"), { filename: source, generate: "ssr", hydratable: true });
   await mkdir(solidDist, { recursive: true });
   await writeFile(solidOut, code);
+}
 
+async function runMain() {
+  if (process.argv.includes("--build"))
+    execFileSync("dotnet", ["fickl", "tests/DomTests.fsproj", "--outDir", "generated-tests", "--configuration", "Release", "--noCache"], { cwd, stdio: "inherit", windowsHide: true, env: { ...process.env, RanvierCounters: "false" } });
+  await prepare();
   const samples = [];
   let verified;
   for (let replicate = 0; replicate < processes; replicate++) {
@@ -88,6 +91,10 @@ async function runMain() {
     samples.push(...result.samples);
     console.log(`Measured process ${replicate + 1}`);
   }
+  await report(verified, samples);
+}
+
+async function report(verified, samples) {
   const summaries = fixtures.flatMap(({ fixture, rows }) => modes.map(mode => {
     const selected = samples.filter(row => row.fixture === fixture && row.rows === rows && row.mode === mode);
     const byProcessUs = Array.from({ length: processes }, (_, replicate) => median(selected.filter(row => row.replicate === replicate).map(row => row.us)));
@@ -107,5 +114,11 @@ async function runMain() {
   console.table(summaries.map(({ fixture, rows, mode, medianUs, byProcessUs, bytesPerRow }) => ({ fixture, rows, mode, medianUs: medianUs.toFixed(2), byProcessUs: byProcessUs.map(value => value.toFixed(2)).join(" / "), bytesPerRow: bytesPerRow.toFixed(1) })));
 }
 
-if (worker === undefined) await runMain();
+if (process.argv.includes("--prepare")) await prepare();
+else if (process.argv.includes("--report")) {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  const { verified, samples } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  await report(verified, samples);
+} else if (worker === undefined) await runMain();
 else await runWorker(Number(worker));

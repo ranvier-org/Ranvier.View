@@ -31,7 +31,7 @@ dependency, so they need no new Core version. Select an owned `RestorePackagesPa
 Passing the directory containing SO files directly does not stage them. Record actual Host/SDL hashes and scope.
 A build or AOT link is compilation proof until that output executes with verified native assets.
 
-Build SDL/WebCore tests in both modes. Run View's `build.fsx` analyzer pipeline and source-built analyzers over
+Build SDL/WebCore tests in both modes. Run View's `./build.sh analyze` pipeline and source-built analyzers over
 WebCore/SDL. Publish `AccessibilityAot` without IL warning suppressions. CAF's normal/traced Windows/Linux AOT
 compilation, private Linux provider controls and full managed suites remain scoped evidence, not P8 acceptance.
 

@@ -44,8 +44,8 @@ Clone [ranvier-org/Ranvier.View](https://github.com/ranvier-org/Ranvier.View) an
 runtime and Node.js 26 or later. The same Partas.Build workflows run locally and in CI:
 
 ```bash frame="terminal"
-dotnet fsi build.fsx -- tools
-dotnet fsi build.fsx -- test
+./build.sh tools
+./build.sh test
 ```
 
 Use `dev local` to work against a sibling Ranvier checkout and `dev packages` to return to pinned NuGet

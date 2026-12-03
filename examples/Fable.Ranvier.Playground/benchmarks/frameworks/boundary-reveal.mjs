@@ -24,21 +24,21 @@ if (process.argv.includes("--build")) {
     ["dotnet", "fickl", "tests/DomTests.fsproj", "--outDir", "generated-tests", "--configuration", "Release", "--noCache"],
     ["dotnet", "fickl", "benchmarks/ripple/RipplePerf.fsproj", "--outDir", "generated-ripple", "--configuration", "Release", "--noCache"],
     ["node", "node_modules/vite/bin/vite.js", "build", "--config", "benchmarks/frameworks/vite.config.mjs"]
-  ]) execFileSync("rtk", args, { cwd, stdio: "inherit", windowsHide: true, env });
+  ]) execFileSync(args[0], args.slice(1), { cwd, stdio: "inherit", windowsHide: true, env });
 }
 
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+const server = process.env.RANVIER_BENCH_SERVER === "external" ? undefined : spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
 let serverOutput = "", browser;
-server.stdout.on("data", data => serverOutput += data);
-server.stderr.on("data", data => serverOutput += data);
+server?.stdout.on("data", data => serverOutput += data);
+server?.stderr.on("data", data => serverOutput += data);
 const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 const url = `http://127.0.0.1:${port}/benchmarks/frameworks/index.html`;
 const samples = [], heaps = [], verified = [];
 
 try {
-  let ready = false;
+  let ready = !server;
   for (let attempt = 0; attempt < 100 && !ready; attempt++) {
-    if (server.exitCode !== null) throw Error(serverOutput);
+    if (server && server.exitCode !== null) throw Error(serverOutput);
     try { ready = (await fetch(url)).ok; } catch {}
     if (!ready) await new Promise(resolve => setTimeout(resolve, 100));
   }
@@ -115,5 +115,5 @@ try {
   console.table(heaps);
 } finally {
   if (browser) await browser.close();
-  server.kill();
+  server?.kill();
 }

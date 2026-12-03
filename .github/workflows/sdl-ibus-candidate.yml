@@ -28,16 +28,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libibus-1.0-dev libdbus-1-dev libegl1-mesa-dev
+      - uses: ./.github/actions/cache-build
       - name: Build the pinned SDL bridge and package it
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/sdl-ibus-candidate"
-          bash tools/sdl/build-linux.sh "$GITHUB_WORKSPACE/sdl-upstream" "$RUNNER_TEMP/sdl-ibus-candidate" 2>&1 | tee "$RUNNER_TEMP/sdl-ibus-candidate/build.log"
+          ./build.sh sdl-build-linux "$GITHUB_WORKSPACE/sdl-upstream" "$RUNNER_TEMP/sdl-ibus-candidate" 2>&1 | tee "$RUNNER_TEMP/sdl-ibus-candidate/build.log"
           pkg_id=$(python3 -I -c "import json;print(json.load(open('tools/sdl/publication-pins.json'))['id'])")
           pkg_version=$(python3 -I -c "import json;print(json.load(open('tools/sdl/publication-pins.json'))['version'])")
-          dotnet pack tools/sdl/package/Ranvier.View.WebCore.Sdl.Ibus.csproj -c Release -p:Version="$pkg_version" -p:IbusSdlLibrary="$RUNNER_TEMP/sdl-ibus-candidate/libSDL3.so" -o "$RUNNER_TEMP/sdl-ibus-candidate" 2>&1 | tee "$RUNNER_TEMP/sdl-ibus-candidate/pack.log"
-          python3 -I tools/sdl/validate-candidate.py --package "$RUNNER_TEMP/sdl-ibus-candidate/$pkg_id.$pkg_version.nupkg" --binary "$RUNNER_TEMP/sdl-ibus-candidate/libSDL3.so" --output "$RUNNER_TEMP/sdl-ibus-candidate/candidate.json"
+          ./build.sh sdl-pack-candidate --version "$pkg_version" --binary "$RUNNER_TEMP/sdl-ibus-candidate/libSDL3.so" --output "$RUNNER_TEMP/sdl-ibus-candidate" 2>&1 | tee "$RUNNER_TEMP/sdl-ibus-candidate/pack.log"
+          ./build.sh sdl-validate-candidate --package "$RUNNER_TEMP/sdl-ibus-candidate/$pkg_id.$pkg_version.nupkg" --binary "$RUNNER_TEMP/sdl-ibus-candidate/libSDL3.so" --output "$RUNNER_TEMP/sdl-ibus-candidate/candidate.json"
       - name: Retain candidate and build evidence
         if: always()
         uses: actions/upload-artifact@v4

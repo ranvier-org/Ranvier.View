@@ -9,9 +9,9 @@ Run from the repository root:
 ```powershell
 rtk npm ci --prefix tools/Ranvier.Dom.Generate --ignore-scripts
 rtk dotnet run --project tools/Ranvier.Dom.Generate/Ranvier.Dom.Generate.fsproj -c Release
-dotnet fsi tools/Ranvier.Dom.Generate/GeneratorTests.fsx
-dotnet fsi tools/Ranvier.Dom.Generate/CheckTypes.fsx
-dotnet fsi tools/Ranvier.Dom.Generate/CheckDocs.fsx
+./build.sh check-dom-generator
+./build.sh check-dom-types
+./build.sh check-dom-docs
 ```
 
 `GeneratorTests.fsx` asserts over the generator's output and its rejection of corrupt inputs and policies. `CheckTypes.fsx` builds common API snippets against the playground's `DomTests.fsproj` and requires a clean build or exactly one expected FS error code. Its browser-only getter/setter case compiles with Fable against the renderer project. Arguments after the script path run only the cases whose names contain one of them. `CheckDocs.fsx` compiles every `fsharp` block of the [view sugar docs page](../../src/Ranvier.View/README.md) against the same project, one file per `## ` section with the page's three `open` lines; an optional argument names another Markdown file. Each script exits non-zero and names the failing assertion, cases or compiler errors. `CheckTypes.fsx` takes about four minutes.
