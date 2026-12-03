@@ -1,5 +1,5 @@
 ---
-last_commit_released: 494fcb249df50d3b5773a3fba85c04532c43e619
+last_commit_released: 2cd06e74de21fa5d6a83cdc2c5fa166c0228c95f
 depends_on:
   - ../Ranvier.View.WebCore.Sdl/
   - ../Ranvier.View.Preview/
@@ -15,6 +15,22 @@ updaters:
 # Changelog
 
 This changelog is generated from conventional commits by [EasyBuild.ShipIt](https://github.com/easybuild-org/EasyBuild.ShipIt).
+
+## 0.5.0 - 2026-12-03
+
+### 🚀 Features
+
+* *(hmr)* A windowless preview host that streams frames to the editor's panel (#234) ([2cd06e7](https://github.com/ranvier-org/Ranvier.View/commit/2cd06e74de21fa5d6a83cdc2c5fa166c0228c95f))
+
+### ⚡ Performance Improvements
+
+* *(hmr)* Evaluate a save's shadow modules four to an FSI evaluation, and report the host's memory (#233) ([165061d](https://github.com/ranvier-org/Ranvier.View/commit/165061dc7c0a4003902922ca80b8bce233838f68))
+
+### 🔗 Dependencies
+
+* `src/Ranvier.View.Preview` updated to 0.2.0
+
+<strong><small>[View changes on Github](https://github.com/ranvier-org/Ranvier.View/compare/494fcb249df50d3b5773a3fba85c04532c43e619..2cd06e74de21fa5d6a83cdc2c5fa166c0228c95f)</small></strong>
 
 ## 0.4.0 - 2026-12-02
 
