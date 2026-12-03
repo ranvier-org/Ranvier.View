@@ -1,5 +1,5 @@
 ---
-last_commit_released: e4c80d1bc844b933b3a90b6d164a21cc28fa17ed
+last_commit_released: 2cd06e74de21fa5d6a83cdc2c5fa166c0228c95f
 include:
   - ../../Directory.Build.props
 depends_on:
@@ -13,6 +13,14 @@ updaters:
 # Changelog
 
 This changelog is generated from conventional commits by [EasyBuild.ShipIt](https://github.com/easybuild-org/EasyBuild.ShipIt).
+
+## 0.2.0 - 2026-12-03
+
+### 🚀 Features
+
+* *(hmr)* A windowless preview host that streams frames to the editor's panel (#234) ([2cd06e7](https://github.com/ranvier-org/Ranvier.View/commit/2cd06e74de21fa5d6a83cdc2c5fa166c0228c95f))
+
+<strong><small>[View changes on Github](https://github.com/ranvier-org/Ranvier.View/compare/e4c80d1bc844b933b3a90b6d164a21cc28fa17ed..2cd06e74de21fa5d6a83cdc2c5fa166c0228c95f)</small></strong>
 
 ## 0.1.1 - 2026-12-02
 
