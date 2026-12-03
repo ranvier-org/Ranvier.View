@@ -26,12 +26,12 @@ if (process.argv.includes("--build")) {
   execFileSync("dotnet", ["fickl", "tests/DomTests.fsproj", "--outDir", "generated-tests", "--configuration", "Release", "--noCache"], { cwd, stdio: "inherit", windowsHide: true, env });
   execFileSync("dotnet", ["fickl", "benchmarks/ripple/RipplePerf.fsproj", "--outDir", "generated-ripple", "--configuration", "Release", "--noCache"], { cwd, stdio: "inherit", windowsHide: true, env });
 }
-execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--config", "benchmarks/frameworks/vite.config.mjs"], { cwd, stdio: ["ignore", 2, 2], windowsHide: true, env });
+if (process.env.RANVIER_BENCH_SERVER !== "external") execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--config", "benchmarks/frameworks/vite.config.mjs"], { cwd, stdio: ["ignore", 2, 2], windowsHide: true, env });
 
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+const server = process.env.RANVIER_BENCH_SERVER === "external" ? undefined : spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--config", "benchmarks/frameworks/vite.config.mjs", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
 let serverOutput = "", browser;
-server.stdout.on("data", data => serverOutput += data);
-server.stderr.on("data", data => serverOutput += data);
+server?.stdout.on("data", data => serverOutput += data);
+server?.stderr.on("data", data => serverOutput += data);
 
 const fileOf = url => url ? url.replace(/^.*\/(generated-tests|node_modules|benchmarks|assets)\//, "$1/").replace(/\?.*$/, "") : "(native)";
 // The bundle's source module of a frame, from the `//#region` comments of the unminified served bundle; "(native)" for a frame without a script.
@@ -67,9 +67,9 @@ function summarizeHeap(heap) {
 }
 
 try {
-  let ready = false;
+  let ready = !server;
   for (let attempt = 0; attempt < 100 && !ready; attempt++) {
-    if (server.exitCode !== null) throw Error(serverOutput);
+    if (server && server.exitCode !== null) throw Error(serverOutput);
     try { ready = (await fetch(`http://127.0.0.1:${port}/benchmarks/frameworks/index.html`)).ok; } catch {}
     if (!ready) await new Promise(resolve => setTimeout(resolve, 100));
   }
@@ -114,5 +114,5 @@ try {
   await writeFile(`${output}/${label}.json`, JSON.stringify({ measuredAt: new Date().toISOString(), chromium: chromiumVersion, width, mounts, warmups, processes, allocations }, null, 2) + "\n");
 } finally {
   if (browser) await browser.close();
-  if (server.exitCode === null) { const stopped = new Promise(resolve => server.once("exit", resolve)); server.kill(); await stopped; }
+  if (server?.exitCode === null) { const stopped = new Promise(resolve => server.once("exit", resolve)); server.kill(); await stopped; }
 }

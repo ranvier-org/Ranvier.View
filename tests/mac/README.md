@@ -39,7 +39,7 @@ source. The native and SDL source pins remain owned by the native producer.
 Build the test-only native Metal producer on macOS 26 ARM64:
 
 ```sh
-python3 tests/mac/build_metal_input.py --output "$RUNNER_TEMP/metal-input"
+./build.sh metal-input --output "$RUNNER_TEMP/metal-input"
 export RANVIER_MAC_INPUT_HELPER="$RUNNER_TEMP/metal-input/libRanvierMacInputFixture.dylib"
 ```
 

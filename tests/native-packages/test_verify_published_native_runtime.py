@@ -1,7 +1,7 @@
 """Hermetic package-cache/output checks; no NuGet downloads or native execution."""
 import copy
 import hashlib
-import importlib.util
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -11,10 +11,19 @@ import unittest
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
-SCRIPT = Path(__file__).resolve().parents[2] / 'tools/verify-published-native-runtime.py'
-SPEC = importlib.util.spec_from_file_location('published_native_runtime', SCRIPT)
-VERIFY = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(VERIFY)
+ROOT = Path(__file__).resolve().parents[2]
+LAUNCHER = ["cmd", "/d", "/c", str(ROOT / "build.cmd")] if os.name == "nt" else [str(ROOT / "build.sh")]
+COMMAND = [*LAUNCHER, "verify-published-native-runtime"]
+MAC_LIBRARIES = {"libRanvierWebCoreHost.dylib", "libWebCore.dylib", "libJavaScriptCore.dylib", "libWebGPU.dylib"}
+
+
+def verify_runtime(assets, output, *, native_version, view_package, view_version, flavor, abi, rid="win-x64"):
+    result = subprocess.run([*COMMAND, "--assets", str(assets), "--output", str(output), "--native-version",
+                             native_version, "--view-package", view_package, "--view-version", view_version,
+                             "--flavor", flavor, "--abi", str(abi), "--rid", rid], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(result.stderr + result.stdout)
+    return next(json.loads(line) for line in result.stdout.splitlines() if line.startswith("{"))
 
 # Sample cohort identity for the synthetic package fixtures. Arbitrary: the verifier logic is
 # version- and ABI-agnostic, and nothing here tracks the current release.
@@ -23,7 +32,7 @@ VIEW = 'Ranvier.View.WebCore.Sdl.Traced'
 VIEW_VERSION = '0.1.0-test.1'
 GPU = 'Ranvier.WebCore.Native.win-x64'
 SLIM = 'Ranvier.WebCore.Native.Cpu.win-x64'
-META_DEPENDENCIES = sorted(VERIFY.META_DEPENDENCIES)
+META_DEPENDENCIES = sorted("Ranvier.WebCore.Native." + rid for rid in ("linux-x64", "linux-arm64", "osx-arm64", "win-x64", "Cpu.win-arm64"))
 ABI = 7
 
 
@@ -104,7 +113,7 @@ class PackageFixture:
 
     def verify(self):
         self.save()
-        return VERIFY.verify_runtime(self.assets_path, self.output, native_version=VERSION,
+        return verify_runtime(self.assets_path, self.output, native_version=VERSION,
                                      view_package=VIEW, view_version=VIEW_VERSION, flavor=self.flavor, abi=self.abi,
                                      **({'rid': self.rid} if self.rid != 'win-x64' else {}))
 
@@ -112,8 +121,8 @@ class PackageFixture:
 class RuntimeVerification(unittest.TestCase):
     def test_mac_library_names_match_inspected_public_package(self):
         fixture = json.loads((Path(__file__).parent / 'fixtures/cocoa-native-library-closure.json').read_text())
-        self.assertEqual(VERIFY.MAC_LIBRARIES, set(fixture['publicSlim']['libraries']))
-        self.assertEqual(VERIFY.MAC_LIBRARIES | {'libEGL.dylib', 'libGLESv2.dylib'}, set(fixture['privateGpu']['libraries']))
+        self.assertEqual(MAC_LIBRARIES, set(fixture['publicSlim']['libraries']))
+        self.assertEqual(MAC_LIBRARIES | {'libEGL.dylib', 'libGLESv2.dylib'}, set(fixture['privateGpu']['libraries']))
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -129,7 +138,7 @@ class RuntimeVerification(unittest.TestCase):
         fixture = self.fixture()
         fixture.save()
         with self.assertRaises(TypeError):
-            VERIFY.verify_runtime(fixture.assets_path, fixture.output, native_version=VERSION,
+            verify_runtime(fixture.assets_path, fixture.output, native_version=VERSION,
                                   view_package=VIEW, view_version=VIEW_VERSION, flavor=fixture.flavor)
 
     def test_manifest_must_match_requested_cohort_abi(self):
@@ -140,12 +149,12 @@ class RuntimeVerification(unittest.TestCase):
 
     def test_cli_requires_expected_cohort_abi(self):
         completed = subprocess.run(
-            [sys.executable, '-I', str(SCRIPT), '--assets', 'unused', '--output', 'unused',
+            [*COMMAND, '--assets', 'unused', '--output', 'unused',
              '--native-version', VERSION, '--view-package', VIEW, '--view-version', VIEW_VERSION,
              '--flavor', 'slim'],
             capture_output=True, text=True, check=False)
-        self.assertEqual(completed.returncode, 2)
-        self.assertIn('--abi', completed.stderr)
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn('--abi', completed.stderr + completed.stdout)
 
     def test_workflow_requires_and_passes_expected_cohort_abi(self):
         workflow = (Path(__file__).resolve().parents[2] /

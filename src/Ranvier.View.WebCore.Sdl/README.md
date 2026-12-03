@@ -279,7 +279,7 @@ warnings; the exercised app paths pass, and broader AOT coverage remains work to
 
 The visible smoke reads SDL's actual backbuffer. `RANVIER_SMOKE_GPU=1` requires at least one shared D3D11
 frame; `RANVIER_SMOKE_UIA=1` requires an attached UI Automation tree. Build the independent OS client with
-`python tools/native-window-probe.py`, then set `RANVIER_UIA_PROBE` to the absolute path of
+`./build.sh native-window-probe`, then set `RANVIER_UIA_PROBE` to the absolute path of
 `artifacts/native-window/UiAutomationProbe.exe`. The smoke keeps pumping the owner thread while the client
 finds the counter button, invokes it, observes its new accessible name and closes the window. It verifies
 that the retained UIA element becomes unavailable after teardown.

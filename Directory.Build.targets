@@ -26,13 +26,13 @@
     </PropertyGroup>
 
     <Target Name="ValidateLocalRanvier" BeforeTargets="PrepareForBuild" Condition="'$(UseLocalRanvier)' == 'true'">
-        <Error Condition="!Exists('$(RanvierRoot)/src/Ranvier/Ranvier.fsproj')" Text="RanvierRoot must point to a Ranvier checkout. Run dotnet fsi build.fsx -- dev local." />
+        <Error Condition="!Exists('$(RanvierRoot)/src/Ranvier/Ranvier.fsproj')" Text="RanvierRoot must point to a Ranvier checkout. Run ./build.sh dev local." />
     </Target>
     <Target Name="ValidateLocalRanvierCss" BeforeTargets="PrepareForBuild" Condition="'$(UseLocalRanvierCss)' == 'true'">
-        <Error Condition="!Exists('$(RanvierCssRoot)/src/Ranvier.Css/Ranvier.Css.fsproj')" Text="RanvierCssRoot must point to a Ranvier.Css checkout. Run dotnet fsi build.fsx -- dev local --with-css." />
+        <Error Condition="!Exists('$(RanvierCssRoot)/src/Ranvier.Css/Ranvier.Css.fsproj')" Text="RanvierCssRoot must point to a Ranvier.Css checkout. Run ./build.sh dev local --with-css." />
     </Target>
     <Target Name="ValidateLocalRanvierAnime" BeforeTargets="PrepareForBuild" Condition="'$(UseLocalRanvierAnime)' == 'true'">
-        <Error Condition="!Exists('$(RanvierAnimeRoot)/src/Fable.Ranvier.Anime/Fable.Ranvier.Anime.fsproj') or !Exists('$(RanvierAnimeRoot)/src/Ranvier.Anime/Ranvier.Anime.fsproj')" Text="RanvierAnimeRoot must point to a Ranvier.Anime checkout that holds Fable.Ranvier.Anime and Ranvier.Anime. Run dotnet fsi build.fsx -- dev local --with-anime." />
+        <Error Condition="!Exists('$(RanvierAnimeRoot)/src/Fable.Ranvier.Anime/Fable.Ranvier.Anime.fsproj') or !Exists('$(RanvierAnimeRoot)/src/Ranvier.Anime/Ranvier.Anime.fsproj')" Text="RanvierAnimeRoot must point to a Ranvier.Anime checkout that holds Fable.Ranvier.Anime and Ranvier.Anime. Run ./build.sh dev local --with-anime." />
     </Target>
 
     <!--

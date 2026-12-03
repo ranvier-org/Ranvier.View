@@ -70,22 +70,28 @@ over the traced core packages, and carries its F# sources under `fable/` for Fab
 
 ## Setup and checks
 
-Install .NET 10, the .NET 8 runtime and Node.js 26 or later. All workflows run through Partas.Build:
+Install .NET 10, the .NET 8 runtime and Node.js 26 or later. The first build compiles the native
+runner. Later commands reuse it until its inputs change.
 
-```powershell
-rtk dotnet fsi build.fsx -- tools
-rtk dotnet fsi build.fsx -- test
+Use `./build.sh --schema` to list commands and `./build.sh build --explain` to inspect the build
+plan. Use `./build.sh tui` for the interactive interface or `--json` for structured output.
+
+```sh
+./build.sh tools
+./build.sh test
 ```
+
+Use `./build.cmd` in Windows PowerShell or `build.cmd` in Command Prompt.
 
 `test` builds the solution and runs every group. CI runs each group as a shard:
 
-```powershell
-rtk dotnet fsi build.fsx -- test --group view       # representation checks, docs samples, playground, twin
-rtk dotnet fsi build.fsx -- test --group sugar      # DOM generator output, README samples, generated types
-rtk dotnet fsi build.fsx -- test --group motion     # Motion parts and the Motion example pages
-rtk dotnet fsi build.fsx -- test --group hydration  # server hydration example and alternative backends
-rtk dotnet fsi build.fsx -- test --group arms       # Arms.Match plugin, discovery, suites, budgets, trim
-rtk dotnet fsi build.fsx -- test --group analyzers  # analyzer unit tests and truth fixtures
+```sh
+./build.sh test --group view       # representation checks, docs samples, playground, twin
+./build.sh test --group sugar      # DOM generator output, README samples, generated types
+./build.sh test --group motion     # Motion parts and the Motion example pages
+./build.sh test --group hydration  # server hydration example and alternative backends
+./build.sh test --group arms       # Arms.Match plugin, discovery, suites, budgets, trim
+./build.sh test --group analyzers  # analyzer unit tests and truth fixtures
 ```
 
 `--quick` skips npm installs, Chromium installation and restores. Other commands are `build`, `analyze`, `format`,
@@ -94,10 +100,10 @@ uploading. Run `--help` for details.
 
 ## Working across repositories
 
-```powershell
-rtk dotnet fsi build.fsx -- dev local
-rtk dotnet fsi build.fsx -- dev local --with-css
-rtk dotnet fsi build.fsx -- dev packages
+```sh
+./build.sh dev local
+./build.sh dev local --with-css
+./build.sh dev packages
 ```
 
 `dev local` uses `../Ranvier` (and, with `--with-css`, `../Ranvier.Css`), cloning a missing checkout, and writes the

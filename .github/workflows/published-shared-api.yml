@@ -38,11 +38,12 @@ jobs:
         if: matrix.target == 'browser'
         with:
           node-version: '22'
+      - uses: ./.github/actions/cache-build
       - name: Test source, provenance and assertion guards
-        run: python -I tests/native-packages/test_published_shared_api.py
+        run: bash ./build.sh shared-api-controls
       - name: Execute the released package-only shared fixture
         run: >-
-          python tools/check-published-shared-api.py
+          bash ./build.sh check-published-shared-api
           --profile tests/native-packages/shared-api-${{ inputs.profile }}.json
           --output "${{ runner.temp }}/published-shared-${{ matrix.trace }}-${{ matrix.target }}"
           --variant ${{ matrix.trace }} --target ${{ matrix.target }}

@@ -56,3 +56,5 @@ proofs/site/output/
 proofs/site/.work/
 
 /fable/**/generated/
+/.artifacts/build/
+/.artifacts/build-retired/

@@ -29,7 +29,9 @@ class AnalyzerBootstrap(unittest.TestCase):
         analyzer.mkdir()
         (analyzer / 'Ranvier.Analyzers.fsproj').write_text('<Project><PropertyGroup><Version>0.1.1-preview.2</Version></PropertyGroup></Project>')
         shutil.copy2(ROOT / 'nuget.config', self.root / 'nuget.config')
-        shutil.copy2(ROOT / 'tools/Ranvier.Analyzers.Host/tests/write_repository_nuget_config.py', project / 'tests')
+        adapter = ROOT / 'tools/Ranvier.Analyzers.Host/tests/write_repository_nuget_config.py'
+        (project / 'tests' / adapter.name).write_text(
+            f'import runpy\nglobals().update(runpy.run_path({str(adapter)!r}))\n', encoding='utf-8')
         self.package = self.feed / 'renamed.nupkg'
         self.write_package()
         with zipfile.ZipFile(self.feed / 'analyzer.nupkg', 'w') as archive:
@@ -82,7 +84,9 @@ class AnalyzerBootstrap(unittest.TestCase):
                 self.assertIsNotNone(match)
                 block = match.group(1)
                 self.assertIn('needs: analyzer-bootstrap', block)
-                self.assertLess(block.index('uses: ./.github/actions/use-analyzer-bootstrap'), block.index('run: dotnet'))
+                first_command = re.search(r'\brun:\s+(?:dotnet\b|(?:bash\s+)?\./build\.sh\b)', block)
+                self.assertIsNotNone(first_command)
+                self.assertLess(block.index('uses: ./.github/actions/use-analyzer-bootstrap'), first_command.start())
         views = re.search(r'(?ms)^  views:\n(.*?)(?=^  [A-Za-z0-9_-]+:|\Z)', text).group(1)
         self.assertIn('group: [view, sugar, motion, hydration, arms, analyzers]', views)
 
@@ -91,8 +95,8 @@ class AnalyzerBootstrap(unittest.TestCase):
         qualification = (ROOT / '.github/workflows/analyzer-host.yml').read_text()
         ci = (ROOT / '.github/workflows/ci.yml').read_text()
         bootstrap = re.search(r'(?ms)^  analyzer-bootstrap:\n(.*?)(?=^  [A-Za-z0-9_-]+:|\Z)', ci).group(1)
-        qualified_work = re.search(r'build_compiler.py --work (\S+)', qualification).group(1)
-        bootstrap_work = re.search(r'build_compiler.py --work (\S+)', bootstrap).group(1)
+        qualified_work = re.search(r'analyzer-compiler --work (\S+)', qualification).group(1)
+        bootstrap_work = re.search(r'analyzer-compiler --work (\S+)', bootstrap).group(1)
         self.assertEqual(bootstrap_work, qualified_work)
         compiler = qualified_work + '/source/artifacts/bin/FSharp.Compiler.Service/Release/netstandard2.0/FSharp.Compiler.Service.dll'
         self.assertIn('path: ' + compiler, bootstrap)
@@ -100,11 +104,11 @@ class AnalyzerBootstrap(unittest.TestCase):
 
     def test_cold_bootstrap_installs_the_sdk_the_compiler_producer_requires(self):
         import re
-        producer = (ROOT / 'tools/Ranvier.Analyzers.Host/build_compiler.py').read_text()
-        sdk = re.search(r"(?m)^SDK = '([^']+)'$", producer).group(1)
+        producer = (ROOT / 'Build/AnalyzerCompiler.fs').read_text()
+        sdk = re.search(r'(?m)^let SDK = "([^"]+)"$', producer).group(1)
         ci = (ROOT / '.github/workflows/ci.yml').read_text()
         bootstrap = re.search(r'(?ms)^  analyzer-bootstrap:\n(.*?)(?=^  [A-Za-z0-9_-]+:|\Z)', ci).group(1)
-        setup = bootstrap[:bootstrap.index('build_compiler.py --work')]
+        setup = bootstrap[:bootstrap.index('analyzer-compiler --work')]
         self.assertIn("dotnet-version: '" + sdk + "'", setup)
 
     def test_core_source_and_css_package_versions_match_their_release_closures(self):

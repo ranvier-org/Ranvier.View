@@ -37,9 +37,10 @@ jobs:
           path: artifacts/expected-pair
           run-id: 41557769299
           github-token: ${{ github.token }}
+      - uses: ./.github/actions/cache-build
       - name: Verify fresh public consumers and repository signatures
         run: |
-          python tools/Ranvier.Analyzers.Host/tests/test_consumer.py --run-external --public-source --host-feed artifacts/expected-pair --evidence-dir "$env:RUNNER_TEMP/ranvier-public-analyzer-proof" --dotnet dotnet --sdk-version 10.0.403
+          bash ./build.sh analyzer-consumer --public-source --host-feed artifacts/expected-pair --evidence-dir "$env:RUNNER_TEMP/ranvier-public-analyzer-proof" --dotnet dotnet --sdk-version 10.0.403
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Retain public consumer evidence
         if: always()

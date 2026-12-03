@@ -76,8 +76,8 @@ directories so cache provenance remains observable. The native profile requires 
 with NativeAOT build prerequisites. Browser runs use Node.js and the locked Playwright package.
 
 ```powershell
-rtk python tools/check-published-shared-api.py --profile tests/native-packages/shared-api-0.1.2.json --output C:/wk/shared-api-normal-native --variant normal --target native
-rtk python tools/check-published-shared-api.py --profile tests/native-packages/shared-api-0.1.2.json --output C:/wk/shared-api-traced-browser --variant traced --target browser
+./build.cmd check-published-shared-api --profile tests/native-packages/shared-api-0.1.2.json --output C:/wk/shared-api-normal-native --variant normal --target native
+./build.cmd check-published-shared-api --profile tests/native-packages/shared-api-0.1.2.json --output C:/wk/shared-api-traced-browser --variant traced --target browser
 ```
 
 The initial public cohort passed [trusted publication](https://github.com/ranvier-org/Ranvier.View/actions/runs/40927498585)

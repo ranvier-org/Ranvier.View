@@ -5,11 +5,11 @@
 Ranvier.View holds the view layer of [Ranvier](https://github.com/ranvier-org/Ranvier): `Ranvier.View`,
 `Ranvier.View.Dom`, `Ranvier.View.Anime` and the `Ranvier.Analyzers` package, with the
 experiments, examples and docs that exercise them. The core packages (`Ranvier`, `Ranvier.Elmish`, `Ranvier.Wire`),
-the CSS packages (`Ranvier.Css*`) and the anime packages (`Fable.Ranvier.Anime`, `Ranvier.Anime`) come from NuGet; `dotnet fsi build.fsx -- dev local` switches the core to a
+the CSS packages (`Ranvier.Css*`) and the anime packages (`Fable.Ranvier.Anime`, `Ranvier.Anime`) come from NuGet; `./build.sh dev local` switches the core to a
 sibling checkout (`--with-css` adds Ranvier.Css, `--with-anime` adds Ranvier.Anime). Read `.claude/rules/view-uses-core.md` before changing view state:
 a view-side duplicate of a core primitive belongs in the core repository.
 
-All workflows run through `build.fsx`; `dotnet fsi build.fsx -- test --group <group>` runs one CI shard.
+All workflows run through `Build/Build.fsproj`; `./build.sh test --group <group>` runs one CI shard.
 
 ## Agent Source Comments
 
@@ -18,7 +18,7 @@ If it is not setup in your environment, ask your USER for permission to set it u
 
 For `///` XML documentation comments, read the `fsharp-xml-docs` skill
 (`.claude/skills/fsharp-xml-docs/SKILL.md`) before writing, reviewing or fixing them. It covers the
-tag set and ships an audit script (`scripts/audit.fsx`) for FS3390 and convention checks.
+tag set. Run scoped convention checks with `./build.sh xml-doc-audit <paths>`.
 
 ## F# semantics — use `fslangmcp`, not grep
 

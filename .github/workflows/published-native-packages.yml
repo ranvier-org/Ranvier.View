@@ -41,45 +41,14 @@ jobs:
       VIEW_VERSION: ${{ inputs.view_package_version }}
       SDL_VERSION: ${{ inputs.sdl_package_version }}
     steps:
-      - run: |
-          python3 -I - <<'PY'
-          import os, re, sys, time, urllib.error, urllib.request
-
-          view, sdl = os.environ['VIEW_VERSION'], os.environ['SDL_VERSION']
-          pending = {('ranvier.view.webcore', view), ('ranvier.view.webcore.traced', view),
-                     ('ranvier.view.webcore.sdl', sdl), ('ranvier.view.webcore.sdl.traced', sdl)}
-          listed = set()
-          dependency = re.compile(r'<dependency\s+id="(Ranvier\.[^"]+)"\s+version="\[?([^",\]]+)')
-
-          def nuspec(identity, version):
-              url = f'https://api.nuget.org/v3-flatcontainer/{identity}/{version}/{identity}.nuspec'
-              try:
-                  with urllib.request.urlopen(url, timeout=30) as response:
-                      return response.read().decode('utf-8-sig')
-              except (urllib.error.URLError, TimeoutError):
-                  return None
-
-          for attempt in range(1, 41):
-              while True:
-                  found = {package: nuspec(*package) for package in sorted(pending)}
-                  found = {package: text for package, text in found.items() if text is not None}
-                  if not found:
-                      break
-                  for package, text in found.items():
-                      print(f'listed: {package[0]} {package[1]}', flush=True)
-                      listed.add(package)
-                      pending.discard(package)
-                      for identity, version in dependency.findall(text):
-                          row = (identity.lower(), version.lower().split('+')[0])
-                          if row not in listed:
-                              pending.add(row)
-              if not pending:
-                  print(f'Indexed after {attempt} checks')
-                  sys.exit(0)
-              print('waiting for ' + ', '.join(f'{identity} {version}' for identity, version in sorted(pending)), flush=True)
-              time.sleep(60)
-          sys.exit('NuGet did not index the packages in time')
-          PY
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/cache-build
+      - run: bash ./build.sh ci-tools wait-for-index
 
   acceptance:
     name: Published (${{ matrix.trace }}, ${{ matrix.flavor }})
@@ -112,60 +81,50 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
+      - uses: ./.github/actions/cache-build
       - name: Test the package/output verifier without downloading runtimes
-        run: python -I tests/native-packages/test_verify_published_native_runtime.py
+        run: bash ./build.sh native-package-controls --suite runtime
       - name: Require shared GPU presentation in GPU jobs
         if: matrix.flavor == 'gpu'
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value 'RANVIER_SMOKE_GPU=1'
       - name: Build the independent OS accessibility client
-        run: python tools/native-window-probe.py
+        run: .\build.cmd native-window-probe
       - name: Restore both fixtures from official NuGet into the fresh job cache
         run: |
           foreach ($fixture in @('Smoke', 'Counter')) {
-            dotnet restore "tests/native-packages/$fixture/$fixture.fsproj" --configfile tests/native-packages/NuGet.Config -r win-x64
+            bash ./build.sh ci-tools fixture-restore $fixture
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Build and verify both JIT outputs
         run: |
           foreach ($fixture in @('Smoke', 'Counter')) {
             $output = "artifacts/published-native/jit/$fixture"
-            dotnet build "tests/native-packages/$fixture/$fixture.fsproj" -c Release -r win-x64 --no-restore -o $output
+            bash ./build.sh ci-tools fixture-build $fixture
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $package = if ($fixture -eq 'Smoke') { "Ranvier.View.WebCore$env:RanvierPackageSuffix" } else { "Ranvier.View.WebCore.Sdl$env:RanvierPackageSuffix" }
             $version = if ($fixture -eq 'Smoke') { $env:NativeViewPackageVersion } else { $env:NativeSdlPackageVersion }
-            python tools/verify-published-native-runtime.py --assets "tests/native-packages/$fixture/obj/project.assets.json" --output $output --native-version "$env:NativeRuntimePackageVersion" --view-package $package --view-version "$version" --flavor '${{ matrix.flavor }}' --abi "$env:NativeRuntimeAbi"
+            bash ./build.sh verify-published-native-runtime --assets "tests/native-packages/$fixture/obj/project.assets.json" --output $output --native-version "$env:NativeRuntimePackageVersion" --view-package $package --view-version "$version" --flavor '${{ matrix.flavor }}' --abi "$env:NativeRuntimeAbi"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Run the JIT smoke and visible counter with independent accessibility checks
         timeout-minutes: 3
         run: |
-          dotnet artifacts/published-native/jit/Smoke/Ranvier.View.WebCore.AotSmoke.dll
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet artifacts/published-native/jit/Counter/Ranvier.NativeCounter.dll
+          bash ./build.sh ci-tools fixture-jit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish and verify both NativeAOT outputs
         run: |
           foreach ($fixture in @('Smoke', 'Counter')) {
             $output = "artifacts/published-native/aot/$fixture"
-            dotnet publish "tests/native-packages/$fixture/$fixture.fsproj" -c Release -r win-x64 --no-restore -o $output
+            bash ./build.sh ci-tools fixture-publish $fixture
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $package = if ($fixture -eq 'Smoke') { "Ranvier.View.WebCore$env:RanvierPackageSuffix" } else { "Ranvier.View.WebCore.Sdl$env:RanvierPackageSuffix" }
             $version = if ($fixture -eq 'Smoke') { $env:NativeViewPackageVersion } else { $env:NativeSdlPackageVersion }
-            python tools/verify-published-native-runtime.py --assets "tests/native-packages/$fixture/obj/project.assets.json" --output $output --native-version "$env:NativeRuntimePackageVersion" --view-package $package --view-version "$version" --flavor '${{ matrix.flavor }}' --abi "$env:NativeRuntimeAbi"
+            bash ./build.sh verify-published-native-runtime --assets "tests/native-packages/$fixture/obj/project.assets.json" --output $output --native-version "$env:NativeRuntimePackageVersion" --view-package $package --view-version "$version" --flavor '${{ matrix.flavor }}' --abi "$env:NativeRuntimeAbi"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Run the published NativeAOT smoke and visible counter
         timeout-minutes: 3
-        run: |
-          & ./artifacts/published-native/aot/Smoke/Ranvier.View.WebCore.AotSmoke.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $counter = (Resolve-Path -LiteralPath ./artifacts/published-native/aot/Counter/Ranvier.NativeCounter.exe).Path
-          $stdout = Join-Path (Split-Path -Parent $counter) 'counter.stdout.log'
-          $stderr = Join-Path (Split-Path -Parent $counter) 'counter.stderr.log'
-          $process = Start-Process -FilePath $counter -WindowStyle Normal -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-          Get-Content -LiteralPath $stdout
-          Get-Content -LiteralPath $stderr
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+        run: bash ./build.sh ci-tools fixture-aot
       - name: Preserve restore graphs and executable output evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -195,7 +154,6 @@ jobs:
       NativeRuntimePackageVersion: ${{ inputs.native_runtime_version }}
       NativeRuntimeAbi: ${{ inputs.native_abi }}
       RanvierPackageSuffix: ${{ matrix.trace == 'traced' && '.Traced' || '' }}
-      FIXTURE: tests/native-packages/IOSurface/IOSurface.fsproj
     steps:
       - uses: actions/checkout@v7
         with:
@@ -203,21 +161,21 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - uses: ./.github/actions/cache-build
       - name: Build the test-only native Metal producer
         run: |
-          helper=$(python3 -I tests/mac/build_metal_input.py --output "$RUNNER_TEMP/metal-input")
-          echo "RANVIER_MAC_INPUT_HELPER=$helper" >> "$GITHUB_ENV"
+          bash ./build.sh metal-input --output "$RUNNER_TEMP/metal-input" --github-env "$GITHUB_ENV"
       - name: Restore the fixture from official NuGet into the fresh job cache
-        run: dotnet restore "$FIXTURE" --configfile tests/native-packages/NuGet.Config -r osx-arm64
+        run: bash ./build.sh ci-tools fixture-restore IOSurface
       - name: Publish and verify the NativeAOT output
         run: |
-          dotnet publish "$FIXTURE" -c Release -r osx-arm64 --no-restore -o artifacts/published-native/aot/IOSurface
-          python3 tools/verify-published-native-runtime.py --rid osx-arm64 --assets tests/native-packages/IOSurface/obj/project.assets.json --output artifacts/published-native/aot/IOSurface --native-version "$NativeRuntimePackageVersion" --view-package "Ranvier.View.WebCore$RanvierPackageSuffix" --view-version "$NativeViewPackageVersion" --flavor gpu --abi "$NativeRuntimeAbi"
+          bash ./build.sh ci-tools fixture-publish IOSurface
+          bash ./build.sh verify-published-native-runtime --rid osx-arm64 --assets tests/native-packages/IOSurface/obj/project.assets.json --output artifacts/published-native/aot/IOSurface --native-version "$NativeRuntimePackageVersion" --view-package "Ranvier.View.WebCore$RanvierPackageSuffix" --view-version "$NativeViewPackageVersion" --flavor gpu --abi "$NativeRuntimeAbi"
       - name: Run the published NativeAOT IOSurface consumer
         shell: bash
         timeout-minutes: 3
         run: |
-          ./artifacts/published-native/aot/IOSurface/Ranvier.View.WebCore.Tests | tee artifacts/published-native/aot/IOSurface/iosurface.log
+          bash ./build.sh ci-tools fixture-iosurface
           grep -qx 'DYNAMIC_CODE_SUPPORTED=False' artifacts/published-native/aot/IOSurface/iosurface.log
           grep -qx 'IOSURFACE_STATIC_PASS cases=4 unsupported=1 assertions=53' artifacts/published-native/aot/IOSurface/iosurface.log
       - name: Preserve the restore graph and executable output evidence

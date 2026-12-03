@@ -15,10 +15,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/cache-build
       - name: Verify and relay locally executed qualification
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I tools/sdl/relay-qualification.py --work "$RUNNER_TEMP/sdl-ibus-qualification"
+        run: ./build.sh sdl-relay-qualification --work "$RUNNER_TEMP/sdl-ibus-qualification"
       - uses: actions/upload-artifact@v4
         with:
           name: sdl-ibus-local-qualified

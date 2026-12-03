@@ -44,7 +44,7 @@ let tests =
                         skiptest "requires the macOS IOSurface GPU runtime"
 
                     if String.IsNullOrWhiteSpace (Environment.GetEnvironmentVariable "RANVIER_MAC_INPUT_HELPER") then
-                        skiptest "set RANVIER_MAC_INPUT_HELPER to the tests/mac/build_metal_input.py output"
+                        skiptest "set RANVIER_MAC_INPUT_HELPER to the ./build.sh metal-input output"
 
                     IOSurfaceChecks.nativeInput ())
 

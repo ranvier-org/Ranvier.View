@@ -20,7 +20,7 @@ test("development regenerates the page for its root F# files and server project"
 
 function fixture(t) {
   const directory = mkdtempSync(join(root, ".build-test-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.after(() => rmSync(directory, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   for (const name of ["story", "src", "generated-pages", "generated"]) mkdirSync(join(directory, name));
   for (const name of ["vite.config.mjs", "page-build.mjs"]) copyFileSync(join(root, name), join(directory, name));
   writeFileSync(join(directory, "style.css"), "body { color: navy; }");

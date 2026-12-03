@@ -23,6 +23,10 @@ on:
       - 'experiments/Ranvier.View.Twin/**'
       - 'global.json'
       - 'proofs/**'
+      - 'Build/**'
+      - 'build.sh'
+      - 'build.cmd'
+      - 'tools/sdl/Commands/**'
       - '.github/workflows/proofs-differential.yml'
   pull_request:
     paths:
@@ -43,6 +47,10 @@ on:
       - 'experiments/Ranvier.View.Twin/**'
       - 'global.json'
       - 'proofs/**'
+      - 'Build/**'
+      - 'build.sh'
+      - 'build.cmd'
+      - 'tools/sdl/Commands/**'
       - '.github/workflows/proofs-differential.yml'
   workflow_dispatch:
 
@@ -68,9 +76,8 @@ jobs:
       - uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: '4.14.2'
+      - uses: ./.github/actions/cache-build
       - name: Build view twin and SDL assemblies
-        run: |
-          dotnet build experiments/Ranvier.View.Twin/Ranvier.View.Twin.fsproj -c Release -f net10.0 -p:CopyLocalLockFileAssemblies=true --nologo
-          dotnet build src/Ranvier.View.WebCore.Sdl/Ranvier.View.WebCore.Sdl.fsproj -c Release -f net10.0 --nologo
+        run: ./build.sh proof-references
       - name: Compare the extracted model and the F# implementation
-        run: opam exec -- bash proofs/differential/run.sh 1000 "${GITHUB_RUN_NUMBER:-1}"
+        run: opam exec -- ./build.sh proofs differential --count 1000 --seed "${GITHUB_RUN_NUMBER:-1}"

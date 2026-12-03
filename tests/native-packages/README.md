@@ -18,7 +18,7 @@ GPU fixtures exclude every asset of the direct slim Windows package and select t
 the same exact version. The five-RID meta-package remains in the dependency graph. No runtime files
 are downloaded separately or copied over a build output.
 
-For each JIT and NativeAOT output, `tools/verify-published-native-runtime.py` checks the restore graph,
+For each JIT and NativeAOT output, `build.cmd verify-published-native-runtime` checks the restore graph,
 official cache provenance, clean source commit, WebKit commit, the explicitly supplied ABI, version, RID and flavor. It
 hashes every native/resource file in both the selected package and the final output. GPU and slim
 manifests must identify the same release cohort. Native graphs reject `Xantham.*` and
@@ -31,7 +31,7 @@ exact package versions and ABI and performs no publication.
 The hermetic verifier tests do not contact NuGet or execute native code:
 
 ```powershell
-rtk proxy python -I tests/native-packages/test_verify_published_native_runtime.py
+./build.cmd native-package-controls --suite runtime
 ```
 
 These tests exercise 317-file CPU and 319-file GPU fixtures, including corruption, missing resources,

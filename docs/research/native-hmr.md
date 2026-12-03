@@ -220,8 +220,8 @@ from knobs. It adds two pieces to the engine and one rule for what a reload reac
 The sample is `examples/Ranvier.HmrWgpu`, on the published `Ranvier.Wgpu` / `Ranvier.Wgpu.Sdl` 0.1.0-alpha.2
 (`.Traced` in traced builds) and this repository's `GpuSurface` compositing (#145), on the GPU path: DX12 renders
 into a D3D11 shared texture that the page composites beneath its HTML. It is a lit sphere on a `<canvas>` with an
-HTML overlay; it renders on demand, and the bench (`pwsh bench/run.ps1 -Strategy fine`) counts renders and samples
-the presented frame at the canvas.
+HTML overlay; it renders on demand, and the repository benchmark counts renders and samples
+the presented frame at the canvas. Run `./build.sh benchmarks hmr-wgpu --strategy fine` from the repository root.
 
 The shape that keeps 3D state across reloads:
 

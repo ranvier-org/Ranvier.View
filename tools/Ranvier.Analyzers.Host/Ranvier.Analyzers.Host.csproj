@@ -16,8 +16,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
     <VendorRoot>$(BaseIntermediateOutputPath)vendor/</VendorRoot>
-    <RanvierPythonExecutable Condition="'$(RanvierPythonExecutable)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">python</RanvierPythonExecutable>
-    <RanvierPythonExecutable Condition="'$(RanvierPythonExecutable)' == ''">python3</RanvierPythonExecutable>
+    <RepositoryBuild>$(MSBuildThisFileDirectory)../../build.sh</RepositoryBuild>
+    <RepositoryBuild Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(MSBuildThisFileDirectory)../../build.cmd</RepositoryBuild>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);CollectHostPayload</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
@@ -29,7 +29,7 @@
   </ItemGroup>
   <Target Name="PrepareVendorPayload" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(RanvierPatchedCompilerPath)' == ''" Text="The host producer requires RanvierPatchedCompilerPath from the pinned compiler build; consumers restore the completed host package." />
-    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="&quot;$(RanvierPythonExecutable)&quot; &quot;$(MSBuildThisFileDirectory)prepare_vendor.py&quot; --package-root &quot;$([System.IO.Path]::GetFullPath('$(NuGetPackageRoot)/.'))&quot; --compiler &quot;$(RanvierPatchedCompilerPath)&quot; --output &quot;$(VendorRoot)&quot;" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="&quot;$(RepositoryBuild)&quot; analyzer-prepare-vendor --package-root &quot;$([System.IO.Path]::GetFullPath('$(NuGetPackageRoot)/.'))&quot; --compiler &quot;$([System.IO.Path]::GetFullPath('$(RanvierPatchedCompilerPath)'))&quot; --output &quot;$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(VendorRoot)/.'))&quot;" />
     <ItemGroup>
       <_VendorAssembly Include="$(VendorRoot)*.dll" />
       <Reference Include="%(_VendorAssembly.Filename)">

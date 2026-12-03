@@ -22,7 +22,7 @@
     (ranvier-org/Ranvier.Anime): Fable.Ranvier.Anime over anime.js, at $(RanvierAnimeVersion), and the native
     Ranvier.Anime, at $(RanvierNativeAnimeVersion). `UseLocalRanvier=true` turns the core package references into project
     references into $(RanvierRoot); `UseLocalRanvierCss=true` and `UseLocalRanvierAnime=true` do the same for the CSS
-    packages and $(RanvierCssRoot), and both anime packages and $(RanvierAnimeRoot). The `dev local` command of build.fsx
+    packages and $(RanvierCssRoot), and both anime packages and $(RanvierAnimeRoot). The `dev local` command of Build/Build.fsproj
     writes them to Local.Build.props.
     -->
     <PropertyGroup>

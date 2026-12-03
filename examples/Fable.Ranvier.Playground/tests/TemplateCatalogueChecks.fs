@@ -259,7 +259,7 @@ let private staticProgram =
                 [||]
         |]
 
-/// <summary>The server markup of <c>staticTemplate</c>, shared with RepresentationChecks.fsx.</summary>
+/// <summary>The server markup of <c>staticTemplate</c>, shared with RepresentationChecks.fs.</summary>
 let private staticMarkup =
     "<div><button aria-expanded=\"false\" title=\"t\"></button><button disabled=\"\" aria-expanded=\"true\" id=\"i\" data-k=\"v\"></button></div>"
 

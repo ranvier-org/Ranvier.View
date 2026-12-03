@@ -35,8 +35,9 @@ jobs:
         with:
           node-version: '26'
       # Builds the browser examples, then the site, which copies them under examples/.
+      - uses: ./.github/actions/cache-build
       - name: Generate the documentation
-        run: dotnet fsi build.fsx -- docs
+        run: ./build.sh docs
       # A failure leaves the documentation deployable, without the proofs.
       - name: Add the proofs site
         env:

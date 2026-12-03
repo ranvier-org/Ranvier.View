@@ -64,7 +64,7 @@ jobs:
           LIGHT_CANDIDATE: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'codex/batch-') && !contains(github.event.pull_request.labels.*.name, 'full-matrix') }}
           PR: ${{ github.event.pull_request.number }}
           REPOSITORY: ${{ github.repository }}
-          NATIVE_PATHS: '^(src/Ranvier\.View\.WebCore|tests/(Ranvier\.View\.WebCore|NativeApi\.Conformance|mac/|native-window/)|examples/Ranvier\.Native|tools/(Ranvier\.View\.WebCore\.Generate|fetch-gpu-runtime|native-window-probe|check-webcore-generated|refresh-webcore-interop)|(src/)?Directory\.Build\.|global\.json$|nuget\.config$|\.github/workflows/ci\.yml$)'
+          NATIVE_PATHS: '^(Build/|build\.(sh|cmd)$|src/Ranvier\.View\.WebCore|tests/(Ranvier\.View\.WebCore|NativeApi\.Conformance|mac/|native-window/)|examples/Ranvier\.Native|tools/(Ranvier\.View\.WebCore\.Generate|fetch-gpu-runtime|native-window-probe|check-webcore-generated|refresh-webcore-interop)|(src/)?Directory\.Build\.|global\.json$|nuget\.config$|\.github/workflows/ci\.yml$)'
         run: |
           set -euo pipefail
           full=true
@@ -95,30 +95,27 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-          # build_compiler.py builds the pinned compiler with this SDK when the cache below is absent.
+          # the analyzer-compiler command builds the pinned compiler with this SDK when the cache below is absent.
           dotnet-version: '10.0.403'
       - uses: actions/cache@v4
         id: compiler
         with:
           path: artifacts/analyzer-compiler/source/artifacts/bin/FSharp.Compiler.Service/Release/netstandard2.0/FSharp.Compiler.Service.dll
           key: analyzer-compiler-v2-${{ runner.os }}-${{ hashFiles('global.json', 'tools/Ranvier.Analyzers.Host/vendor-spec.json', 'tools/Ranvier.Analyzers.Host/compiler-sources.json', 'tools/Ranvier.Analyzers.Host/compiler.patch') }}
+      - uses: ./.github/actions/cache-build
       - name: Build the pinned compiler when absent
         if: steps.compiler.outputs.cache-hit != 'true'
-        run: python3 tools/Ranvier.Analyzers.Host/build_compiler.py --work artifacts/analyzer-compiler
+        run: bash ./build.sh analyzer-compiler --work artifacts/analyzer-compiler
       - name: Build the source-fresh private Host and analyzer pair
         run: |
           compiler="$GITHUB_WORKSPACE/artifacts/analyzer-compiler/source/artifacts/bin/FSharp.Compiler.Service/Release/netstandard2.0/FSharp.Compiler.Service.dll"
-          dotnet pack tools/Ranvier.Analyzers.Host/Ranvier.Analyzers.Host.csproj -c Release --nologo -o artifacts/analyzer-bootstrap/feed "-p:RanvierPatchedCompilerPath=$compiler" "-p:RepositoryCommit=$GITHUB_SHA"
-          python3 - <<'PY'
-          import runpy
-          helper = runpy.run_path('tools/Ranvier.Analyzers.Host/tests/test_consumer.py', run_name='bootstrap_configuration')
-          helper['write_nuget_config']('artifacts/analyzer-bootstrap/feed', 'artifacts/analyzer-bootstrap/producer.NuGet.Config')
-          PY
-          dotnet pack tools/Ranvier.Analyzers/Ranvier.Analyzers.fsproj -c Release --nologo -o artifacts/analyzer-bootstrap/feed "-p:RestoreConfigFile=$GITHUB_WORKSPACE/artifacts/analyzer-bootstrap/producer.NuGet.Config" "-p:RepositoryCommit=$GITHUB_SHA"
+          bash ./build.sh ci-tools pack-host "$compiler" --bootstrap
+          bash ./build.sh analyzer-producer-feed --feed artifacts/analyzer-bootstrap/feed --output artifacts/analyzer-bootstrap/producer.NuGet.Config
+          bash ./build.sh ci-tools pack-analyzers artifacts/analyzer-bootstrap/producer.NuGet.Config --bootstrap
           python3 .github/scripts/analyzer_ci_feed.py record --feed artifacts/analyzer-bootstrap/feed --source "$GITHUB_SHA"
       - name: Verify Host startup and bootstrap contracts
         run: |
-          python3 tools/Ranvier.Analyzers.Host/tests/test_host.py --host-directory tools/Ranvier.Analyzers.Host/bin/Release/net10.0
+          bash ./build.sh analyzer-host-startup --host-directory tools/Ranvier.Analyzers.Host/bin/Release/net10.0
           python3 -I tests/native-packages/test_analyzer_ci_bootstrap.py
           python3 -I tests/native-packages/test_analyzer_publication.py
       - name: Retain compiler identity and build diagnostics
@@ -139,7 +136,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Each group is a `test --group` shard of build.fsx: the same checks as local development.
+  # Each group is a `test --group` shard of the native Build runner: the same checks as local development.
   views:
     name: Views (${{ matrix.group }})
     needs: analyzer-bootstrap
@@ -164,12 +161,13 @@ jobs:
           node-version: '26'
       - uses: ./.github/actions/use-analyzer-bootstrap
       # The counters suites compile core with RanvierCounters=true, which the published Ranvier package omits.
+      - uses: ./.github/actions/cache-build
       - name: Resolve the Core revision of the pinned Core and DOM releases
         id: core
         if: matrix.group == 'view' || matrix.group == 'arms'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "commit=$(python3 -I tools/core-source.py)" >> "$GITHUB_OUTPUT"
+        run: bash ./build.sh core-source --github-output "$GITHUB_OUTPUT"
       - name: Check out the Core revision of the Core and DOM releases
         if: matrix.group == 'view' || matrix.group == 'arms'
         uses: actions/checkout@v7
@@ -180,9 +178,9 @@ jobs:
           persist-credentials: false
       - name: Reference the core source for the counters suites
         if: matrix.group == 'view' || matrix.group == 'arms'
-        run: dotnet fsi build.fsx -- dev local --ranvier-root "${{ github.workspace }}/.ci/ranvier"
+        run: ./build.sh dev local --ranvier-root "${{ github.workspace }}/.ci/ranvier"
       - name: Run the same view checks as local development
-        run: dotnet fsi build.fsx -- test --group ${{ matrix.group }}
+        run: ./build.sh test --group ${{ matrix.group }}
       - name: Upload the Playwright reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -211,7 +209,8 @@ jobs:
         with:
           global-json-file: global.json
       - uses: ./.github/actions/use-analyzer-bootstrap
-      - run: dotnet fsi build.fsx -- tools
+      - uses: ./.github/actions/cache-build
+      - run: ./build.sh tools
       - name: Check the bounded analyzer runner
         run: python3 -I tests/native-packages/test_analyzer_runner.py
       - name: Build the group and run the analyzers over it
@@ -226,7 +225,7 @@ jobs:
           python3 .github/scripts/run_analyzer_ci.py
           --output artifacts/analyzer-resources/${{ matrix.group }}/execution
           --timeout-seconds 720
-          -- dotnet fsi build.fsx -- analyze --group ${{ matrix.group }} --build
+          -- ./build.sh analyze --group ${{ matrix.group }} --build
       - name: Upload analyzer resource and compiler identity evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -263,59 +262,57 @@ jobs:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-webcore-${{ hashFiles('**/*.fsproj', '**/Directory.Build.*', 'nuget.config', '.config/dotnet-tools.json') }}
           restore-keys: nuget-${{ runner.os }}-webcore-
+      - uses: ./.github/actions/cache-build
       - name: Verify the native runner architecture
         run: |
           if ($env:RUNNER_ARCH -ne '${{ matrix.arch }}') { throw "Unexpected runner architecture: $env:RUNNER_ARCH" }
-          dotnet --info
+          bash ./build.sh ci-tools sdk-info
       - name: Test Ranvier.View.WebCore.Tests
         env:
           # win-arm64 ships a CPU runtime with no D3D11 presentation, so its swap chain tests skip.
           RANVIER_REQUIRE_SWAP_CHAIN: ${{ matrix.rid == 'win-x64' && '1' || '' }}
-        run: dotnet test tests/Ranvier.View.WebCore.Tests -c Release
+        run: bash ./build.sh ci-tools backend-test
       # The hot reload host under scripted edits, in a hidden window on the software renderer.
       - name: Test Ranvier.View.WebCore.Hmr.Tests
         if: matrix.rid == 'win-x64'
-        run: dotnet test tests/Ranvier.View.WebCore.Hmr.Tests -c Release
+        run: bash ./build.sh ci-tools hmr-test
       - name: Shared native API conformance
-        run: dotnet fsi build.fsx -- native-api
+        shell: bash
+        run: ./build.sh native-api
       - name: Verify wrappers against the restored canonical model and DOM contracts
         if: matrix.rid == 'win-x64'
         run: |
-          dotnet build tools/Ranvier.View.WebCore.Generate -c Release
+          bash ./build.sh ci-tools generator-build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tools/check-webcore-generated.py
+          .\build.cmd check-webcore-generated
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build the native counter example
-        run: dotnet build examples/Ranvier.NativeCounter -c Release
+        run: bash ./build.sh ci-tools counter-build
       - name: Build the independent Windows UI Automation client
         if: matrix.rid == 'win-x64'
-        run: python tools/native-window-probe.py
+        run: .\build.cmd native-window-probe
       - name: Smoke the visible native counter window
         timeout-minutes: 2
         env:
           RANVIER_SMOKE: '1'
           RANVIER_SMOKE_UIA: '1'
           RANVIER_UIA_PROBE: ${{ matrix.rid == 'win-x64' && format('{0}/artifacts/native-window/UiAutomationProbe.exe', github.workspace) || '' }}
-        run: dotnet run --project examples/Ranvier.NativeCounter -c Release --no-build
+        run: bash ./build.sh ci-tools counter-run
       - name: Publish the NativeAOT smoke app and counter
         run: |
-          dotnet publish tests/Ranvier.View.WebCore.AotSmoke -c Release -r ${{ matrix.rid }} -o artifacts/native-aot/smoke
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet publish examples/Ranvier.NativeCounter -c Release -r ${{ matrix.rid }} -o artifacts/native-aot/counter
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet publish tests/NativeApi.Conformance/Native.fsproj -f net10.0 -c Release -r ${{ matrix.rid }} -p:PublishAot=true -o artifacts/native-aot/api
+          bash ./build.sh ci-tools publish-native ${{ matrix.rid }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run the published NativeAOT smoke app
-        run: ./artifacts/native-aot/smoke/Ranvier.View.WebCore.AotSmoke.exe
+        run: bash ./build.sh ci-tools aot-smoke
       - name: Shared NativeAOT API conformance
-        run: ./artifacts/native-aot/api/Native.exe
+        run: bash ./build.sh ci-tools aot-api
       - name: Smoke the published NativeAOT counter window
         timeout-minutes: 2
         env:
           RANVIER_SMOKE: '1'
           RANVIER_SMOKE_UIA: '1'
           RANVIER_UIA_PROBE: ${{ matrix.rid == 'win-x64' && format('{0}/artifacts/native-window/UiAutomationProbe.exe', github.workspace) || '' }}
-        run: ./artifacts/native-aot/counter/Ranvier.NativeCounter.exe
+        run: bash ./build.sh ci-tools aot-counter
 
   webcore-gpu:
     name: WebCore shared D3D11 presentation (win-x64)
@@ -340,37 +337,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
+      - uses: ./.github/actions/cache-build
       - name: Verify GPU package staging and fetch the exact coordinated runtime
         run: |
-          python tests/native-window/test_gpu_runtime.py
+          bash ./build.sh native-package-controls --suite gpu
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tools/fetch-gpu-runtime.py --package "$env:GPU_RUNTIME_PACKAGE" --version "$env:GPU_RUNTIME_VERSION" --source "$env:GPU_RUNTIME_SOURCE" --out artifacts/gpu-runtime
+          bash ./build.sh fetch-gpu-runtime --package "$env:GPU_RUNTIME_PACKAGE" --version "$env:GPU_RUNTIME_VERSION" --source "$env:GPU_RUNTIME_SOURCE" --out artifacts/gpu-runtime
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build the independent Windows UI Automation client
-        run: python tools/native-window-probe.py
+        run: .\build.cmd native-window-probe
       - name: Restore the counter with matching managed interop and GPU native stage
-        run: >-
-          dotnet restore examples/Ranvier.NativeCounter -r win-x64
-          --source "$env:GPU_RUNTIME_SOURCE" --source https://api.nuget.org/v3/index.json
-          "-p:RanvierWebCoreNativeVersion=$env:GPU_RUNTIME_VERSION"
-          "-p:RanvierWebCoreNativeDir=$env:GITHUB_WORKSPACE/artifacts/gpu-runtime"
+        run: bash ./build.sh ci-tools gpu-restore
       - name: Build the JIT GPU counter
-        run: >-
-          dotnet build examples/Ranvier.NativeCounter -c Release -r win-x64 --no-restore
-          "-p:RanvierWebCoreNativeVersion=$env:GPU_RUNTIME_VERSION"
-          "-p:RanvierWebCoreNativeDir=$env:GITHUB_WORKSPACE/artifacts/gpu-runtime"
+        run: bash ./build.sh ci-tools gpu-build
       - name: Verify visible shared GPU frames, SDL backbuffer and OS accessibility with JIT
         timeout-minutes: 2
-        run: dotnet examples/Ranvier.NativeCounter/bin/Release/net10.0/win-x64/Ranvier.NativeCounter.dll
+        run: bash ./build.sh ci-tools gpu-run
       - name: Publish the NativeAOT GPU counter
-        run: >-
-          dotnet publish examples/Ranvier.NativeCounter -c Release -r win-x64 --no-restore
-          -o artifacts/native-aot/gpu-counter
-          "-p:RanvierWebCoreNativeVersion=$env:GPU_RUNTIME_VERSION"
-          "-p:RanvierWebCoreNativeDir=$env:GITHUB_WORKSPACE/artifacts/gpu-runtime"
+        run: bash ./build.sh ci-tools gpu-publish
       - name: Verify visible shared GPU frames, SDL backbuffer and OS accessibility with NativeAOT
         timeout-minutes: 2
-        run: ./artifacts/native-aot/gpu-counter/Ranvier.NativeCounter.exe
+        run: bash ./build.sh ci-tools aot-gpu-counter
 
   # macos-26: the osx-arm64 native package needs macOS 26 (decision G12).
   # Off since 2026-12-02: macos-26 runners were not acquired. A patch turns both macOS jobs on again.
@@ -394,31 +381,31 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-webcore-
       # dotnet run, not dotnet test: WebKit on macOS needs the process's main thread, which the tests' own Main hands
       # to the test bodies.
+      - uses: ./.github/actions/cache-build
       - name: Test Ranvier.View.WebCore.Tests
-        run: dotnet run --project tests/Ranvier.View.WebCore.Tests -c Release
+        run: bash ./build.sh ci-tools backend-run
       - name: Shared native API conformance
-        run: dotnet fsi build.fsx -- native-api
+        shell: bash
+        run: ./build.sh native-api
       - name: Build the native counter example
-        run: dotnet build examples/Ranvier.NativeCounter -c Release
+        run: bash ./build.sh ci-tools counter-build
       - name: Smoke the visible native counter window
         timeout-minutes: 2
         env:
           RANVIER_SMOKE: '1'
-        run: dotnet run --project examples/Ranvier.NativeCounter -c Release --no-build
+        run: bash ./build.sh ci-tools counter-run
       - name: Publish the NativeAOT smoke app and counter
         run: |
-          dotnet publish tests/Ranvier.View.WebCore.AotSmoke -c Release -r osx-arm64 -o artifacts/native-aot/smoke
-          dotnet publish examples/Ranvier.NativeCounter -c Release -r osx-arm64 -o artifacts/native-aot/counter
-          dotnet publish tests/NativeApi.Conformance/Native.fsproj -f net10.0 -c Release -r osx-arm64 -p:PublishAot=true -o artifacts/native-aot/api
+          bash ./build.sh ci-tools publish-native osx-arm64
       - name: Run the published NativeAOT smoke app
-        run: ./artifacts/native-aot/smoke/Ranvier.View.WebCore.AotSmoke
+        run: bash ./build.sh ci-tools aot-smoke
       - name: Shared NativeAOT API conformance
-        run: ./artifacts/native-aot/api/Native
+        run: bash ./build.sh ci-tools aot-api
       - name: Smoke the published NativeAOT counter window
         timeout-minutes: 2
         env:
           RANVIER_SMOKE: '1'
-        run: ./artifacts/native-aot/counter/Ranvier.NativeCounter
+        run: bash ./build.sh ci-tools aot-counter
 
   # The signed public osx-arm64 GPU runtime, staged from nuget.org, under the unfiltered suite and the
   # framework-free NativeAOT IOSurface consumer, in both normal and traced builds.
@@ -442,34 +429,34 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - uses: ./.github/actions/cache-build
       - name: Stage the signed public GPU runtime
         run: |
-          python3 -I tests/mac/test_public_gpu_runtime.py
-          python3 -I tests/mac/public_gpu_runtime.py stage --version-from-project src/Ranvier.View.WebCore/Ranvier.View.WebCore.fsproj --output "$RUNNER_TEMP/gpu"
+          bash ./build.sh mac-gpu controls
+          bash ./build.sh mac-gpu stage --version-from-project src/Ranvier.View.WebCore/Ranvier.View.WebCore.fsproj --output "$RUNNER_TEMP/gpu"
       - name: Build the test-only native Metal producer
         run: |
-          helper=$(python3 -I tests/mac/build_metal_input.py --output "$RUNNER_TEMP/metal-input")
-          echo "RANVIER_MAC_INPUT_HELPER=$helper" >> "$GITHUB_ENV"
+          bash ./build.sh metal-input --output "$RUNNER_TEMP/metal-input" --github-env "$GITHUB_ENV"
       - name: Build Ranvier.View.WebCore.Tests
-        run: dotnet build tests/Ranvier.View.WebCore.Tests -c Release -p:RanvierTrace=$TRACE -p:RanvierWebCoreNativeDir="$RUNNER_TEMP/gpu" -o "$RUNNER_TEMP/tests"
+        run: bash ./build.sh ci-tools metal-build
       - name: Require the public GPU dylibs in the test output
-        run: python3 -I tests/mac/public_gpu_runtime.py output --stage "$RUNNER_TEMP/gpu" --output "$RUNNER_TEMP/tests"
+        run: bash ./build.sh mac-gpu output --stage "$RUNNER_TEMP/gpu" --output "$RUNNER_TEMP/tests"
       # dotnet run semantics: WebKit on macOS needs the process's main thread, which the tests' own Main hands to the
       # test bodies.
       - name: Run the unfiltered suite
-        run: dotnet "$RUNNER_TEMP/tests/Ranvier.View.WebCore.Tests.dll" --summary
+        run: bash ./build.sh ci-tools metal-summary
       - name: Require every applicable IOSurface case to run
         shell: bash
         run: |
-          dotnet "$RUNNER_TEMP/tests/Ranvier.View.WebCore.Tests.dll" --filter-test-list "IOSurface transport" | tee "$RUNNER_TEMP/iosurface.log"
-          python3 -I tests/mac/public_gpu_runtime.py expecto --log "$RUNNER_TEMP/iosurface.log" --passed 4 --ignored 1
+          bash ./build.sh ci-tools metal-transport
+          bash ./build.sh mac-gpu expecto --log "$RUNNER_TEMP/iosurface.log" --passed 4 --ignored 1
       - name: Publish the NativeAOT IOSurface consumer
-        run: dotnet publish tests/Ranvier.View.WebCore.AotIOSurface -c Release -r osx-arm64 -p:RanvierTrace=$TRACE -p:RanvierWebCoreNativeDir="$RUNNER_TEMP/gpu" -o "$RUNNER_TEMP/aot"
+        run: bash ./build.sh ci-tools metal-publish
       - name: Run the NativeAOT IOSurface consumer
         shell: bash
         run: |
-          python3 -I tests/mac/public_gpu_runtime.py output --stage "$RUNNER_TEMP/gpu" --output "$RUNNER_TEMP/aot"
-          "$RUNNER_TEMP/aot/Ranvier.View.WebCore.Tests" | tee "$RUNNER_TEMP/aot.log"
+          bash ./build.sh mac-gpu output --stage "$RUNNER_TEMP/gpu" --output "$RUNNER_TEMP/aot"
+          bash ./build.sh ci-tools metal-aot
           grep -qx 'DYNAMIC_CODE_SUPPORTED=False' "$RUNNER_TEMP/aot.log"
           grep -qx 'IOSURFACE_STATIC_PASS cases=4 unsupported=1 assertions=53' "$RUNNER_TEMP/aot.log"
       - name: Preserve run evidence
@@ -510,31 +497,30 @@ jobs:
             libglib2.0-0t64 libharfbuzz0b libjpeg-turbo8 libepoxy0 libgcrypt20 \
             libsoup-3.0-0 libtasn1-6 libxkbcommon0 libxml2 libpng16-16t64 libsqlite3-0 \
             libwebp7 libwebpdemux2 libwebpmux3 libatomic1 libfreetype6 libfontconfig1 libwoff1 libdrm2 libegl1 libgles2
+      - uses: ./.github/actions/cache-build
       - name: Test Ranvier.View.WebCore.Tests
-        run: xvfb-run -a dotnet run --project tests/Ranvier.View.WebCore.Tests -c Release
+        run: xvfb-run -a bash ./build.sh ci-tools backend-run
       - name: Shared native API conformance
-        run: xvfb-run -a dotnet fsi build.fsx -- native-api
+        run: xvfb-run -a ./build.sh native-api
       - name: Build the native counter example
-        run: dotnet build examples/Ranvier.NativeCounter -c Release
+        run: bash ./build.sh ci-tools counter-build
       - name: Smoke the visible native counter window
         timeout-minutes: 2
         env:
           RANVIER_SMOKE: '1'
-        run: xvfb-run -a dotnet run --project examples/Ranvier.NativeCounter -c Release --no-build
+        run: xvfb-run -a bash ./build.sh ci-tools counter-run
       - name: Publish the NativeAOT smoke app and counter
         run: |
-          dotnet publish tests/Ranvier.View.WebCore.AotSmoke -c Release -r linux-x64 -o artifacts/native-aot/smoke
-          dotnet publish examples/Ranvier.NativeCounter -c Release -r linux-x64 -o artifacts/native-aot/counter
-          dotnet publish tests/NativeApi.Conformance/Native.fsproj -f net10.0 -c Release -r linux-x64 -p:PublishAot=true -o artifacts/native-aot/api
+          bash ./build.sh ci-tools publish-native linux-x64
       - name: Run the published NativeAOT smoke app
-        run: ./artifacts/native-aot/smoke/Ranvier.View.WebCore.AotSmoke
+        run: bash ./build.sh ci-tools aot-smoke
       - name: Shared NativeAOT API conformance
-        run: xvfb-run -a ./artifacts/native-aot/api/Native
+        run: xvfb-run -a bash ./build.sh ci-tools aot-api
       - name: Smoke the published NativeAOT counter window
         timeout-minutes: 2
         env:
           RANVIER_SMOKE: '1'
-        run: xvfb-run -a ./artifacts/native-aot/counter/Ranvier.NativeCounter
+        run: xvfb-run -a bash ./build.sh ci-tools aot-counter
 
   native-api-browser:
     name: Shared browser API conformance
@@ -550,12 +536,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '26'
-      - run: dotnet fsi build.fsx -- tools
-      - run: dotnet fsi build.fsx -- native-api-browser
+      - uses: ./.github/actions/cache-build
+      - run: ./build.sh tools
+      - run: ./build.sh native-api-browser
       - name: Shared timing document lifetime and browser interoperability
         run: |
-          dotnet fickl tests/UserTiming/Browser.fsproj --outDir tests/UserTiming/generated --extension .js --configuration Release
-          node tests/UserTiming/browser.mjs
+          bash ./build.sh ci-tools user-timing
 
   packages:
     name: Packages
@@ -570,8 +556,9 @@ jobs:
         with:
           global-json-file: global.json
       - uses: ./.github/actions/use-analyzer-bootstrap
+      - uses: ./.github/actions/cache-build
       - name: Build and pack the libraries untraced and traced, with Fable sources, and the analyzers
-        run: dotnet fsi build.fsx -- pack
+        run: ./build.sh pack
       - name: Test native-delivery package selection
         run: python3 -I tests/native-packages/test_native_delivery_packages.py
       - name: Test Anime package publication selection
@@ -604,13 +591,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - run: dotnet fsi build.fsx -- tools
-      - run: dotnet fsi build.fsx -- format --dry-format --quick
-      - run: >-
-          dotnet fantomas --check build.fsx
-          experiments/Ranvier.View.Arms.FablePlugin/Tests/PluginTests.fsx
-          .claude/skills/fsharp-xml-docs/scripts/XmlDocAudit.fsx
-          .claude/skills/fsharp-xml-docs/scripts/audit.fsx
+      - uses: ./.github/actions/cache-build
+      - run: ./build.sh tools
+      - run: ./build.sh format --dry-format --quick
 
   versioning:
     name: Version ownership
@@ -623,8 +606,12 @@ jobs:
           fetch-depth: 2
       - name: Test the version ownership check
         run: python3 -I tests/native-packages/test_versioning.py
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/cache-build
       - name: Test responsiveness regression gate
-        run: python3 -m unittest discover -s tests/Responsiveness -p test_compare.py
+        run: bash ./build.sh check-responsiveness-comparator
       - name: Verify public native dependency examples before release
         run: python3 -I tests/native-packages/test_verify_published_native_runtime.py RuntimeVerification.test_public_consumer_defaults_match_allocated_native_preview_and_abi
       - name: Check that ShipIt owns every package version
