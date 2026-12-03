@@ -119,7 +119,7 @@ let nativeInput () =
     let helper = Environment.GetEnvironmentVariable "RANVIER_MAC_INPUT_HELPER"
 
     if String.IsNullOrWhiteSpace helper then
-        invalidOp "set RANVIER_MAC_INPUT_HELPER to the tests/mac/build_metal_input.py output"
+        invalidOp "set RANVIER_MAC_INPUT_HELPER to the ./build.sh metal-input output"
 
     let library = NativeLibrary.Load helper
 

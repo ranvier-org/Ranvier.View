@@ -21,7 +21,7 @@ ROOT_CONFIG = Path(__file__).resolve().parents[3] / "nuget.config"
 
 
 def local(element, name):
-    return [child for child in element if CONFIG._local_name(child.tag) == name]
+    return [child for child in element if child.tag.rsplit("}", 1)[-1] == name]
 
 
 def write_nupkg(path: Path, package_id: str):

@@ -2,20 +2,15 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
+import runpy
 import tempfile
 import unittest
-from unittest import mock
+import zipfile
 
-
-SCRIPT = Path(__file__).with_name("verify_analyzer_group.py")
-SPEC = importlib.util.spec_from_file_location("verify_analyzer_group", SCRIPT)
-VERIFY = importlib.util.module_from_spec(SPEC)
-assert SPEC.loader is not None
-SPEC.loader.exec_module(VERIFY)
-
+native = runpy.run_path(str(Path(__file__).with_name("native_qualification.py")))
+harness = runpy.run_path(str(Path(__file__).with_name("test_consumer.py")), run_name="group_fixture")
 
 class GroupVerifierControls(unittest.TestCase):
     def setUp(self):
@@ -49,8 +44,15 @@ class GroupVerifierControls(unittest.TestCase):
             "--code-root", str(self.root),
             "--report", str(self.report),
         ]
+        harness["create_fake_feed"](self.feed)
+        plan = harness["discover_private_packages"](self.feed)
+        self.vendor = plan.manifest
+        restored = self.cache / plan.host.package_id.lower() / plan.host.version
+        with zipfile.ZipFile(plan.host.path) as package:
+            package.extractall(restored)
+        self.payload = restored / "tools/net10.0/any"
+        (self.payload / "Ranvier.Analyzers.Host.dll").write_bytes(b"host fixture")
         self._write_receipt()
-        self.calls = []
 
     def tearDown(self):
         self.temp.cleanup()
@@ -65,79 +67,56 @@ class GroupVerifierControls(unittest.TestCase):
         self.report.write_text(json.dumps(document), encoding="utf-8")
 
     def _write_receipt(self, *, arguments=None):
-        receipt = {"arguments": list(self.arguments if arguments is None else arguments),
-                   "workingDirectory": str(self.root)}
-        (self.provenance / "host-123.json").write_text(json.dumps(receipt), encoding="utf-8")
-
-    def _fake_consumer_helpers(self):
-        def discover(feed):
-            self.calls.append(("discover", Path(feed)))
-            return object()
-
-        def installed(cache, plan):
-            self.calls.append(("installed", Path(cache), plan))
-            return {"compilerSha256": "a" * 64}
-
-        def verify(provenance, payload, expected_heap, evidence):
-            self.calls.append(("verify", Path(provenance), payload, expected_heap, Path(evidence)))
-            return [{"processId": 123, "compilerSha256": payload["compilerSha256"]}]
-
-        return {"discover_private_packages": discover,
-                "_installed_host_assets": installed,
-                "_verify_host_receipts": verify}
+        receipt = {key: self.vendor[key] for key in ("compilerVersion", "compilerPublicKeyToken", "compilerSha256",
+                   "compilerSourceCommit", "sourceGuardSha256", "cliSourceCommit")}
+        receipt.update(arguments=list(self.arguments if arguments is None else arguments), workingDirectory=str(self.root),
+                       matched=True, processId=123, gcTotalAvailableMemoryBytes=4*1024**3, gcIsServer=False,
+                       hostAssemblyPath=str(self.payload / "Ranvier.Analyzers.Host.dll"),
+                       compilerAssemblyPath=str(self.payload / "FSharp.Compiler.Service.dll"))
+        native["write_json"](self.provenance / "host-123.json", receipt)
 
     def _verify(self):
-        return VERIFY.verify_group("library", self.manifest, self.root, self.report,
-                                   self.feed, self.cache, self.provenance, self.evidence)
+        return native["run"]("analyzer-verify-group", {
+            "group": "library", "project-manifest": native["write_json"](self.root / "group.json", self.manifest),
+            "project-root": self.root, "report": self.report, "feed": self.feed, "cache": self.cache,
+            "provenance-dir": self.provenance, "evidence-dir": self.evidence}, self.evidence / "summary.json")
 
-    def test_requires_complete_project_selection_and_reuses_identity_verifier(self):
-        with mock.patch.object(VERIFY, "_load_consumer_helpers", return_value=self._fake_consumer_helpers()):
-            result = self._verify()
+    def test_complete_group_and_restored_runtime_identity(self):
+        result = self._verify()
         self.assertEqual(set(result["expectedProjects"]), {str(p) for p in self.projects})
         self.assertEqual(result["groupInvocationReceipt"], str((self.provenance / "host-123.json").resolve()))
-        self.assertEqual([call[0] for call in self.calls], ["discover", "installed", "verify"])
-        self.assertEqual(self.calls[-1][3], 4 * 1024**3)
-
-    def test_successful_sarif_and_exit_like_state_cannot_hide_missing_project(self):
-        self._write_receipt(arguments=[
-            "--project", str(self.projects[0]),
-            "--exclude-files", "**/obj/**", "-c", "Release",
-            "--fail-on-type-errors", "--treat-as-error", "RAN*",
-            "--code-root", str(self.root), "--report", str(self.report),
-        ])
-        with mock.patch.object(VERIFY, "_load_consumer_helpers", return_value=self._fake_consumer_helpers()):
-            with self.assertRaisesRegex(ValueError, "full-group CLI invocation"):
-                self._verify()
-
-    def test_project_filters_or_changed_file_excludes_are_rejected(self):
-        self._write_receipt(arguments=self.arguments + ["--exclude-projects", "Two.fsproj"])
+        self.assertEqual(result["hostReceipts"][0]["gcTotalAvailableMemoryBytes"], 4*1024**3)
+        self.assertEqual(result["compilerSha256"], self.vendor["compilerSha256"])
+        (self.payload / "FSharp.Compiler.Service.dll").write_bytes(b"changed")
         with self.assertRaises(ValueError):
-            VERIFY.validate_host_arguments("library", self.arguments + ["--exclude-projects", "Two.fsproj"],
-                                            self.manifest, self.root, self.report)
-        altered = list(self.arguments)
-        altered[altered.index("**/obj/**")] = "**/*.fs"
-        with self.assertRaisesRegex(ValueError, "excluded-file selection"):
-            VERIFY.validate_host_arguments("library", altered, self.manifest, self.root, self.report)
+            self._verify()
+
+    def test_successful_sarif_cannot_hide_missing_projects_filters_or_changed_exclusions(self):
+        for args in (self.arguments[:2] + self.arguments[3:],
+                     self.arguments + ["--exclude-projects", "Two.fsproj"],
+                     ["different" if arg == "**/obj/**" else arg for arg in self.arguments]):
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, "full-group CLI invocation"):
+                self._write_receipt(arguments=args)
+                self._verify()
 
     def test_invalid_or_unsuccessful_sarif_is_rejected(self):
         self._write_sarif(successful=False)
-        with self.assertRaisesRegex(ValueError, "failed or unverified"):
-            VERIFY.validate_sarif(self.report)
+        with self.assertRaisesRegex(ValueError, "SARIF invocation"):
+            self._verify()
         self._write_sarif(runs=False)
         with self.assertRaisesRegex(ValueError, "at least one run"):
-            VERIFY.validate_sarif(self.report)
+            self._verify()
 
     def test_relative_project_arguments_cannot_use_another_working_directory(self):
-        arguments = list(self.arguments)
-        arguments[1:3] = [str(project.relative_to(self.root)) for project in self.projects]
-        self._write_receipt(arguments=arguments)
+        args = list(self.arguments)
+        args[1:3] = [str(p.relative_to(self.root)) for p in self.projects]
+        self._write_receipt(arguments=args)
         path = self.provenance / "host-123.json"
         receipt = json.loads(path.read_text(encoding="utf-8"))
         receipt["workingDirectory"] = str(self.root / "another-root")
-        path.write_text(json.dumps(receipt), encoding="utf-8")
-        with mock.patch.object(VERIFY, "_load_consumer_helpers", return_value=self._fake_consumer_helpers()):
-            with self.assertRaisesRegex(ValueError, "full-group CLI invocation"):
-                self._verify()
+        native["write_json"](path, receipt)
+        with self.assertRaisesRegex(ValueError, "full-group CLI invocation"):
+            self._verify()
 
 
 if __name__ == "__main__":

@@ -22,10 +22,10 @@ The default is a JSON number in `runtimeconfig.template.json`: the SDK's MSBuild
 only recognizes 32-bit integers and would emit the 4 GiB value as a string.
 
 To reproduce the compiler producer, install .NET SDK 10.0.403 and run
-`python build_compiler.py --work <empty-work-directory>` from this directory. The producer fetches the
+`./build.sh analyzer-compiler --work <empty-work-directory>` from the repository root. The producer fetches the
 754 Git blobs in `compiler-sources.json` (24,333,291 bytes), verifies every original blob, and applies
 only the reviewed `compiler.patch`: the expression-conversion guard in `Exprs.fs` and the #20758 port in
-`Caches.fs`/`Caches.fsi`. Each patched file must match its reviewed hash in `build_compiler.py`.
+`Caches.fs`/`Caches.fsi`. Each patched file must match its reviewed hash in `Build/AnalyzerCompiler.fs`.
 It uses an isolated source/output directory and never replaces an SDK or
 global tool assembly. `--prepare-only` verifies and patches the source without invoking .NET.
 Restore uses a work-local NuGet.org configuration, package cache and HTTP cache, so the upstream
@@ -42,9 +42,9 @@ and changes the DLL on every host-source commit. The actual compiler source and 
 in the vendor manifest and source-build receipt; embedded source/debug data is retained.
 The workflow retains that output and its diagnostics, then packs and tests the host on Linux and Windows
 only when the compiler identity matches. These startup/package checks do not replace the full
-analyzer suite, external-consumer tests or documented `build.fsx analyze` acceptance.
+analyzer suite, external-consumer tests or documented `./build.sh analyze` acceptance.
 
-The repository's `build.fsx analyze` command resolves the restored host and its runtime configuration
+The repository's `./build.sh analyze` command resolves the restored host and its runtime configuration
 through `SelectRanvierAnalyzerHost`, then invokes that host with separate process arguments. Host
 receipts include the actual arguments and working directory so qualification can verify every
 project in each group. The provider test executable copies the same compiler from the restored
