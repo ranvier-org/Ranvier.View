@@ -15,8 +15,8 @@ open Ranvier.Build
 [<Literal>]
 let SDK = "10.0.403"
 
-/// Source root embedded in the reviewed compiler DLL: the CI checkout of `ranvier-org/Ranvier.View`
-/// before its rename to `Ranvier.View.NET`. The compiler build maps its source directory to this root.
+/// Source root of the reviewed compiler build: the CI checkout of `ranvier-org/Ranvier.View` before its
+/// rename to `Ranvier.View.NET`. A Linux build reproduces the reviewed DLL when it builds in this directory.
 let private reviewedSourceRoot =
     "/home/runner/work/Ranvier.View/Ranvier.View/artifacts/analyzer-compiler/source"
 
@@ -299,7 +299,6 @@ let private build work source dotnet (spec: JsonNode) (receipt: JsonObject) =
             + spec["compilerSourceCommit"].GetValue<string>()
             "EnableXlfLocalization=false"
             "UpdateXlfOnBuild=false"
-            "PathMap=" + source + "=" + reviewedSourceRoot
         ]
 
     let args =
@@ -345,6 +344,43 @@ let private build work source dotnet (spec: JsonNode) (receipt: JsonObject) =
         receipt["seconds"] <- JsonValue.Create timer.Elapsed.TotalSeconds
         save (Path.Combine (work, "compiler-build.json")) receipt
 
+/// The directory holding the fetched compiler source. On Linux it is `reviewedSourceRoot`, linked from
+/// `work/source`; elsewhere it is `work/source`.
+let private sourceDirectory work =
+    let local = Path.Combine (work, "source")
+
+    if
+        not (OperatingSystem.IsLinux ())
+        || local = reviewedSourceRoot
+    then
+        Directory.CreateDirectory(local).FullName
+    else
+        Directory.CreateDirectory work |> ignore
+
+        Directory.CreateDirectory reviewedSourceRoot
+        |> ignore
+
+        let info = DirectoryInfo local
+
+        if isNull info.LinkTarget then
+            check
+                (not info.Exists)
+                ("Remove "
+                 + local
+                 + ": the compiler source builds in "
+                 + reviewedSourceRoot)
+
+            Directory.CreateSymbolicLink (local, reviewedSourceRoot)
+            |> ignore
+        else
+            check
+                (info.LinkTarget = reviewedSourceRoot)
+                (local
+                 + " links somewhere other than "
+                 + reviewedSourceRoot)
+
+        reviewedSourceRoot
+
 let commandFor root =
     command "analyzer-compiler" {
         description "Build and verify the analyzer host's pinned source-patched compiler"
@@ -358,7 +394,7 @@ let commandFor root =
                 async {
                     let host = Path.Combine (root, "tools/Ranvier.Analyzers.Host")
                     let work = Path.GetFullPath location
-                    let source = Directory.CreateDirectory(Path.Combine (work, "source")).FullName
+                    let source = sourceDirectory work
                     let manifestPath = Path.Combine (host, "compiler-sources.json")
                     let manifest = read manifestPath
                     let spec = read (Path.Combine (host, "vendor-spec.json"))
