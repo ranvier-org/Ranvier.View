@@ -16,7 +16,7 @@ let html = Server.render options counter { Start = 0; Label = "Clicks" }
 The counter starts at `0`; its click handler is omitted from HTML and attached during hydration.
 Each call to `Server.render options definition props`:
 
-1. creates a new [graph](https://ranvier-org.github.io/Ranvier/guide/graph/) from `options.GraphOptions`, with one root owner for the
+1. creates a new [graph](https://ranvier-org.github.io/Ranvier.NET/guide/graph/) from `options.GraphOptions`, with one root owner for the
    request;
 2. runs every instance's setup untracked, under its own owner, in template order;
 3. reads every binding once and writes the HTML;
@@ -25,7 +25,7 @@ Each call to `Server.render options definition props`:
 
 A render reads each signal once, untracked. A signal that belongs to another graph, such
 as application state shared between requests, is read as it is; a write to it from the request raises
-under `ThreadAffinity.Guarded` (see [Threading](https://ranvier-org.github.io/Ranvier/guide/threading/)). Under Fable, `render` is
+under `ThreadAffinity.Guarded` (see [Threading](https://ranvier-org.github.io/Ranvier.NET/guide/threading/)). Under Fable, `render` is
 synchronous.
 
 ## Options

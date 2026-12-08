@@ -15,7 +15,7 @@ class PublicationContract(unittest.TestCase):
         self.run = {"id": 42, "name": "Analyzer host qualification",
                     "path": ".github/workflows/analyzer-host.yml", "event": "push",
                     "head_branch": "main", "head_sha": self.sha,
-                    "head_repository": {"full_name": "ranvier-org/Ranvier.View"},
+                    "head_repository": {"full_name": "ranvier-org/Ranvier.View.NET"},
                     "head_commit": {"message": "chore: release analyzers"},
                     "status": "completed", "conclusion": "success"}
         jobs = ["compiler", "core-dependencies"]

@@ -80,7 +80,7 @@ jobs:
         run: bash ./build.sh core-source --github-output "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          repository: ranvier-org/Ranvier
+          repository: ranvier-org/Ranvier.NET
           ref: ${{ steps.core.outputs.commit }}
           path: .ci/ranvier
           persist-credentials: false

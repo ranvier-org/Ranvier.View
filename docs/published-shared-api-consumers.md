@@ -3,7 +3,7 @@
 The **Published shared API packages** manual workflow runs release fixtures against official
 NuGet packages. It complements **Published native packages**, whose default still verifies all
 runtime flavors and both trace variants. This shared API gate declares the Windows CPU slim
-profile; it does not verify GPU presentation or close the [GPU cohort issue](https://github.com/ranvier-org/Ranvier.WebCore/issues/120).
+profile; it does not verify GPU presentation or close the [GPU cohort issue](https://github.com/ranvier-org/Ranvier.WebCore.NET/issues/120).
 
 The `0.1.2` profile pins Views 0.1.2, backend alpha.2, Core DOM alpha.11, native preview.10,
 CSS DOM alpha.1 and CSS bindings 0.1.1-alpha.1. Its fixture source is release commit
@@ -80,8 +80,8 @@ with NativeAOT build prerequisites. Browser runs use Node.js and the locked Play
 ./build.cmd check-published-shared-api --profile tests/native-packages/shared-api-0.1.2.json --output C:/wk/shared-api-traced-browser --variant traced --target browser
 ```
 
-The initial public cohort passed [trusted publication](https://github.com/ranvier-org/Ranvier.View/actions/runs/40927498585)
-and [normal/traced slim smoke, visible counter and accessibility acceptance](https://github.com/ranvier-org/Ranvier.View/actions/runs/40930899252).
+The initial public cohort passed [trusted publication](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40927498585)
+and [normal/traced slim smoke, visible counter and accessibility acceptance](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40930899252).
 The full package-only fixture independently passed all six normal/traced JIT, NativeAOT and
 Chromium executions. Behavioral scope beyond these assertions remains in the
 [acceptance project](https://github.com/orgs/ranvier-org/projects/1).

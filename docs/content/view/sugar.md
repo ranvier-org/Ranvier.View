@@ -4,7 +4,7 @@ title: Sugar
 
 `open Ranvier.View.Dsl` supplies lowercase tags (`button`, `div`, `span`, …) whose types double as their own attribute/event/prop accessors (`button.disabled`, `button.onClick`, `input.props.value`), plus `Part`, `Signal.map`, and typed helpers. It produces the same template tree, server HTML and mounted resources as the [explicit builder](templates.md#the-explicit-form).
 
-The [view sugar README](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View/README.md) contains the full vocabulary, diagnostics and costs.
+The [view sugar README](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View/README.md) contains the full vocabulary, diagnostics and costs.
 
 ## Opening the DSL
 
@@ -22,7 +22,7 @@ open Ranvier.View.Dsl
 names, requires qualified access (`open` of it fails with FS0892). An alias,
 `module H = Ranvier.View.Dom.Generated.Html`, compiles beside the sugar's tags.
 
-See [Opening the sugar](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View/README.md#opening-the-sugar)
+See [Opening the sugar](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View/README.md#opening-the-sugar)
 in the README.
 
 ## Tags
@@ -58,7 +58,7 @@ record field declared only by the instance's record needs no annotation; annotat
 a lambda that reads a class member (a `Signal`, a `Memo`, a class component) or a record label that a
 later record also declares. A missing annotation is reported at the element (FS0001, FS0193 or FS0041).
 The README's
-[Inference rule](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View/README.md#inference-rule)
+[Inference rule](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View/README.md#inference-rule)
 states the rule exactly, with a table of cases.
 
 Inside `Component.define setup (fun t -> ...)`, `t.` members carry the instance type into their
@@ -84,5 +84,5 @@ the row instance. Follow the linked pages for examples and diagnostics.
 
 Every sugar form except `Component.ofClass` mounts the same owners, effects, listeners and DOM writes as
 its explicit twin. The README's
-[Costs](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View/README.md#costs)
+[Costs](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View/README.md#costs)
 section gives the bundle size of each style and the per-instance cost of `Component.ofClass`.

@@ -8,13 +8,13 @@ The view packages are pre-1.0 releases; their APIs may change.
 See [installation and the dependency feed](../guide/introduction.md#installation).
 :::
 
-Ranvier binds [signals](https://ranvier-org.github.io/Ranvier/guide/signals/) and [memos](https://ranvier-org.github.io/Ranvier/guide/memos/) to HTML. A **template
+Ranvier binds [signals](https://ranvier-org.github.io/Ranvier.NET/guide/signals/) and [memos](https://ranvier-org.github.io/Ranvier.NET/guide/memos/) to HTML. A **template
 component** has a template built once and setup run once per instance. Reactive reads update bound
 text, attributes and properties while the surrounding DOM stays in place.
 
 One definition supports three paths:
 
-* **In the browser**, compiled with [Fable](https://ranvier-org.github.io/Ranvier/fable/), mounted into a DOM element.
+* **In the browser**, compiled with [Fable](https://ranvier-org.github.io/Ranvier.NET/fable/), mounted into a DOM element.
 * **On the server**, on .NET or under Node, rendered to an HTML string. See [Server rendering](../server/index.md).
 * **Over server HTML**, where the client [hydrates](../server/hydration.md) the server's nodes in place.
 
@@ -58,17 +58,17 @@ Try this in the [browser editor](getting-started.md).
 | DOM mounting, hydration, document head | `Ranvier.View.Dom` | Pre-1.0. Runs under Fable. |
 | Authored views (`Program.View`, `Generated.Html.Program`) | `Ranvier.View.Dom` | Pre-1.0. See [Other authoring layers](authored.md). |
 | DOM helper library | `src/Fable.Ranvier` | Proof of concept, not packaged. See [Other authoring layers](authored.md). |
-| anime.js bindings, owners and signals for animations, and the portable animation API | `Fable.Ranvier.Anime` | Pre-1.0. Compiles for .NET and Fable. Published from [Ranvier.Anime](https://ranvier-org.github.io/Ranvier.Anime/); see [Animation](motion.md). |
-| the portable animation API on a native .NET engine | `Ranvier.Anime` | Pre-1.0. .NET 10. Published from [Ranvier.Anime](https://ranvier-org.github.io/Ranvier.Anime/). |
+| anime.js bindings, owners and signals for animations, and the portable animation API | `Fable.Ranvier.Anime` | Pre-1.0. Compiles for .NET and Fable. Published from [Ranvier.Anime](https://ranvier-org.github.io/Ranvier.Anime.NET/); see [Animation](motion.md). |
+| the portable animation API on a native .NET engine | `Ranvier.Anime` | Pre-1.0. .NET 10. Published from [Ranvier.Anime](https://ranvier-org.github.io/Ranvier.Anime.NET/). |
 | Motion template parts | `Fable.Ranvier.View.Anime`, and `Ranvier.View.Anime` on .NET hosts | Pre-1.0. See [Motion parts](motion-parts.md). |
 | Wire codecs for state transfer | `Ranvier.Wire` | Pre-1.0. See [State transfer](../server/state-transfer.md). |
 | Runnable reference | `examples/Fable.Ranvier.Playground` | Vite app and test suite. |
 
 ## Pages
 
-- [Typed CSS](https://ranvier-org.github.io/Ranvier.Css/view/css/): generated property helpers, reactive values and preserved user classes.
-- [Composite CSS utilities](https://ranvier-org.github.io/Ranvier.Css/view/css-utilities/): reusable breakpoints, compositions and application conditions.
-- [Extracting and serving CSS](https://ranvier-org.github.io/Ranvier.Css/view/css-build/): static extraction, CSS Modules and single-file output.
+- [Typed CSS](https://ranvier-org.github.io/Ranvier.Css.NET/view/css/): generated property helpers, reactive values and preserved user classes.
+- [Composite CSS utilities](https://ranvier-org.github.io/Ranvier.Css.NET/view/css-utilities/): reusable breakpoints, compositions and application conditions.
+- [Extracting and serving CSS](https://ranvier-org.github.io/Ranvier.Css.NET/view/css-build/): static extraction, CSS Modules and single-file output.
 - [Getting started](getting-started.md): a counter, from project setup to a mounted DOM tree.
 - [Templates and bindings](templates.md): elements, text, attributes, properties and how bindings re-run.
 - [Components](components.md): the four declaration styles, setup, ids and child components.

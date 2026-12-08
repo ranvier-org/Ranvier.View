@@ -1,17 +1,17 @@
 # Ranvier.View
 
 Template components, server rendering, hydration, DOM bindings, motion parts and build-time analyzers for
-[Ranvier](https://github.com/ranvier-org/Ranvier), on .NET and Fable.
+[Ranvier](https://github.com/ranvier-org/Ranvier.NET), on .NET and Fable.
 
-[Repository](https://github.com/ranvier-org/Ranvier.View) · [Documentation](https://ranvier-org.github.io/Ranvier.View/)
+[Repository](https://github.com/ranvier-org/Ranvier.View.NET) · [Documentation](https://ranvier-org.github.io/Ranvier.View.NET/)
 
 Ranvier.View is the view layer of the Ranvier family:
 
-- [Ranvier](https://github.com/ranvier-org/Ranvier) ([docs](https://ranvier-org.github.io/Ranvier/)): the reactive
+- [Ranvier](https://github.com/ranvier-org/Ranvier.NET) ([docs](https://ranvier-org.github.io/Ranvier.NET/)): the reactive
   core, `Ranvier.Elmish`, `Ranvier.Query`, `Ranvier.Wire` and `Ranvier.CSharp`.
-- [Ranvier.Css](https://github.com/ranvier-org/Ranvier.Css) ([docs](https://ranvier-org.github.io/Ranvier.Css/)):
+- [Ranvier.Css](https://github.com/ranvier-org/Ranvier.Css.NET) ([docs](https://ranvier-org.github.io/Ranvier.Css.NET/)):
   typed CSS, generated bindings, static extraction and `Ranvier.Css.View`.
-- [Ranvier.Persistence](https://github.com/ranvier-org/Ranvier.Persistence): persisted signals and store adapters.
+- [Ranvier.Persistence](https://github.com/ranvier-org/Ranvier.Persistence.NET): persisted signals and store adapters.
 
 The view projects, experiments, examples and checks were copied from the Ranvier repository. The core and CSS
 packages are pinned NuGet dependencies, so this repository builds on its own; a sibling checkout is supported for
@@ -25,8 +25,8 @@ coordinated development.
 | `Ranvier.View.Dom` | The browser renderer: mounting, hydration of server HTML, delegated events and generated HTML bindings. |
 | `Fable.Ranvier.View.Anime` | Motion parts for templates over anime.js, for Fable projects; omitted by the server renderer. |
 | `Ranvier.View.Anime` | The same motion parts over the native `Ranvier.Anime`, for .NET hosts. |
-| `Fable.Ranvier.Anime` | Typed anime.js bindings for Fable and the portable animation API over them, published from [ranvier-org/Ranvier.Anime](https://github.com/ranvier-org/Ranvier.Anime). |
-| `Ranvier.Anime` | The native .NET port of anime.js with the same portable API, published from [ranvier-org/Ranvier.Anime](https://github.com/ranvier-org/Ranvier.Anime). |
+| `Fable.Ranvier.Anime` | Typed anime.js bindings for Fable and the portable animation API over them, published from [ranvier-org/Ranvier.Anime.NET](https://github.com/ranvier-org/Ranvier.Anime.NET). |
+| `Ranvier.Anime` | The native .NET port of anime.js with the same portable API, published from [ranvier-org/Ranvier.Anime.NET](https://github.com/ranvier-org/Ranvier.Anime.NET). |
 | `Ranvier.Analyzers` | F# analyzers that report Ranvier traps at build time. |
 
 The four libraries share a version and depend on each other at exactly it. Each also packs as a `.Traced` package

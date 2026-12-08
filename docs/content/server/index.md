@@ -51,7 +51,7 @@ let mounted = Hydration.hydrate graph None report Hydration.HydrationOptions.def
 ## Server rendering and other hosts
 
 - **Blazor Server** keeps one graph per circuit and renders through Blazor's components. See
-  [Blazor Server](https://ranvier-org.github.io/Ranvier/guide/blazor-server/). `Server.render` is independent of it: each call owns a
+  [Blazor Server](https://ranvier-org.github.io/Ranvier.NET/guide/blazor-server/). `Server.render` is independent of it: each call owns a
   graph for one request.
 - **Elmish** components render on the server like any other component. See
   [Elmish components](../view/elmish.md#on-the-server).

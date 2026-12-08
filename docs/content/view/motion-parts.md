@@ -7,7 +7,7 @@ description: Template parts that animate elements on placement, on entering and 
 animations after placement and clean them up with the instance. The parts are one source over the
 portable API of the namespace `Ranvier.Anime`: under Fable it is `Fable.Ranvier.Anime`'s, over
 anime.js, and on .NET hosts `Ranvier.Anime`'s, the native engine. The
-[reference](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View.Anime/README.md)
+[reference](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View.Anime/README.md)
 has every part; this page explains their shared lifecycle.
 
 ```fsharp
@@ -273,7 +273,7 @@ a motion hook. The server omits all three kinds.
 
 ## Examples
 
-The [browser examples menu](https://ranvier-org.github.io/Ranvier.View/examples/) also links the main playground and the
+The [browser examples menu](https://ranvier-org.github.io/Ranvier.View.NET/examples/) also links the main playground and the
 server hydration example.
 
 `examples/Ranvier.Motion` is a Vite app with five pages, each a DSL component tree run as a
@@ -282,12 +282,12 @@ CI test under jsdom and Playwright. The site serves the built pages, with an
 
 | Page | Shows | Live |
 | --- | --- | --- |
-| [kanban](https://github.com/ranvier-org/Ranvier.View/blob/main/examples/Ranvier.Motion/src/Kanban.fs) | `presence` cards, `flip` across columns, `drag` with drop to a column and a spring back to the card's slot, undo | [kanban](/Ranvier.View/examples/motion/kanban/index.html) |
-| [dashboard](https://github.com/ranvier-org/Ranvier.View/blob/main/examples/Ranvier.Motion/src/Dashboard.fs) | `follow` gauges, a `draw` ring, a scrolling chart and counter driven by `Reactive.track`, a boundary skeleton | [dashboard](/Ranvier.View/examples/motion/dashboard/index.html) |
-| [graphs](https://github.com/ranvier-org/Ranvier.View/blob/main/examples/Ranvier.Motion/src/Graphs.fs) | Pointer-following inspection, animated SVG zoom and pan, staggered ranking timelines | [graphs](/Ranvier.View/examples/motion/graphs/index.html) |
-| [story](https://github.com/ranvier-org/Ranvier.View/blob/main/examples/Ranvier.Motion/src/Story.fs) | `scroll` timelines, a `split` headline, a staggered grid, `appear` tiles; rendered on .NET as a whole document by `Server.renderDocument` under `Omit`, and hydrated | [story](/Ranvier.View/examples/motion/story/index.html) |
-| [physics](https://github.com/ranvier-org/Ranvier.View/blob/main/examples/Ranvier.Motion/src/Physics.fs) | a thrown `drag` puck and a spring home, chained `follow`, a timeline scrubbed by `Reactive.scrub`, a policy toggle | [physics](/Ranvier.View/examples/motion/physics/index.html) |
-| [routes](https://github.com/ranvier-org/Ranvier.View/blob/main/examples/Ranvier.Motion/src/Routes.fs) | hash routing with `presence` page arms and `flip` on the shell | [routes](/Ranvier.View/examples/motion/routes/index.html) |
+| [kanban](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/examples/Ranvier.Motion/src/Kanban.fs) | `presence` cards, `flip` across columns, `drag` with drop to a column and a spring back to the card's slot, undo | [kanban](/Ranvier.View/examples/motion/kanban/index.html) |
+| [dashboard](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/examples/Ranvier.Motion/src/Dashboard.fs) | `follow` gauges, a `draw` ring, a scrolling chart and counter driven by `Reactive.track`, a boundary skeleton | [dashboard](/Ranvier.View/examples/motion/dashboard/index.html) |
+| [graphs](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/examples/Ranvier.Motion/src/Graphs.fs) | Pointer-following inspection, animated SVG zoom and pan, staggered ranking timelines | [graphs](/Ranvier.View/examples/motion/graphs/index.html) |
+| [story](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/examples/Ranvier.Motion/src/Story.fs) | `scroll` timelines, a `split` headline, a staggered grid, `appear` tiles; rendered on .NET as a whole document by `Server.renderDocument` under `Omit`, and hydrated | [story](/Ranvier.View/examples/motion/story/index.html) |
+| [physics](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/examples/Ranvier.Motion/src/Physics.fs) | a thrown `drag` puck and a spring home, chained `follow`, a timeline scrubbed by `Reactive.scrub`, a policy toggle | [physics](/Ranvier.View/examples/motion/physics/index.html) |
+| [routes](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/examples/Ranvier.Motion/src/Routes.fs) | hash routing with `presence` page arms and `flip` on the shell | [routes](/Ranvier.View/examples/motion/routes/index.html) |
 
 The kanban and physics springs run in a `Motion.slot` given to their draggables as the
 `DragBinding`'s `Slot` (see [animations from handlers](#animations-from-handlers)), and a card

@@ -9,7 +9,7 @@ open Nacara.Theme
 let versions = [ SiteVersion.root "1.0" ]
 
 /// The Rocq proofs of the view state machines, deployed at /proofs/ of this site by the Docs workflow.
-let proofs = "https://ranvier-org.github.io/Ranvier.View/proofs/"
+let proofs = "https://ranvier-org.github.io/Ranvier.View.NET/proofs/"
 
 let theme =
     Theme.defaults
@@ -25,9 +25,9 @@ let theme =
     |> Theme.navbarEnd
         [
             NavbarDynamicWidget (Versions.switcher (Versions.versions versions Versions.defaults))
-            NavbarIcon ("GitHub", "https://github.com/ranvier-org/Ranvier.View", Icons.github)
+            NavbarIcon ("GitHub", "https://github.com/ranvier-org/Ranvier.View.NET", Icons.github)
         ]
-    |> Theme.editUrl "https://github.com/ranvier-org/Ranvier.View/edit/main/docs"
+    |> Theme.editUrl "https://github.com/ranvier-org/Ranvier.View.NET/edit/main/docs"
     |> Theme.footer (Html.p [ Html.text "Built with Nacara" ])
 
 /// <summary>Copies the built browser examples into the documentation output under examples/.</summary>

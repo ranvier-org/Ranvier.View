@@ -318,7 +318,7 @@ let private restoredPackages dir =
 
     File.WriteAllText (
         nuspec,
-        "<package><metadata><repository url=\"https://github.com/ranvier-org/Ranvier.View.git\" commit=\""
+        "<package><metadata><repository url=\"https://github.com/ranvier-org/Ranvier.View.NET.git\" commit=\""
         + commit
         + "\"/></metadata></package>"
     )

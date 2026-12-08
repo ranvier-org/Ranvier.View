@@ -37,7 +37,7 @@ let basket =
   does not always dispatch the subclass. A range, checkbox or select fires `input` as an `Event`, and
   only text editing fires an `InputEvent`; a handler that needs `inputType` or `data` unboxes the event.
 - **Handlers run unbatched.** Each signal write propagates before the next statement. Wrap several
-  writes in [`Api.batch`](https://ranvier-org.github.io/Ranvier/guide/batch/) so effects run once, after the batch.
+  writes in [`Api.batch`](https://ranvier-org.github.io/Ranvier.NET/guide/batch/) so effects run once, after the batch.
 - Reads in a handler are untracked.
 - One handler is shared by every instance of the template. A handler stops running once its instance
   is disposed.
@@ -54,7 +54,7 @@ host element, and that listener dispatches to the template handlers between the 
 host. The delegated set is `beforeinput`, `click`, `contextmenu`, `dblclick`, `focusin`, `focusout`,
 `input`, `keydown`, `keyup`, `mousedown`, `mousemove`, `mouseout`, `mouseover`, `mouseup`,
 `pointerdown`, `pointermove`, `pointerout`, `pointerover`, `pointerup`, `touchend`, `touchmove` and
-`touchstart` (`delegatedEvents` in [`Mounting.fs`](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View.Dom/Mounting.fs)).
+`touchstart` (`delegatedEvents` in [`Mounting.fs`](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View.Dom/Mounting.fs)).
 Every other event name, such as `change`, `submit`, `focus`, `blur` or `scroll`, attaches a listener to
 the element itself.
 

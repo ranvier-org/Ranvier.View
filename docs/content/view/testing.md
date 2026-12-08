@@ -97,12 +97,12 @@ mount runs.
 
 - **Signal writes** made outside a handler run inside the graph: `graph.Run (fun () -> todos.Value <- next)`.
 - **Queued commits** need `mounted.Flush ()` before an assertion, or an awaited microtask.
-- **Async reads** are deterministic with the core's test helpers; see [Testing async state](https://ranvier-org.github.io/Ranvier/guide/testing/).
+- **Async reads** are deterministic with the core's test helpers; see [Testing async state](https://ranvier-org.github.io/Ranvier.NET/guide/testing/).
 - **Hydration** checks render with `Server.render` in the same process, write the HTML into a host, and
   call `Hydration.hydrate`. Assert that the server's nodes are the ones the mount kept: the hydrated
   button is the same object as the server button.
 
-The playground's [`tests/`](https://github.com/ranvier-org/Ranvier.View/tree/main/examples/Fable.Ranvier.Playground/tests)
+The playground's [`tests/`](https://github.com/ranvier-org/Ranvier.View.NET/tree/main/examples/Fable.Ranvier.Playground/tests)
 directory runs this setup for the whole view layer, with Chromium checks through Playwright for focus,
 caret and layout behaviour that jsdom does not model.
 
@@ -224,7 +224,7 @@ The options bound the capture and its text:
 
 Use an instance-field path from the dump with `Debug.nodeAt (mounted, "r-0.Count")` to retrieve the
 core node. Pass that node to `Trace.why` to investigate its last run; see
-[Tracing](https://ranvier-org.github.io/Ranvier/guide/tracing/). Trace queries require a traced build.
+[Tracing](https://ranvier-org.github.io/Ranvier.NET/guide/tracing/). Trace queries require a traced build.
 
 ### Dump data and JSON
 

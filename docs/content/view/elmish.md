@@ -2,7 +2,7 @@
 title: Elmish components
 ---
 
-Create an [`Mvu`](https://ranvier-org.github.io/Ranvier/guide/elmish/) in component setup and keep its dispatch and selectors in the
+Create an [`Mvu`](https://ranvier-org.github.io/Ranvier.NET/guide/elmish/) in component setup and keep its dispatch and selectors in the
 instance. Disposal stops the loop. Nest independent loops with two channels:
 
 - **Props down.** The parent passes the child a memo or reader over its own model.
@@ -112,6 +112,6 @@ Elmish components render on the server like any other: `Create` runs, `init`'s c
 template is written. A command that dispatches later leaves the HTML as written.
 [Hydration](../server/hydration.md) runs `Create` again on the client.
 
-[Migrating from Elmish](https://ranvier-org.github.io/Ranvier/guide/elmish/) covers `Mvu`, commands and selector costs, and the view sugar
-README's [Nested Elmish](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View/README.md#nested-elmish)
+[Migrating from Elmish](https://ranvier-org.github.io/Ranvier.NET/guide/elmish/) covers `Mvu`, commands and selector costs, and the view sugar
+README's [Nested Elmish](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View/README.md#nested-elmish)
 section states the pattern with its disposal rules.

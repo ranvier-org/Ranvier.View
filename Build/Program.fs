@@ -729,17 +729,17 @@ module Stages =
                 stage "configure sibling checkouts" {
                     stage "clone Ranvier if missing" {
                         when' (not (Directory.Exists root))
-                        cmd $"git clone https://github.com/ranvier-org/Ranvier.git {root}"
+                        cmd $"git clone https://github.com/ranvier-org/Ranvier.NET.git {root}"
                     }
 
                     stage "clone Ranvier.Css if missing" {
                         when' (withCss && not (Directory.Exists cssRoot))
-                        cmd $"git clone https://github.com/ranvier-org/Ranvier.Css.git {cssRoot}"
+                        cmd $"git clone https://github.com/ranvier-org/Ranvier.Css.NET.git {cssRoot}"
                     }
 
                     stage "clone Ranvier.Anime if missing" {
                         when' (withAnime && not (Directory.Exists animeRoot))
-                        cmd $"git clone https://github.com/ranvier-org/Ranvier.Anime.git {animeRoot}"
+                        cmd $"git clone https://github.com/ranvier-org/Ranvier.Anime.NET.git {animeRoot}"
                     }
 
                     stage "write local configuration" {

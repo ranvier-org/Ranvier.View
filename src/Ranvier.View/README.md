@@ -23,15 +23,15 @@ shared object types, scalar strings and opaque `obj` values for objects outside 
 Consumer code that needs additional browser object members can reference optional browser bindings
 and cast those opaque values explicitly.
 
-The [installation guide](https://ranvier-org.github.io/Ranvier/guide/installation/#views) gives the full file.
+The [installation guide](https://ranvier-org.github.io/Ranvier.NET/guide/installation/#views) gives the full file.
 
 ## View DSL
 
 `Ranvier.View.Dsl` provides lowercase tags, reactive control flow and component declarations
 that keep setup beside the view. Each declaration lowers to one `Component.define` call and
 `TemplateBuilder` operations. The result works with server rendering, browser mounting and hydration.
-Start with the [view guide](https://ranvier-org.github.io/Ranvier/view/); the
-[design spec](https://github.com/ranvier-org/Ranvier/blob/master/docs/superpowers/specs/2026-10-20-view-sugar-v2-design.md)
+Start with the [view guide](https://ranvier-org.github.io/Ranvier.NET/view/); the
+[design spec](https://github.com/ranvier-org/Ranvier.NET/blob/master/docs/superpowers/specs/2026-10-20-view-sugar-v2-design.md)
 records the rationale and measurements.
 
 ## Opening the DSL
@@ -451,6 +451,6 @@ let mvuParent = Component.ofMembers<MvuParent, _> ()
 | `Component.ofClass` row | +892 B |
 | all three rows, against an explicit entry holding their three twins | +869 B |
 
-Unused sugar costs 0 B. The emitted sugar modules contain 0 `curry`, `uncurry` or `partialApply`. The tables and raw files are in the [measurements note](https://github.com/ranvier-org/Ranvier/blob/master/docs/research/2026-10-20-view-sugar-v2.md).
+Unused sugar costs 0 B. The emitted sugar modules contain 0 `curry`, `uncurry` or `partialApply`. The tables and raw files are in the [measurements note](https://github.com/ranvier-org/Ranvier.NET/blob/master/docs/research/2026-10-20-view-sugar-v2.md).
 
 NativeAOT diagnostics for the native application's view state use typed case, field and container formatting. Ordinary JIT and Fable displays retain F# structural formatting. Native displays retain known values and nulls; function values use `<function>`, while delegates and opaque user values use stable markers for their declared types. Formatting never invokes those callbacks or an unknown `ToString`. Exception leaves retain the actual type, message, HResult and inner exception tree through direct APIs. Native output retains the 80-column layout and bounded depth, collection length and node budget.

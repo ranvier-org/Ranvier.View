@@ -4,8 +4,8 @@ title: Boundaries
 
 A boundary shows a **pending view** until its content has values, then reveals that content together.
 A failure replaces the content with an **error view**. Pending reads come from an
-[async source](https://ranvier-org.github.io/Ranvier/guide/async-sources/) or [async memo](https://ranvier-org.github.io/Ranvier/guide/async-memos/) throwing
-`NotReadyException`; see [pending reads](https://ranvier-org.github.io/Ranvier/guide/pending/).
+[async source](https://ranvier-org.github.io/Ranvier.NET/guide/async-sources/) or [async memo](https://ranvier-org.github.io/Ranvier.NET/guide/async-memos/) throwing
+`NotReadyException`; see [pending reads](https://ranvier-org.github.io/Ranvier.NET/guide/pending/).
 
 Use the opens from [Templates and bindings](templates.md).
 

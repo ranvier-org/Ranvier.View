@@ -117,7 +117,7 @@ without uploading anything. Maintainers can also publish locally with
    requests in repository Actions settings. Require the `CI result` and Contribution checks
    in branch protection.
 2. Set the Actions variable `NUGET_USER` to your NuGet.org username. Create a NuGet
-   trusted publishing policy for `ranvier-org/Ranvier.View` and the workflow
+   trusted publishing policy for `ranvier-org/Ranvier.View.NET` and the workflow
    filename `publish.yml`. No long-lived NuGet key is needed in GitHub secrets.
 3. Before the first release, ensure the initial commit is conventional (for example
    `feat: initialise the project`). For an existing package, seed its changelog with

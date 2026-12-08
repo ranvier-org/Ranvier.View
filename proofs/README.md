@@ -6,7 +6,7 @@ Pure Rocq 9.1 formalization and differential conformance suite for the view-owne
 ## Scope
 
 Reactive graph semantics, glitch freedom, cutoff soundness, `Owner` disposal order, and collection
-diffing (`KeyedProjection`, `Positional.diff`) are verified in [`ranvier-org/Ranvier`](https://github.com/ranvier-org/Ranvier).
+diffing (`KeyedProjection`, `Positional.diff`) are verified in [`ranvier-org/Ranvier.NET`](https://github.com/ranvier-org/Ranvier.NET).
 This directory verifies the stateful algorithms that `Ranvier.View` layers **above** the reactive core:
 
 1. **`theories/Pure/Layout.v`** â€” DOM sibling range mutations (`move_before`), `Row.Layout`

@@ -9,8 +9,8 @@ open System.Text.RegularExpressions
 open System.Xml.Linq
 open Ranvier.Build
 
-let private repository = "https://github.com/ranvier-org/Ranvier"
-let private compareApi = "https://api.github.com/repos/ranvier-org/Ranvier/compare/"
+let private repository = "https://github.com/ranvier-org/Ranvier.NET"
+let private compareApi = "https://api.github.com/repos/ranvier-org/Ranvier.NET/compare/"
 
 let private property (xml: XDocument) key =
     xml.Descendants ()

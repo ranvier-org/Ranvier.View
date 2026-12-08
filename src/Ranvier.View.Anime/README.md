@@ -12,9 +12,9 @@ the current visual state until the leaving animation finishes.
 
 Enter and exit follow list and arm updates; FLIP animates container reflow; reactive parts follow
 signals. The server omits all motion parts, so the template renders the same HTML with or without them.
-See the [motion guide](https://ranvier-org.github.io/Ranvier/view/motion/) for application use, the
-[design spec](https://github.com/ranvier-org/Ranvier/blob/master/docs/superpowers/specs/2026-10-21-motion-design.md)
-for rationale, and the [seam note](https://github.com/ranvier-org/Ranvier/blob/master/docs/research/2026-10-21-motion-seam.md)
+See the [motion guide](https://ranvier-org.github.io/Ranvier.NET/view/motion/) for application use, the
+[design spec](https://github.com/ranvier-org/Ranvier.NET/blob/master/docs/superpowers/specs/2026-10-21-motion-design.md)
+for rationale, and the [seam note](https://github.com/ranvier-org/Ranvier.NET/blob/master/docs/research/2026-10-21-motion-seam.md)
 for the runtime hooks.
 
 ## Packages
@@ -48,7 +48,7 @@ open Ranvier.View.Dsl
 open Ranvier.View.Anime
 ```
 
-Every sample on this page assumes these lines; the [view DSL reference](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View/README.md) covers `Ranvier.View` and `Ranvier.View.Dsl`, and `Ranvier.Anime` holds the portable API of both engines. `Motion` requires qualified access: its `exit` would otherwise shadow FSharp.Core's.
+Every sample on this page assumes these lines; the [view DSL reference](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View/README.md) covers `Ranvier.View` and `Ranvier.View.Dsl`, and `Ranvier.Anime` holds the portable API of both engines. `Motion` requires qualified access: its `exit` would otherwise shadow FSharp.Core's.
 
 **A play function receives the element as `Element`,** `Ranvier.Anime.Dom.Element`: the engine's DOM element, `Fable.Core.TS.Dom.Element` in the browser and `Ranvier.Dom.Element` on .NET. `Anime.animate el specs options` takes it as its target on both.
 
@@ -248,7 +248,7 @@ let installMotion (host: WebCoreHost) =
 
 Coverage: the parts run under Fable and jsdom (`fable/Ranvier.View.Anime.Tests`, `npm test`), and this page's portable
 samples (`Fixtures.fs`) also compile on .NET, where `ServerChecks.fs` renders them. The parts on a WebCore page, and the
-host installation above, are covered in ranvier-org/Ranvier.Anime's native smoke host (`MotionViewProbe.fs`,
+host installation above, are covered in ranvier-org/Ranvier.Anime.NET's native smoke host (`MotionViewProbe.fs`,
 `MotionPartsProbe.fs`, `MotionFixtures.fs`).
 
 ## Enter and exit rules
@@ -402,7 +402,7 @@ let story =
 
 **`split` takes static text.** A text slot or region inside the split element stops updating once its text is split. `splitText`, `onScroll` and `createDraggable` require `ResizeObserver`, and the draggable `DOMPoint` and `DOMMatrix`.
 
-**`draw` and `morph` need SVG elements.** The SVG tags of the DSL (`svg`, `g`, `path`, `circle` and the others listed in the [DSL reference](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View/README.md#tags)) create SVG elements under both commit modes:
+**`draw` and `morph` need SVG elements.** The SVG tags of the DSL (`svg`, `g`, `path`, `circle` and the others listed in the [DSL reference](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View/README.md#tags)) create SVG elements under both commit modes:
 
 ```fsharp
 type Chart =

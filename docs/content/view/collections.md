@@ -116,4 +116,4 @@ let scoreboardExplicit =
 can be a full component with its own setup, which runs once per row.
 
 For collection state itself (keyed projections, editable keyed sources and change readers) see
-[Collections](https://ranvier-org.github.io/Ranvier/guide/collections/).
+[Collections](https://ranvier-org.github.io/Ranvier.NET/guide/collections/).

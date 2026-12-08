@@ -373,9 +373,11 @@ let internal verifyRestore output variant suffix target commit (doc: JsonNode) =
                 else
                     url
 
+            // Packages released before the repository was renamed to Ranvier.View.NET carry the old URL.
             check
                 (origin.Attribute(XName.Get "commit").Value = commit
-                 && NativePackages.same clean "https://github.com/ranvier-org/Ranvier.View")
+                 && (NativePackages.same clean "https://github.com/ranvier-org/Ranvier.View.NET"
+                     || NativePackages.same clean "https://github.com/ranvier-org/Ranvier.View"))
                 "View package commit differs from fixture source."
 
     if target = "browser" then

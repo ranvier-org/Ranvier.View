@@ -3,13 +3,13 @@
 
     <PropertyGroup>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
-        <RepositoryUrl>https://github.com/ranvier-org/Ranvier.View</RepositoryUrl>
+        <RepositoryUrl>https://github.com/ranvier-org/Ranvier.View.NET</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <Authors>shayanhabibi</Authors>
         <Copyright>Copyright (c) 2026 Shayan Habibi</Copyright>
         <PackageIcon>ranvier-icon.png</PackageIcon>
-        <PackageProjectUrl>https://ranvier-org.github.io/Ranvier.View/</PackageProjectUrl>
+        <PackageProjectUrl>https://ranvier-org.github.io/Ranvier.View.NET/</PackageProjectUrl>
         <PackageReleaseNotes>Alpha release. The API may change before 1.0.</PackageReleaseNotes>
         <PublishRepositoryUrl>true</PublishRepositoryUrl>
         <EmbedUntrackedSources>true</EmbedUntrackedSources>
@@ -18,8 +18,8 @@
     </PropertyGroup>
 
     <!--
-    Core Ranvier packages (ranvier-org/Ranvier), CSS packages (ranvier-org/Ranvier.Css) and the anime packages
-    (ranvier-org/Ranvier.Anime): Fable.Ranvier.Anime over anime.js, at $(RanvierAnimeVersion), and the native
+    Core Ranvier packages (ranvier-org/Ranvier.NET), CSS packages (ranvier-org/Ranvier.Css.NET) and the anime packages
+    (ranvier-org/Ranvier.Anime.NET): Fable.Ranvier.Anime over anime.js, at $(RanvierAnimeVersion), and the native
     Ranvier.Anime, at $(RanvierNativeAnimeVersion). `UseLocalRanvier=true` turns the core package references into project
     references into $(RanvierRoot); `UseLocalRanvierCss=true` and `UseLocalRanvierAnime=true` do the same for the CSS
     packages and $(RanvierCssRoot), and both anime packages and $(RanvierAnimeRoot). The `dev local` command of Build/Build.fsproj
