@@ -15,10 +15,16 @@ open Ranvier.Build
 [<Literal>]
 let SDK = "10.0.403"
 
-/// Source root of the reviewed compiler build: the CI checkout of `ranvier-org/Ranvier.View` before its
-/// rename to `Ranvier.View.NET`. A Linux build reproduces the reviewed DLL when it builds in this directory.
+/// The CI checkout of `ranvier-org/Ranvier.View` that built the reviewed compiler, before the repository's
+/// rename to `Ranvier.View.NET`.
+let private reviewedCheckout = "/home/runner/work/Ranvier.View/Ranvier.View"
+
+/// Source root of the reviewed compiler build. A Linux build reproduces the reviewed DLL when it builds in
+/// this directory inside a Git repository at `reviewedCheckout` that ignores `artifacts/`: the PDB then embeds
+/// every compiled source file.
 let private reviewedSourceRoot =
-    "/home/runner/work/Ranvier.View/Ranvier.View/artifacts/analyzer-compiler/source"
+    reviewedCheckout
+    + "/artifacts/analyzer-compiler/source"
 
 let internal patched =
     Map
@@ -344,6 +350,21 @@ let private build work source dotnet (spec: JsonNode) (receipt: JsonObject) =
         receipt["seconds"] <- JsonValue.Create timer.Elapsed.TotalSeconds
         save (Path.Combine (work, "compiler-build.json")) receipt
 
+/// Makes `reviewedCheckout` a Git repository that ignores `artifacts/`, as the reviewed build's checkout did.
+let private ignoreArtifacts () =
+    if not (Directory.Exists (Path.Combine (reviewedCheckout, ".git"))) then
+        let info = ProcessStartInfo ("git", UseShellExecute = false)
+
+        for arg in [ "init"; "--quiet"; reviewedCheckout ] do
+            info.ArgumentList.Add arg
+
+        use git = new Process (StartInfo = info)
+        check (git.Start ()) "Could not start git."
+        git.WaitForExit ()
+        check (git.ExitCode = 0) ("git init failed in " + reviewedCheckout)
+
+    File.WriteAllText (Path.Combine (reviewedCheckout, ".gitignore"), "artifacts/\n")
+
 /// The directory holding the fetched compiler source. On Linux it is `reviewedSourceRoot`, linked from
 /// `work/source`; elsewhere it is `work/source`.
 let private sourceDirectory work =
@@ -360,6 +381,7 @@ let private sourceDirectory work =
         Directory.CreateDirectory reviewedSourceRoot
         |> ignore
 
+        ignoreArtifacts ()
         let info = DirectoryInfo local
 
         if isNull info.LinkTarget then
