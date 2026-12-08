@@ -1,5 +1,5 @@
 ---
-last_commit_released: fcd1d83ba13a2123fbc11bbcdb15f0a641d4047a
+last_commit_released: 5f011ce03d73376985ba306c48003752d067edb1
 include:
   - ../Ranvier.Analyzers/
   - ../../Directory.Build.props
@@ -12,6 +12,14 @@ updaters:
 # Changelog
 
 This changelog is generated from conventional commits by [EasyBuild.ShipIt](https://github.com/easybuild-org/EasyBuild.ShipIt).
+
+## 0.4.2 - 2026-12-08
+
+### 🐞 Bug Fixes
+
+* *(analyzers)* Point help links at ranvier-org.github.io/Ranvier.View.NET (#240) ([5f011ce](https://github.com/ranvier-org/Ranvier.View.NET/commit/5f011ce03d73376985ba306c48003752d067edb1))
+
+<strong><small>[View changes on Github](https://github.com/ranvier-org/Ranvier.View.NET/compare/fcd1d83ba13a2123fbc11bbcdb15f0a641d4047a..5f011ce03d73376985ba306c48003752d067edb1)</small></strong>
 
 ## 0.4.1 - 2026-11-30
 
