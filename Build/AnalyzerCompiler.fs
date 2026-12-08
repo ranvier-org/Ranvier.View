@@ -15,6 +15,11 @@ open Ranvier.Build
 [<Literal>]
 let SDK = "10.0.403"
 
+/// Source root embedded in the reviewed compiler DLL: the CI checkout of `ranvier-org/Ranvier.View`
+/// before its rename to `Ranvier.View.NET`. The compiler build maps its source directory to this root.
+let private reviewedSourceRoot =
+    "/home/runner/work/Ranvier.View/Ranvier.View/artifacts/analyzer-compiler/source"
+
 let internal patched =
     Map
         [
@@ -294,6 +299,7 @@ let private build work source dotnet (spec: JsonNode) (receipt: JsonObject) =
             + spec["compilerSourceCommit"].GetValue<string>()
             "EnableXlfLocalization=false"
             "UpdateXlfOnBuild=false"
+            "PathMap=" + source + "=" + reviewedSourceRoot
         ]
 
     let args =

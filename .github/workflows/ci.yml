@@ -101,7 +101,7 @@ jobs:
         id: compiler
         with:
           path: artifacts/analyzer-compiler/source/artifacts/bin/FSharp.Compiler.Service/Release/netstandard2.0/FSharp.Compiler.Service.dll
-          key: analyzer-compiler-v2-${{ runner.os }}-${{ hashFiles('global.json', 'tools/Ranvier.Analyzers.Host/vendor-spec.json', 'tools/Ranvier.Analyzers.Host/compiler-sources.json', 'tools/Ranvier.Analyzers.Host/compiler.patch') }}
+          key: analyzer-compiler-v2-${{ runner.os }}-${{ hashFiles('global.json', 'Build/AnalyzerCompiler.fs', 'tools/Ranvier.Analyzers.Host/vendor-spec.json', 'tools/Ranvier.Analyzers.Host/compiler-sources.json', 'tools/Ranvier.Analyzers.Host/compiler.patch') }}
       - uses: ./.github/actions/cache-build
       - name: Build the pinned compiler when absent
         if: steps.compiler.outputs.cache-hit != 'true'
