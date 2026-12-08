@@ -9,8 +9,12 @@ open System.Text.RegularExpressions
 open System.Xml.Linq
 open Ranvier.Build
 
-let private repository = "https://github.com/ranvier-org/Ranvier"
-let private compareApi = "https://api.github.com/repos/ranvier-org/Ranvier/compare/"
+let private repository = "https://github.com/ranvier-org/Ranvier.NET"
+// Core packages released before the repository was renamed to Ranvier.NET carry this URL.
+let private formerRepository = "https://github.com/ranvier-org/Ranvier"
+
+let private compareApi =
+    "https://api.github.com/repos/ranvier-org/Ranvier.NET/compare/"
 
 let private property (xml: XDocument) key =
     xml.Descendants ()
@@ -48,7 +52,7 @@ let private source get (package: string) (version: string) =
         else
             url
 
-    if clean <> repository then
+    if clean <> repository && clean <> formerRepository then
         invalidOp ("Unexpected source repository for " + package)
 
     let sha = attribute "commit"

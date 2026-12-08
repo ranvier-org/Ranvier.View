@@ -171,7 +171,7 @@ let chore =
 - **`data` and `aria`** take a suffix: `li.data ("owner", ...)` writes `data-owner`.
 - **Any other attribute** goes through `<tag>.attribute (name, value)`, where `value` is a `string`,
   a reader returning `string option`, or a source of `string option`.
-- **Styles** use `<tag>.style (name, value)` or [Ranvier.Css](https://ranvier-org.github.io/Ranvier.Css/).
+- **Styles** use `<tag>.style (name, value)` or [Ranvier.Css](https://ranvier-org.github.io/Ranvier.Css.NET/).
 
 ## Properties
 
@@ -232,7 +232,7 @@ Each instance has one **render effect**. It reads every binding of the instance 
 then writes each value that differs from the one already in the DOM. A change to any signal read by
 any of the instance's bindings re-runs the effect, and the effect writes changed values only.
 
-- A binding whose read is [pending](https://ranvier-org.github.io/Ranvier/guide/pending/) keeps the value already written. The
+- A binding whose read is [pending](https://ranvier-org.github.io/Ranvier.NET/guide/pending/) keeps the value already written. The
   enclosing [boundary](boundaries.md) records the wait.
 - A binding whose read throws keeps its value, and the failure goes to the enclosing boundary or,
   outside every boundary, to the mount's `report`.

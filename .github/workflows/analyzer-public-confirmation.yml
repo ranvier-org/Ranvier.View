@@ -29,7 +29,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $run = gh api repos/ranvier-org/Ranvier.View/actions/runs/41557769299 | ConvertFrom-Json
+          $run = gh api repos/ranvier-org/Ranvier.View.NET/actions/runs/41557769299 | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $run.head_sha -ne '6b1119c8dbcefc683194dec510859f1137d1e96a' -or $run.event -ne 'push' -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') { throw 'The original qualification run does not match the reviewed producer.' }
       - uses: actions/download-artifact@v8
         with:

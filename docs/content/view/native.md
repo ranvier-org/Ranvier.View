@@ -96,11 +96,11 @@ Build or publish with a runtime identifier (`-r win-x64`). Without one the outpu
 
 ## More
 
-- The [window package's README](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View.WebCore.Sdl/README.md)
+- The [window package's README](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View.WebCore.Sdl/README.md)
   covers renderers, input rates, custom frames and accessibility.
-- The [backend's README](https://github.com/ranvier-org/Ranvier.View/blob/main/src/Ranvier.View.WebCore/README.md)
+- The [backend's README](https://github.com/ranvier-org/Ranvier.View.NET/blob/main/src/Ranvier.View.WebCore/README.md)
   covers the windowless host, snapshots and NativeAOT.
-- The [engine's documentation](https://github.com/ranvier-org/Ranvier.WebCore/blob/main/docs/README.md) covers its
+- The [engine's documentation](https://github.com/ranvier-org/Ranvier.WebCore.NET/blob/main/docs/README.md) covers its
   packages, flavors and C ABI.
 
 The [browser target](getting-started.md) compiles the same views to JavaScript with Fable, through

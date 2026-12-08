@@ -231,4 +231,4 @@ dotnet run
 | Server render and hydrate | The first paint should come from the server, and the page then runs in the browser. |
 | Client mount only | The page needs no server HTML: mount with [`Mounting.mount`](../view/lifetimes.md) into an empty host. |
 | Server render only | The page is static: render with `Server.renderDocument` and no `Scripts`. |
-| [Blazor Server](https://ranvier-org.github.io/Ranvier/guide/blazor-server/) | The UI runs on the server over a circuit, with Ranvier holding the circuit's state. |
+| [Blazor Server](https://ranvier-org.github.io/Ranvier.NET/guide/blazor-server/) | The UI runs on the server over a circuit, with Ranvier holding the circuit's state. |

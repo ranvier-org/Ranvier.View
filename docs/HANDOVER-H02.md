@@ -18,7 +18,7 @@ Stop requested by the user at this checkpoint. No H02 source is committed or pub
   `codex/native-api-timing`, HEAD `b248f0d2fd985c56a4440ce744f9f4bbca52c3be` (public DOM alpha.12).
 - Views: `C:/wk/rv-timing-views`, branch `codex/native-api-timing`, HEAD
   `e1c4cb6098c83a525d783a7e3b629a74570830c3` (public Views 0.1.3).
-- Tracking: https://github.com/ranvier-org/Ranvier.WebCore/issues/109, Implementation/open.
+- Tracking: https://github.com/ranvier-org/Ranvier.WebCore.NET/issues/109, Implementation/open.
 - Own only the new timing files, compile lists, focused fixtures and this checkpoint.
   Generated contracts, root Native17/source, other consumer trees and frozen project snapshots
   are outside this lane. No producer ABI, package versions or source pins changed.

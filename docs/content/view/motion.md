@@ -14,7 +14,7 @@ lifecycle of lists and arms. On .NET hosts the engine is `Ranvier.Anime`, a nati
 
 | Package | Namespace | Holds | Depends on |
 | --- | --- | --- | --- |
-| `Fable.Ranvier.Anime` | `Fable.Ranvier.Anime` | the anime.js bindings, `Reactive` (owners and signals) and `Testing` (a manual clock), from [Ranvier.Anime](https://ranvier-org.github.io/Ranvier.Anime/) | `Ranvier` |
+| `Fable.Ranvier.Anime` | `Fable.Ranvier.Anime` | the anime.js bindings, `Reactive` (owners and signals) and `Testing` (a manual clock), from [Ranvier.Anime](https://ranvier-org.github.io/Ranvier.Anime.NET/) | `Ranvier` |
 | `Fable.Ranvier.Anime` | `Ranvier.Anime` | the portable API over anime.js: `Anime.animate target specs options`, the option records and the contracts the binding objects inherit | `Ranvier` |
 | `Ranvier.Anime` | `Ranvier.Anime` | the same portable API on the native .NET engine, with `AnimeHost` for the host's services | `Ranvier`, `Ranvier.Dom` |
 | `Fable.Ranvier.View.Anime` | `Ranvier.View.Anime` | the `Motion.*` template parts over anime.js, for Fable projects | `Ranvier.View`, `Fable.Ranvier.Anime` |

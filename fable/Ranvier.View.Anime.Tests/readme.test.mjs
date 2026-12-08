@@ -1,6 +1,6 @@
 // The F# samples of src/Ranvier.View.Anime/README.md are the declarations of Fixtures.fs: the opening block's
 // lines open Fixtures.fs, and every other block appears in Fixtures.fs verbatim. The host installation sample needs a
-// WebCore host and is compiled in ranvier-org/Ranvier.Anime (tests/Ranvier.Anime.NativeSmoke/MotionFixtures.fs).
+// WebCore host and is compiled in ranvier-org/Ranvier.Anime.NET (tests/Ranvier.Anime.NativeSmoke/MotionFixtures.fs).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

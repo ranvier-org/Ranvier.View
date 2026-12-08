@@ -17,7 +17,7 @@ let mounted =
 
 | Argument | Meaning |
 | --- | --- |
-| `graph` | The [graph](https://ranvier-org.github.io/Ranvier/guide/graph/) the mount's owners and effects belong to. |
+| `graph` | The [graph](https://ranvier-org.github.io/Ranvier.NET/guide/graph/) the mount's owners and effects belong to. |
 | `parentOwner` | `None` for a root of `graph`; `Some owner` to make the mount a child of `owner`, disposed with it. |
 | `report` | Receives `exn list` for failures outside every boundary after the build; see [Failures](#failures). |
 | `host` | The element the mount inserts into. |
@@ -58,7 +58,7 @@ disposing a mount disposes that owner:
 
 1. Cleanups run while the instance's nodes are still in the document: `Setup.OnCleanup` callbacks,
    hook cleanups, and the cleanups of signals, memos and effects created in setup, in the core's
-   [reverse acquisition order](https://ranvier-org.github.io/Ranvier/guide/cleanup/).
+   [reverse acquisition order](https://ranvier-org.github.io/Ranvier.NET/guide/cleanup/).
 2. The nodes leave the document after every cleanup of the disposed tree has run.
 
 A switched arm runs the previous arm's cleanups and removes its nodes before the new arm's setup runs.

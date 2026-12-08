@@ -114,7 +114,7 @@ let private verifyRun (run: JsonNode) (page: JsonNode) (sha: string) =
         ] do
         check (field run k = v) ("Qualification run has unexpected " + k)
 
-    check (field run["head_repository"] "full_name" = "ranvier-org/Ranvier.View") "Unexpected qualification repository."
+    check (field run["head_repository"] "full_name" = "ranvier-org/Ranvier.View.NET") "Unexpected qualification repository."
     check (List.contains (field run "head_branch") [ "main"; "master" ]) "Qualification must originate on the release branch."
     let message = field run["head_commit"] "message"
 

@@ -13,7 +13,7 @@ with the host .NET SDK. Set `RANVIER_WSL_DISTRO` to select another distribution.
 | zarith | 1.14 |
 
 `Ranvier.View` models pure state machines and tree/sibling transformations above the reactive core
-(which already verifies graph and heap invariants in `ranvier-org/Ranvier`), so Iris and HeapLang
+(which already verifies graph and heap invariants in `ranvier-org/Ranvier.NET`), so Iris and HeapLang
 are intentionally omitted from this repository's proof dependencies.
 
 ## Reproducing the switch

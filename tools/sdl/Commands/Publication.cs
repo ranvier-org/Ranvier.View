@@ -5,7 +5,7 @@ namespace Ranvier.View.Build.Sdl;
 
 public static partial class Commands
 {
-    internal const string Repo = "ranvier-org/Ranvier.View";
+    internal const string Repo = "ranvier-org/Ranvier.View.NET";
     internal const string RelayPath = ".github/workflows/sdl-ibus-qualification-relay.yml";
     internal const string WorkflowRef = Repo + "/" + RelayPath + "@refs/heads/main";
     private static JsonObject Api(string root, string resource) =>

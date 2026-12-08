@@ -31,7 +31,7 @@ let drive (el: Fable.Core.TS.Dom.Element) =
 let expression = Css.width (CssValue.Length.calc (CssValue.Length.variable "--gap" * Css.number 2. + Css.px 10.))
 `);
 dotnet(['build', project, '-c', 'Release']);
-// The bindings' own wrong-dimension cases are checked in ranvier-org/Ranvier.Anime.
+// The bindings' own wrong-dimension cases are checked in ranvier-org/Ranvier.Anime.NET.
 const cases = [
   'let invalid = Ranvier.View.Anime.Motion.followCss gap ComposedAnimationOptions.Default (fun (_:unit) -> Css.deg 42.)',
 ];

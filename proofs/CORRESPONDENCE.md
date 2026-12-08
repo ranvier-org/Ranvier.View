@@ -2,13 +2,13 @@
 
 Maps each symbol in `proofs/theories/` to the production F# definitions across `src/Ranvier.View/`,
 `src/Ranvier.View.Dom/`, `src/Ranvier.View.WebCore/`, and `src/Ranvier.View.WebCore.Sdl/`, and records
-what is inherited from `ranvier-org/Ranvier` core proofs versus proved here.
+what is inherited from `ranvier-org/Ranvier.NET` core proofs versus proved here.
 
-## Boundary with `ranvier-org/Ranvier` Core Proofs
+## Boundary with `ranvier-org/Ranvier.NET` Core Proofs
 
 Per `.claude/rules/view-uses-core.md`, reactive graph propagation, glitch freedom, memo/effect cutoff
 soundness, `Owner` scope disposal order, `KeyedProjection` / `IndexProjection` row reuse, and
-`Positional.diff` edit scripts belong to `ranvier-org/Ranvier` (`proofs/theories/{Reference,Pure,Heap}`).
+`Positional.diff` edit scripts belong to `ranvier-org/Ranvier.NET` (`proofs/theories/{Reference,Pure,Heap}`).
 `Ranvier.View` proofs begin at that boundary and model the view-owned state machines above the reactive
 core. HTML/SVG DSL generation and external browser/WebCore/SDL/GPU FFI calls stay covered by Twin,
 Playwright, and NativeAOT suites rather than Rocq axioms.

@@ -1,7 +1,7 @@
 ## The view builds on the reactive core
 
 The view renders what the core computes. Ownership, disposal, keyed identity, change detection
-and scheduling belong to the core (`src/Ranvier` in [ranvier-org/Ranvier](https://github.com/ranvier-org/Ranvier),
+and scheduling belong to the core (`src/Ranvier` in [ranvier-org/Ranvier.NET](https://github.com/ranvier-org/Ranvier.NET),
 consumed here as the `Ranvier` package or, under `dev local`, the sibling checkout). The view uses the core's primitives for them,
 the way Solid's `<For>` uses `mapArray`:
 

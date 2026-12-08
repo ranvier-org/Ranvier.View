@@ -459,7 +459,7 @@ let commands =
                         "download"
                         env "NATIVE_RUN"
                         "--repo"
-                        "ranvier-org/Ranvier.WebCore"
+                        "ranvier-org/Ranvier.WebCore.NET"
                         "--name"
                         "package-" + env "RID" + "-gpu"
                         "--dir"

@@ -68,7 +68,7 @@ also passed (480x320 backing pixels, scale 1, painted content and clipboard). `R
 sample automatically. Retina scale 2 and a real IME still need
 manual verification; the clipboard bridge supports `text/plain` only.
 
-The subsequent [four-platform CI run](https://github.com/ranvier-org/Ranvier.View/actions/runs/40675534807)
+The subsequent [four-platform CI run](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40675534807)
 passed 773 tests per platform, with 16 existing ignored and no failures, plus the visible sample and both
 NativeAOT apps. Windows ARM64 ran on a real ARM runner; Linux used Ubuntu 24.04 with Xvfb.
 
@@ -268,8 +268,8 @@ documentation therefore fell from 99,350,737 to 98,601,681 bytes (−0.75%). The
 private Windows GPU cohort, not a size guarantee for other runtimes, applications or platforms.
 
 Both apps published and ran on Windows x64 locally and in
-[Windows](https://github.com/ranvier-org/Ranvier.View/actions/runs/40649337023/job/122686137299) and
-[macOS arm64](https://github.com/ranvier-org/Ranvier.View/actions/runs/40649337023/job/122686137302) CI.
+[Windows](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40649337023/job/122686137299) and
+[macOS arm64](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40649337023/job/122686137302) CI.
 The counter opened a visible 480x320 window, with scale 1, matching backing dimensions, painted content
 and a successful text/plain clipboard round-trip on each platform. Retina scale 2 and a real IME remain
 manual checks. NativeAOT still reports FSharp.Core/view reflection, trimming and generic-recursion
@@ -289,7 +289,7 @@ was 480x320 at scale 1, shared frames were presented, and the independent tree/a
 clipboard round-trip passed. The persisted presenter also passed software-renderer and scale-2 CPU fallback
 checks, then resumed shared presentation at scale 1. These checks precede the coordinated package release.
 
-Corrected preview.7 native CI packages from [run 40729363033](https://github.com/ranvier-org/Ranvier.WebCore/actions/runs/40729363033)
+Corrected preview.7 native CI packages from [run 40729363033](https://github.com/ranvier-org/Ranvier.WebCore.NET/actions/runs/40729363033)
 also passed normal/traced package-only CPU consumers under JIT and NativeAOT. Each counter run verified
 the 480x320 actual backbuffer, clipboard and independent UIA discovery, bounds, Invoke, reactive name
 updates and provider disconnection. Native and resource payload hashes matched the packages, including
@@ -298,7 +298,7 @@ with native packages from official NuGet, matching the clean preview.7 release s
 are locally packed in these runs. The [package acceptance workflow](../../.github/workflows/published-native-packages.yml)
 checks fully published normal/traced CPU and GPU consumers.
 
-[Full source CI](https://github.com/ranvier-org/Ranvier.View/actions/runs/40774290136) passed all four
+[Full source CI](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40774290136) passed all four
 platform jobs with 781 backend tests, 12 existing ignored, 15 NativeAOT smoke checks and both visible
 counter runs each. Windows x64 verifies the independent external UIA client; Windows ARM64 verifies
 UIA attachment/smoke without that client.
@@ -308,11 +308,11 @@ and `gpu_runtime_package` (default `Ranvier.WebCore.Native.win-x64`). It verifie
 RID, version, clean source revision and file hashes before staging it. Managed interop uses that same version.
 Both JIT and NativeAOT must pass the strict shared-frame, actual-backbuffer and independent UIA checks, and
 a failing enabled GPU lane fails the aggregate CI result. An empty version disables the lane; CPU CI does
-not count as GPU verification. [Run 40784192253](https://github.com/ranvier-org/Ranvier.View/actions/runs/40784192253)
+not count as GPU verification. [Run 40784192253](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40784192253)
 passed all 18 jobs with public GPU preview.7: JIT and NativeAOT each presented two shared frames at
 480x320/scale 1 and passed clipboard and independent UIA tree/action/teardown checks.
 
-[Final fully public acceptance](https://github.com/ranvier-org/Ranvier.View/actions/runs/40793629803)
+[Final fully public acceptance](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40793629803)
 passed all four normal/traced Slim/GPU jobs. Both apps ran under JIT and NativeAOT in each job: all
 eight visible Counter runs passed clipboard/backbuffer and independent UIA checks. Each GPU Counter
 recorded two shared frames; Slim Counters recorded zero. NativeAOT stdout/stderr logs are preserved as

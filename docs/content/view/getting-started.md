@@ -3,7 +3,7 @@ title: Getting started with views
 ---
 
 Build a counter component, compile it with Fable and mount it into a page. The finished app is the
-same shape as the [playground](https://github.com/ranvier-org/Ranvier.View/tree/main/examples/Fable.Ranvier.Playground),
+same shape as the [playground](https://github.com/ranvier-org/Ranvier.View.NET/tree/main/examples/Fable.Ranvier.Playground),
 which is the runnable reference for everything in this section.
 
 ## Project
@@ -107,7 +107,7 @@ let counter =
 
 ## Mounting
 
-`Main.fs` creates a [graph](https://ranvier-org.github.io/Ranvier/guide/graph/), mounts the counter into `#app` and returns a
+`Main.fs` creates a [graph](https://ranvier-org.github.io/Ranvier.NET/guide/graph/), mounts the counter into `#app` and returns a
 function that disposes both:
 
 ```fsharp

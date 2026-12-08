@@ -3,7 +3,7 @@
   "title": "Views and motion",
   "description": "Typed server and browser templates, DOM bindings, hydration, reactive anime.js motion parts, native WebCore views, and compile-time analyzers.",
   "index": "index.md",
-  "proofsUrl": "https://ranvier-org.github.io/Ranvier.View/proofs/",
+  "proofsUrl": "https://ranvier-org.github.io/Ranvier.View.NET/proofs/",
   "apiReference": {
     "title": "API reference",
     "projects": [

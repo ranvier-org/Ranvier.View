@@ -114,7 +114,7 @@ let counterExplicit =
 
 ## Setup
 
-`setup` runs untracked, once per instance, under the instance's own [owner](https://ranvier-org.github.io/Ranvier/guide/roots/).
+`setup` runs untracked, once per instance, under the instance's own [owner](https://ranvier-org.github.io/Ranvier.NET/guide/roots/).
 Signals, memos and effects it creates belong to the instance and are disposed with it. `Setup` has two
 members:
 

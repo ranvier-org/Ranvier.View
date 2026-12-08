@@ -1,7 +1,7 @@
 # Ranvier.View.WebCore
 
 Runs [Ranvier.View](../Ranvier.View/README.md) components on .NET against a native WebCore page from
-[Ranvier.WebCore](https://github.com/ranvier-org/Ranvier.WebCore), with no browser. `WebCoreHost` owns the page:
+[Ranvier.WebCore](https://github.com/ranvier-org/Ranvier.WebCore.NET), with no browser. `WebCoreHost` owns the page:
 its `Document` takes the same `Mounting.mount` as the browser renderer, and the app forwards window input to it and
 paints it into its window.
 
@@ -58,25 +58,25 @@ SDL window, install the [presenter package](../Ranvier.View.WebCore.Sdl/README.m
 [macOS CI](https://github.com/ranvier-org/Ranvier.Views/actions/runs/40645038498/job/122671771869) passed
 770 tests, with 16 ignored and no failures, including the SDL hidden-window tests.
 
-The subsequent [four-platform CI run](https://github.com/ranvier-org/Ranvier.View/actions/runs/40675534807)
+The subsequent [four-platform CI run](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40675534807)
 passed 773 tests per platform, with 16 existing ignored and no failures, plus the visible sample and both
 NativeAOT apps. Windows ARM64 ran on a real ARM runner; Linux used Ubuntu 24.04 with Xvfb.
 
 The ABI 21 integration uses shared `Ranvier.Dom` contracts and canonical packaged interop, including
 namespace creation, secondary documents, node/string unions, sequences and variadic operations. Against
-the corrected preview.7 CI packages from [run 40729363033](https://github.com/ranvier-org/Ranvier.WebCore/actions/runs/40729363033),
+the corrected preview.7 CI packages from [run 40729363033](https://github.com/ranvier-org/Ranvier.WebCore.NET/actions/runs/40729363033),
 the full Windows x64 backend suite passed 781 tests, with 12 existing ignored and no failures or errors.
 Fresh normal/traced package-only consumers also passed both apps under JIT and NativeAOT; each smoke run
 passed 15 checks, including hydration retaining its server node and a native click updating state.
 Fresh runs against all seven public preview.7 native packages also pass both apps under normal/traced
 JIT and NativeAOT, with exact release-source and payload checks. View libraries are locally packed in
-those runs. [Full source CI](https://github.com/ranvier-org/Ranvier.View/actions/runs/40774290136) passed
+those runs. [Full source CI](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40774290136) passed
 all 17 enabled jobs, with 781 backend tests and 12 existing ignored per supported platform, both AOT apps
-and the browser/analyzer/package gates. [Strict public-runtime GPU integration](https://github.com/ranvier-org/Ranvier.View/actions/runs/40784192253)
+and the browser/analyzer/package gates. [Strict public-runtime GPU integration](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40784192253)
 also passed all 18 jobs. Fully published normal/traced CPU/GPU consumers are checked by the
 [package acceptance workflow](../../.github/workflows/published-native-packages.yml).
 
-[Final public-package acceptance](https://github.com/ranvier-org/Ranvier.View/actions/runs/40793629803)
+[Final public-package acceptance](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40793629803)
 passed all four normal/traced CPU/GPU jobs: 16 app runs, 120 smoke assertions, eight independent UIA
 checks and 16 native/resource payload verifications, with fresh official-feed restores and no producer
 project references. Package-only normal/traced Fable/browser counters also pass with the explicit
@@ -165,8 +165,8 @@ published counter with `RANVIER_SMOKE=1` for its bounded visible-window check. K
 and resources remain separate files.
 
 Both apps published and ran on Windows x64 locally and in
-[Windows](https://github.com/ranvier-org/Ranvier.View/actions/runs/40649337023/job/122686137299) and
-[macOS arm64](https://github.com/ranvier-org/Ranvier.View/actions/runs/40649337023/job/122686137302) CI.
+[Windows](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40649337023/job/122686137299) and
+[macOS arm64](https://github.com/ranvier-org/Ranvier.View.NET/actions/runs/40649337023/job/122686137302) CI.
 The counter opened a visible 480x320 window, with scale 1, matching backing dimensions, painted content
 and a successful text/plain clipboard round-trip on each platform. Retina scale 2 and a real IME remain
 manual checks. NativeAOT still reports FSharp.Core/view reflection, trimming and generic-recursion

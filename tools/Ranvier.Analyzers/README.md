@@ -11,7 +11,7 @@ F# analyzers that report Ranvier traps at build time. Built against FSharp.Analy
 
 The candidate package restores its pinned `Ranvier.Analyzers.Host` automatically and requires the .NET 10 SDK.
 `dotnet build` prints `Foo.fs(12,9): warning RAN001: ...` after each build that compiles. See the
-[analyzer rules and fixes](https://ranvier-org.github.io/Ranvier/analyzers/).
+[analyzer rules and fixes](https://ranvier-org.github.io/Ranvier.NET/analyzers/).
 
 The host carries an unsigned, source-patched F# compiler that preserves analysis inside fixed buffers. Its package
 includes the source pin, patch, licenses and runtime hash guard; it is a Ranvier distribution, not an official Microsoft compiler.

@@ -4,7 +4,7 @@ description: Template components, server rendering, hydration, motion parts and 
 toc: false
 ---
 
-Template components for [Ranvier](https://ranvier-org.github.io/Ranvier/) on .NET and Fable: typed templates and
+Template components for [Ranvier](https://ranvier-org.github.io/Ranvier.NET/) on .NET and Fable: typed templates and
 view sugar, keyed lists, arms and boundaries, server HTML with hydration, motion parts over anime.js, and analyzers
 that report Ranvier traps at build time.
 
@@ -14,7 +14,7 @@ Start with [installation and setup](guide/introduction.md), then explore:
 - [Server rendering and hydration](server/index.md).
 - [Analyzers](analyzers/index.md).
 - [Browser examples](examples/index.md).
-- [Proofs](https://ranvier-org.github.io/Ranvier.View/proofs/).
+- [Proofs](https://ranvier-org.github.io/Ranvier.View.NET/proofs/).
 
-The [repository](https://github.com/ranvier-org/Ranvier.View) contains the libraries, the experiments, runnable
+The [repository](https://github.com/ranvier-org/Ranvier.View.NET) contains the libraries, the experiments, runnable
 examples and the complete test workflows.
